@@ -1,6 +1,28 @@
+import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
-import {mkdir,copyFile} from 'node:fs/promises';
-await mkdir('dist',{recursive:true});
-await build({entryPoints:['src/main.js'],bundle:true,minify:true,target:['safari16','chrome106'],outfile:'dist/world.js'});
-for(const file of ['index.html','style.css'])await copyFile(file,'dist/'+file);
-await copyFile('node_modules/three/LICENSE','dist/three-license.txt');
+import {readFile, writeFile} from 'node:fs/promises';
+
+// Keep the playable artifact portable. No server, module loader or asset folder.
+export async function renderHTML() {
+  const [shell, css, license, bundle] = await Promise.all([
+    readFile('src/shell.html', 'utf8'),
+    readFile('style.css', 'utf8'),
+    readFile('node_modules/three/LICENSE', 'utf8'),
+    build({
+      entryPoints: ['src/main.js'], bundle: true, format: 'iife',
+      minify: true, lineLimit: 1200, write: false, legalComments: 'inline',
+      target: ['safari16', 'chrome106'], metafile: true
+    })
+  ]);
+  if (bundle.outputFiles.length !== 1 || Object.values(bundle.metafile.outputs).some(o => o.imports.length)) {
+    throw Error('Expected one script without external imports');
+  }
+  const script = bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+  return shell
+    .replace('<!-- styles -->', () => '<style>\n' + css + '</style>')
+    .replace('<!-- game -->', () => '<!-- Three.js\n' + license + '-->\n<script>\n' + script + '</script>');
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  await writeFile('index.html', await renderHTML());
+}

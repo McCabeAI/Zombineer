@@ -2,9 +2,21 @@
 
 Step 1 is a playable camera and environment study. The camp, footpath and developed example town sit in the same coordinate system. The town is a scale reference. There is no population, progression, building placement, combat or saved game in this layer.
 
-## Run locally
+## Play offline
 
-Use Node 22 or later. Run `npm ci`, `npm test` and `npm run build`. Serve `dist/` over HTTP, for example with `python3 -m http.server 8080 --directory dist`. Open [the local game](http://localhost:8080/). The build bundles Three.js locally and makes no runtime asset requests to external services.
+Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js, its license, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
+
+## Rebuild
+
+Use Node 22 or later. Edit the modules in `src/`, the page in `src/shell.html` or `style.css`. From the repository root run
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+Commit the regenerated `index.html` alongside any source changes. The tests compare the checked-in file with a fresh build.
 
 ## Controls
 
