@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#233f39"><title>Zombineer · River Valley</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+ <canvas aria-label="River valley. Drag to pan and pinch or scroll to zoom. Use arrow keys to pan, plus and minus to zoom."></canvas>
+ <header><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#f8ac32" stroke="#4b2f26" stroke-width="2.6" stroke-linejoin="round"><path d="M25 2h14l2 8 4 2 8-4 7 11-5 6 1 5 7 4-4 13-9-1-4 4-1 8-13 4-4-7-6-1-7 4-9-9 4-8-2-5-7-3 1-13 9-2 3-5-1-7z"/><circle fill="#2b5050" cx="32" cy="31" r="20"/></g><path fill="#fff0bd" d="M22 19h23l-1 5-16 15h13l-1 5H18l1-6 16-14H21z"/></svg><h1>Zombineer</h1></header>
+ <div id="shade"></div>
+ <div id="status">Opening River Valley…</div>
+ <nav aria-label="Camera destinations">
+  <button data-place="camp" aria-keyshortcuts="1"><svg viewBox="0 0 32 28"><path fill="#f3c884" d="M5 12h22v14H5z"/><path fill="#c25838" d="M3 15Q3 2 16 2t13 13h-5Q23 6 16 6T8 15Z"/><path d="M5 15h22M12 26V15h8v11" fill="#715544"/><path d="M17 19v2" stroke="#ffe7ae"/></svg>Camp</button>
+  <button data-place="valley" aria-keyshortcuts="2"><svg viewBox="0 0 32 28"><path fill="#eec981" d="M1 5l10-3 10 4 10-4v21l-10 3-10-4-10 3Z"/><path d="M11 3v19m10-16v19" stroke="#aa793f"/><path stroke="#498990" stroke-width="3.3" d="M2 10q5-3 9 2t9 4 10-6" fill="none"/><circle fill="#df5330" cx="21" cy="11" r="3.8"/></svg>Valley</button>
+  <button data-place="town" aria-keyshortcuts="3"><svg viewBox="0 0 32 28"><path fill="#f3c884" d="M3 12h13v14H3zM18 7h11v19H18z"/><path fill="#bb5135" d="M1 12 9 4l9 8zM16 8l7-7 8 7z"/><path fill="#486262" d="M8 26v-8h4v8m10-12v-3h3v3m-3 12v-6h3v6"/></svg>Town</button>
+ </nav>
+ <div id="zoom"><button aria-label="Zoom in" data-scale="1.65">+</button><button aria-label="Zoom out" data-scale=".60606">−</button></div>
+ <div id="ruler"></div>
+ <output></output>
+</main>
+<script src="./world.js"></script></body></html>

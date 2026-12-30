@@ -1,0 +1,194 @@
+import * as T from 'three';
+import {createKit} from './kit.js';
+import * as homes from './homes.js';
+import * as farm from './farm.js';
+import * as works from './waterworks.js';
+import * as grove from './grove.js';
+import {materials} from './surface.js';
+import {ChunkCache,TILE,places,river,width,rng} from './valley.js';
+import {RISE,RUN} from './camera.js';
+
+const models={...homes,...farm,...works,...grove};
+const radius={cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,tower:2.2,garden:5.3,
+ tractor:2.75,tree:2.4,pine:1.9,fir:2,bush:1.2,rock:1.1,pebble:.36,sign:.6,logs:1.65,well:1.63,cargo:1.6};
+const matrix=new T.Matrix4(), q=new T.Quaternion(), euler=new T.Euler();
+const pos=new T.Vector3(),scale=new T.Vector3();
+function transform(x,y,z,yaw,s){
+ return matrix.compose(pos.set(x,y,z),q.setFromEuler(euler.set(0,yaw,0)),scale.setScalar(s));
+}
+function softSpot(){
+ const board=document.createElement('canvas');board.width=board.height=64;
+ const g=board.getContext('2d'),f=g.createRadialGradient(32,32,0,32,32,32);
+ for(const [a,b] of [[0,1],[.31,.86],[.6,.46],[.86,.08],[1,0]])f.addColorStop(a,'rgba(255,255,255,'+b+')');
+ g.fillStyle=f;g.fillRect(0,0,64,64);
+ return new T.CanvasTexture(board);
+}
+function lighting(scene,soft){
+ const sky=new T.HemisphereLight(0xfff8f0,0xe8ba94,1.59);
+ const sun=new T.DirectionalLight(0xffefd4,2.24);
+ const rim=new T.DirectionalLight(0xd1ebff,.87);
+ rim.position.set(2,4,-6);sun.castShadow=true;
+ const size=soft?1024:2048;sun.shadow.mapSize.set(size,size);
+ sun.shadow.normalBias=.041;sun.shadow.bias=-.00023;
+ sun.shadow.radius=2.3;
+ scene.add(sky,sun,sun.target,rim);
+ return sun;
+}
+export function world(canvas){
+ const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+ const soft=renderer.capabilities.maxTextureSize<8192;
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=T.PCFShadowMap;
+ renderer.shadowMap.autoUpdate=false;
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-20,20,10,-10,1,1600);
+ const sun=lighting(scene,soft),m=materials();
+ const ground=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),m.ground);
+ ground.receiveShadow=true;scene.add(ground);
+ const chunks=new ChunkCache(),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
+ const spot=softSpot();
+ const ao=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
+   new T.MeshBasicMaterial({map:spot,color:0x19230d,transparent:true,depthWrite:false,opacity:.54}),18432);
+ ao.frustumCulled=false;ao.renderOrder=1;scene.add(ao);
+ const puff=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
+  new T.MeshLambertMaterial({color:0xffefd7,transparent:true,opacity:.46,depthWrite:false}),96);
+ puff.frustumCulled=false;puff.renderOrder=3;scene.add(puff);
+ const sparkle=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+  new T.MeshBasicMaterial({color:0xe2fffb,transparent:true,opacity:.72,depthWrite:false,map:spot}),2400);
+ sparkle.frustumCulled=false;sparkle.renderOrder=2;scene.add(sparkle);
+ const rand=rng(380);
+ const sparkles=Array.from({length:480},()=>[rand(),rand()*2-1,rand()*17]);
+ function model(name,l,v){
+   const key=name+':'+l+':'+v;
+   if(!geos.has(key)){
+    const k=createKit();const chimney=models[name](k,l,v);
+    const geo=k.finish();geos.set(key,{geo,chimney,key});
+   }
+   return geos.get(key);
+ }
+ function batch(asset,matrix){
+   let b=batches.get(asset.key);
+   if(!b||b.count===b.instanceMatrix.count){
+    const old=b;
+    const capacity=old?old.count*2:16;
+    b=new T.InstancedMesh(asset.geo,m.solid,capacity);
+    b.count=0;b.frustumCulled=false;b.castShadow=true;b.receiveShadow=true;
+    if(old){
+     b.instanceMatrix.array.set(old.instanceMatrix.array);b.count=old.count;
+     scene.remove(old);old.dispose();
+    }
+    scene.add(b);batches.set(asset.key,b);
+   }
+   b.setMatrixAt(b.count++,matrix);
+ }
+ let zoom=0,cx=0,cz=0,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
+ function refresh(){
+   const pad=Math.max(1.5,viewWidth*.037);
+   const x0=cx-viewWidth/2-pad-4,x1=cx+viewWidth/2+pad+4;
+   const z0=cz-viewDepth/2-pad-3,z1=cz+viewDepth/2+pad+11;
+   const detail=Math.min(zoom,1350/viewWidth,1220/viewDepth);
+   const level=detail>16?0:detail>6.5?1:2;
+   const foliageDetail=Math.min(zoom,1100/viewWidth,850/viewDepth);
+   const plants=foliageDetail<8?2:foliageDetail<21?1:0;
+   const visibility=[2.65,5,8].filter(v=>foliageDetail>v).length;
+   if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
+   const xMin=x0-pad,xMax=x1+pad,zMin=z0-pad,zMax=z1+pad;
+   bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,zoom,visibility,plants};
+   for(const b of batches.values())b.count=0;
+   for(const {mesh} of rotors)scene.remove(mesh);
+   rotors.length=0;smoke.length=0;ao.count=0;
+   function add(p,wild){
+    const {type,x,z,yaw,variant}=p;
+    if(x<xMin||x>xMax||z<zMin||z>zMax)return;
+    let s=p.scale;
+    if(type==='pebble')s*=.29;
+    if(wild){
+     if(visibility<3&&(type==='flowers'||type==='grass'||type==='pebble'||type==='reed'))return;
+     if(visibility<1&&(type==='bush'||type==='rock'))return;
+    }
+    if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
+    const lod=wild?plants:level;
+    const asset=model(type,lod,variant);
+    const t=transform(x,0,z,yaw,s);
+    batch(asset,t);
+    if(asset.chimney)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
+    if(type==='mill'||type==='windmill'){
+     const isMill=type==='mill';
+     const rotor=model(isMill?'wheel':'sails',lod,0);
+     const mesh=new T.Mesh(rotor.geo,m.solid);
+     mesh.receiveShadow=true;
+     mesh.position.set(...(isMill?[-3.22,1.22,0]:[0,6.55,2.68])).applyMatrix4(t);
+     mesh.scale.setScalar(s);
+     rotors.push({mesh,isMill,yaw});scene.add(mesh);
+    }
+    if(radius[type]&&(visibility>0||!wild||radius[type]>1.6)&&ao.count<ao.instanceMatrix.count){
+      const r=s*radius[type];
+      const contact=transform(x+.17*s,.016,z-.07*s,yaw,r);
+      if(type==='garden'||type==='logs')contact.scale(scale.set(1,1,.68));
+      ao.setMatrixAt(ao.count++,contact);
+    }
+   }
+   for(const place of places)add(place,false);
+   for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
+    for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
+     for(const item of chunks.get(i,j))add(item,true);
+   ao.instanceMatrix.needsUpdate=true;
+   for(const b of batches.values()){
+    b.visible=b.count>0;
+    if(b.visible)b.instanceMatrix.needsUpdate=true;
+   }
+   const extent=Math.max(xMax-xMin,zMax-zMin)*.55;
+   sun.position.set(cx-160,260,cz+114);
+   sun.target.position.set(cx,0,cz);
+   const sc=sun.shadow.camera;
+   Object.assign(sc,{left:-extent,right:extent,top:extent,bottom:-extent,near:1,far:810});
+   sun.shadow.normalBias=Math.min(.24,Math.max(.021,extent*.00145));
+   sun.shadow.bias=-.000054;
+   sc.updateProjectionMatrix();
+   renderer.shadowMap.needsUpdate=true;
+ }
+ function view(cam,width,height){
+   if(w!==width||h!==height){
+     w=width;h=height;
+     renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((soft?780000:2450000)/(w*h))));
+     renderer.setSize(w,h,false);bounds=null;
+   }
+   cx=cam.x;cz=cam.z;zoom=cam.zoom;
+   viewWidth=w/zoom;viewDepth=h/(zoom*RISE);
+   camera.position.set(cx,RISE*700,cz+RUN*700);camera.lookAt(cx,0,cz);
+   camera.left=-viewWidth/2;camera.right=viewWidth/2;camera.top=h/(2*zoom);camera.bottom=-camera.top;
+   camera.updateProjectionMatrix();
+   ground.position.set(cx,0,cz);ground.scale.set(viewWidth+4,1,viewDepth+4);
+   refresh();
+ }
+ function paint(t){
+   m.time.value=t;
+   for(const {mesh,isMill,yaw} of rotors){
+    mesh.rotation.set(isMill?-t*.54:0,yaw,isMill?0:-t*.31,'YXZ');
+   }
+   
+   puff.count=0;
+   if(zoom>5)for(const v of smoke)for(let j=0;j<6;j++){
+    let u=(t*.32+v.x*7.51+j/6)%1;if(u<0)u++;
+    const s=(.15+.42*u)*Math.min(1,(1-u)*4,u*14);
+    puff.setMatrixAt(puff.count++,transform(v.x+1.66*u*u+.06*Math.sin(u*14),v.y+2.45*u,v.z-.6*u,0,s));
+   }
+   puff.instanceMatrix.needsUpdate=true;
+   sparkle.count=0;
+   if(zoom>5&&Math.abs(cx)<viewWidth*.5+34){
+    for(const [a,b,c] of sparkles){
+      const z=Math.floor(cz/80)*80+(a*80+t*1.1)%80;
+      for(let j=-2;j<=2;j++){
+       const y=z+j*80;
+       if(Math.abs(y-cz)>viewDepth*.5+1)continue;
+       const x=river(y)+b*width(y)*.96,s=Math.max(0,Math.sin(t*2.8+c));
+       if(sparkle.count>=sparkle.instanceMatrix.count||s===0||Math.abs(x-cx)>viewWidth*.5+1)continue;
+       const tr=transform(x,.024,y,.08*Math.sin(c),1).scale(scale.set(.14+s*.65,1,.12*s));
+       sparkle.setMatrixAt(sparkle.count++,tr);
+      }
+    }
+   }
+   sparkle.instanceMatrix.needsUpdate=true;
+   renderer.render(scene,camera);
+ }
+ return {view,paint,soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:geos.size})};
+}
