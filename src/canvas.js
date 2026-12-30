@@ -1,3 +1,7 @@
+import {orchard} from './orchard.mjs';
+import {paddock} from './paddock.mjs';
+import {market} from './rural-store.mjs';
+import {fallow} from './rural-field.mjs';
 // Same orthographic projection, terrain and 3D meshes for devices with no GPU.
 // Cache rasterized models in local space. Movement only recomposites visible
 // instances, with independent 3D rotation of the sails, wheel and smoke.
@@ -10,8 +14,8 @@ import {ChunkCache,TILE,places,TAU,river,width} from './valley.js';
 import {RISE,RUN} from './camera.js';
 import {raster} from './bake.js';
 import {sheet,groundPainter} from './landscape.js';
-const models={...homes,...farm,...works,...grove};
-const sizes={tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],tower:[2,2],sign:[.7,.64],well:[1.72,1.6]};
+const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const sizes={orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],tower:[2,2],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
  const board=sheet(1,1),g=board.getContext('2d',{alpha:false,willReadFrequently:true}),ground=groundPainter(g);
@@ -59,7 +63,7 @@ export function canvasWorld(canvas){
   ground(cam,x0,x1,z0,z1,0);dynamic=[];
   function push(p,wild=false){
     const {x,z,type,variant:v}=p;
-    if(x<x0-8||x>x1+8||z<z0-5||z>z1+16)return;
+    if(x<x0-9||x>x1+9||z<z0-7||z>z1+18)return;
     if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;
     if(wild&&s<3.4&&(type==='bush'||type==='rock'))return;
     if(wild&&s<5&&x<x0-3)return;

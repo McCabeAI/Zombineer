@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {rng,roads} from './valley.js';
+import {tradeTracks,rng,roads} from './valley.js';
 
 function texture(size, paint){
  const canvas=document.createElement('canvas');
@@ -12,7 +12,7 @@ function texture(size, paint){
 function roadTexture(){
  return texture(2048,(g,n)=>{
    g.fillStyle='#000';g.fillRect(0,0,n,n);
-   g.scale(n/224,n/224);g.translate(80,132);g.lineCap='round';
+   g.scale(n/256,n/256);g.translate(80,132);g.lineCap='round';
    for(const [extra,tone] of [[.25,'#555'],[.1,'#aaa'],[0,'#fff']]){
      g.strokeStyle=tone;
      for(const [x,z,u,v,w] of roads){
@@ -20,9 +20,10 @@ function roadTexture(){
        g.beginPath();g.moveTo(x,z);g.lineTo(u,v);g.stroke();
      }
    }
+   tradeTracks(g,'#000');
    // Feather the ends of the footpaths into the meadow.
    g.globalCompositeOperation='destination-out';
-   for(const [x,z] of [[-58,26],[134,-64],[9,18.1],[15,-6]]){
+   for(const [x,z] of [[-58,26],[161,-62],[9,18.1],[15,-6]]){
      const f=g.createRadialGradient(x,z,0,x,z,6);
      f.addColorStop(.24,'black');f.addColorStop(1,'transparent');
      g.fillStyle=f;g.fillRect(x-6,z-6,12,12);
@@ -53,7 +54,7 @@ const groundCode=`
  grass+=vec3(.016,.019,.003)*sin(p.x*7.15+f.g*3.)*cos(p.y*4.);
  float z=p.y;
  float bank=abs(p.x-(-14.+6.*sin(.078*z)-2.*sin(.159*z)+8.*sin(.025*z)))-(4.2+.56*sin(.096*z)+.29*sin(.24*z));
- vec2 uv=(p+vec2(80.,132.)+m.gb*.32+tufts.rg*.16+f.rb*.09)/224.;
+ vec2 uv=(p+vec2(80.,132.)+m.gb*.32+tufts.rg*.16+f.rb*.09)/256.;
  float path=texture2D(trails,uv).r;
  path*=1.-smoothstep(.48,.505,max(abs(uv.x-.5),abs(uv.y-.5)));
  float edge=bank+tufts.r*.22+m.g*.53;

@@ -1,3 +1,7 @@
+import {orchard} from './orchard.mjs';
+import {paddock} from './paddock.mjs';
+import {market} from './rural-store.mjs';
+import {fallow} from './rural-field.mjs';
 import * as T from 'three';
 import {createKit} from './kit.js';
 import * as homes from './homes.js';
@@ -8,8 +12,8 @@ import {materials} from './surface.js';
 import {ChunkCache,TILE,places,river,width,rng} from './valley.js';
 import {RISE,RUN} from './camera.js';
 
-const models={...homes,...farm,...works,...grove};
-const radius={cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,tower:2.2,garden:5.3,
+const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const radius={orchard:7.6,paddock:6.7,market:6,cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,tower:2.2,garden:5.3,
  tractor:2.75,tree:2.4,pine:1.9,fir:2,bush:1.2,rock:1.1,pebble:.36,sign:.6,logs:1.65,well:1.63,cargo:1.6};
 const matrix=new T.Matrix4(), q=new T.Quaternion(), euler=new T.Euler();
 const pos=new T.Vector3(),scale=new T.Vector3();
@@ -83,8 +87,8 @@ export function world(canvas){
  let zoom=0,cx=0,cz=0,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
  function refresh(){
    const pad=Math.max(1.5,viewWidth*.037);
-   const x0=cx-viewWidth/2-pad-4,x1=cx+viewWidth/2+pad+4;
-   const z0=cz-viewDepth/2-pad-3,z1=cz+viewDepth/2+pad+11;
+   const x0=cx-viewWidth/2-pad-9,x1=cx+viewWidth/2+pad+9;
+   const z0=cz-viewDepth/2-pad-7,z1=cz+viewDepth/2+pad+18;
    const detail=Math.min(zoom,1350/viewWidth,1220/viewDepth);
    const level=detail>16?0:detail>6.5?1:2;
    const foliageDetail=Math.min(zoom,1100/viewWidth,850/viewDepth);
@@ -123,7 +127,7 @@ export function world(canvas){
     if(radius[type]&&(visibility>0||!wild||radius[type]>1.6)&&ao.count<ao.instanceMatrix.count){
       const r=s*radius[type];
       const contact=transform(x+.17*s,.016,z-.07*s,yaw,r);
-      if(type==='garden'||type==='logs')contact.scale(scale.set(1,1,.68));
+      if(type==='garden'||type==='logs'||type==='orchard'||type==='paddock')contact.scale(scale.set(1,1,.68));
       ao.setMatrixAt(ao.count++,contact);
     }
    }

@@ -9,8 +9,8 @@ export function limits(width,height){
 }
 export function preset(name,w,h){
  const {min,home}=limits(w,h);
- if(name==='town')return {...TOWN,z:TOWN.z+1.6,zoom:Math.min(w/62,h/46)};
- if(name==='valley')return {x:46,z:-30,zoom:Math.max(min,Math.min(w/175,h/115))};
+ if(name==='town')return {...TOWN,z:TOWN.z-3,zoom:Math.min(w/109,h/66)};
+ if(name==='valley')return {x:57,z:-41,zoom:Math.max(min,Math.min(w/189,h/119))};
  // Portrait uses more north-south space. Keep the wheel and cabin in frame.
  return {...CAMP,x:-1.1,z:0,zoom:home};
 }

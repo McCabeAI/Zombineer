@@ -1,4 +1,4 @@
-import {rng,river,width,roads,TAU} from './valley.js';
+import {tradeTracks,rng,river,width,roads,TAU} from './valley.js';
 
 export function sheet(w,h) {
  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
@@ -54,6 +54,7 @@ export function groundPainter(g){
  return function land(cam,x0,x1,z0,z1,t){
    g.fillStyle=turf;g.fillRect(x0-1,z0-1,x1-x0+2,z1-z0+2);
    g.fillStyle=dirt;g.lineJoin='round';g.lineWidth=.18;g.strokeStyle='#86602849';g.stroke(path);g.fill(path);
+   tradeTracks(g,'#784b27');
    if(x0>11||x1< -37)return;
    let from=Math.floor(z0)-3,to=Math.ceil(z1)+3;
    g.beginPath();shore(1,from,to);shore(-1,to,from);g.closePath();

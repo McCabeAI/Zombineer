@@ -219,7 +219,7 @@ function bale(k, x, y, z, lod) {
 export function barn(k, lod, variant = 0) {
   const x = -1.02, w = 5.4, d = 6.18, front = d / 2, h = 3.68
   structure(k, lod, x, 0, w, h, d, '#943d30', cream, oak)
-  roof(k, lod, x, h, 0, 5.98, 2.21, 6.9, variant % 2 ? reds : ['#a7382e', '#bf4836', '#b94837', '#be3f2f', '#cf5944'], light, '#964336')
+  roof(k, lod, x, h, 0, 5.98, 2.21, 6.9, variant % 2 ? ['#396577','#538193','#4c7d89','#5b8c93','#497480'] : ['#a7382e', '#bf4836', '#b94837', '#be3f2f', '#cf5944'], light, '#964336')
 
   // Paired sliding barn doors with offset boards and diagonal bracing.
   k.box(x, 1.538, front + 0.074, 3.603, 3.076, 0.15, seam)

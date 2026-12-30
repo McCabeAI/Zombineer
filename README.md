@@ -1,6 +1,6 @@
 # Zombineer
 
-Step 1 is a playable camera and environment study. The camp, footpath and developed example town sit in the same coordinate system. The town is a scale reference. There is no population, progression, building placement, combat or saved game in this layer.
+Step 1 is a playable camera and environment study. The camp and rural town share a continuous river valley. Choose **Town** to see the general store, two barns with empty pens, damaged orchards and abandoned fields. There is no population, progression, building placement, combat or saved game in this layer.
 
 ## Play offline
 
@@ -25,6 +25,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 ## How the world works
 
 - `src/valley.js` owns the landmarks, paths, bank equations and deterministic 32 m vegetation chunks. The camera can leave the authored area in any direction. Eviction removes cached scenery, never the seed. A future mutable town needs a separate persistent store for player changes.
+- The field and orchard layouts stay fixed as the camera moves. Add `?growth=6` or `?growth=9` to the page URL to compare the same terrain with different produce. These are seeded scenery previews. There is no running clock or harvest mechanic.
 - `src/kit.js` bakes procedural solids into indexed Three.js geometry. The homes, farm, waterworks and grove modules own the models. Local +Y points up and +Z faces the camera.
 - `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at regional scale.
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
