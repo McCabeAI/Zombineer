@@ -1,3 +1,4 @@
+import {aged,openDoor} from './decay.js';
 // The mill outlet and the tank inlet share the one metre pipe height.
 // Rotors are separate so the renderer can turn them about their local origins.
 const PI = Math.PI, H = PI / 2, TAU = PI * 2;
@@ -74,6 +75,7 @@ function faucet(k, lod) {
 }
 
 export function tank(k, lod) {
+  k=aged(k,1);
   const n=[28,16,8][lod], r=1.91, y=3.59;
   legs(k,lod,1.38,1.03,2.4);
   k.cyl(0, 2.27, 0, 1.55, .22, lod === 2 ? grain : iron, n);
@@ -174,6 +176,7 @@ function chimney(k, x, y, z, lod) {
 }
 
 export function mill(k,lod) {
+  k=aged(k,1);
   const n = [16,9,6][lod];
   for (const x of [-1.83,1.83]) {
     for (const z of [-1.55,1.55]) {
@@ -211,12 +214,11 @@ export function mill(k,lod) {
   chimney(k,1.50,3.86,-.91,lod);
   // Hatch and inspection window on the landward face.
   k.box(-.48,1.693,1.834,1.617,1.84,.101,shade);
-  k.box(-.48,1.684,1.894,1.303,1.746,.08,deep);
+  openDoor(k,lod,-.48,1.684,1.894,1.303,1.746,deep);
   if (lod < 2) {
     for (const x of [-1.23,.27]) k.box(x,1.698,1.99,.164,1.88,.142,cream);
     k.box(-.48,2.652,1.97,1.79,.196,.161,gold);
     k.box(-.48,2.75,2,1.94,.14,.68,brass,0,.228);
-    k.cyl(.005,1.627,1.979,.09,.09,gold,8,H);
     k.cyl(1.142,2.059,1.869,.535,.153,brass,n,H);
     k.cyl(1.142,2.059,1.971,.429,.069,edge,n,H);
     k.box(1.142,2.059,2.017,.068,.84,.048,gold);
@@ -226,9 +228,6 @@ export function mill(k,lod) {
     if (!lod) {
       for (const x of [-.284,-.094,.094,.284])
         k.box(x,3.502,1.963,.074,.336,.058,brass);
-      for (const y of [1.03,2.27])
-        k.box(-.99,y,1.974,.471,.125,.064,iron);
-      k.beam([-1.092,.866,1.961],[.111,2.48,1.961],.071,.097,steel);
       for (const x of [-2.01,2.01]) {
         k.box(x,3.01,2.081,.435,.414,.278,brass,.055,0,0,x<0 ? .33 : -.33);
         k.cyl(x,3.01,2.23,.098,.084,iron,6,H);
@@ -273,7 +272,9 @@ export function wheel(k,lod) {
   }));
 }
 
-export function windmill(k,lod) {
+export function windmill(k,lod,variant=0) {
+  const stage=variant>>3;
+  k=aged(k,stage);
   const n=[24,14,9][lod];
   k.cyl(0,3.54,0,2.23,7.08,'#f0c387',n,0,0,0,1.42);
   k.cyl(0,.288,0,2.32,.576,'#876754',n);
@@ -311,7 +312,8 @@ export function windmill(k,lod) {
   }));
   for(const side of [-1,1]) {
     k.box(side*.641,1.079,2.254,.153,2.158,.174,light);
-    k.box(side*.251,.955,2.295,.482,1.884,.062,red);
+    if(stage)openDoor(k,lod,side*.247,1.016,2.295,.472,1.837,red,-side,.49);
+    else k.box(side*.251,.955,2.295,.482,1.884,.062,red);
     k.box(side*1.738,4.733,0,.135,1.118,.754,oak);
     k.box(side*1.802,4.733,0,.142,.893,.568,deep);
     if (!lod) {
@@ -322,8 +324,8 @@ export function windmill(k,lod) {
   k.box(0,2.113,2.147,1.636,.205,.445,grain);
   k.box(0,2.296,2.154,1.932,.135,.766,red,0,.16);
   if (!lod) {
-    k.cyl(.122,.918,2.388,.082,.09,gold,8,H);
-    for (const y of [.468,1.515])
+    if(!stage)k.cyl(.122,.918,2.388,.082,.09,gold,8,H);
+    if(!stage)for (const y of [.468,1.515])
       k.box(0,y,2.337,1.05,.107,.088,grain);
     around(12, a => k.group(0,0,0,0,a,0,()=>{
       k.box(0,.31,2.275,1.132,.419,.178,'#ae8a66',.056);

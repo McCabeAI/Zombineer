@@ -1,3 +1,4 @@
+import {aged,openDoor,breach} from './decay.js';
 // The signs tilt toward the elevated camera. Even the distant mesh retains
 // the marquee star, the diner cup or the repair shop's spare wheel.
 const gold='#ffc142', cream='#fff0bf', glass='#254157', sky='#619aa6';
@@ -5,7 +6,9 @@ const ink='#363342', teal='#217978', iron='#3a454c', brick='#bb4638';
 const pair=[-1,1], half=Math.PI/2;
 
 export function storefront(k,lod=0,variant=0){
- const v=variant%3, near=lod===0, far=lod===2;
+ const stage=variant>>3;
+ k=aged(k,stage);
+ const v=(variant&7)%3, near=lod===0, far=lod===2;
  const h=[5.22,5.55,3.6][v];
  const wall=['#db8258','#78bba1','#ebc081'][v];
  const trim=['#a9353e',teal,'#356493'][v], roof=['#524c5c','#795e52','#4087a0'][v];
@@ -44,7 +47,9 @@ export function storefront(k,lod=0,variant=0){
    box(2.8,h+1.04,-2.48,.79,.17,.79,trim,.064);
   }
  }
+ if(stage===2)breach(k,lod,2.22,h+.3,-.59,2.45,2.42,-half,true);
  function door(x){
+  if(stage)return openDoor(k,lod,x,1.35,2.38,1.32,2.41,trim,x>0?-1:1);
   box(x,1.35,2.325,1.38,2.46,.16,trim,.046);
   box(x,1.62,2.425,1.05,1.54,.06,glass);
   if(!far){
@@ -55,6 +60,7 @@ export function storefront(k,lod=0,variant=0){
   }
  }
  function pane(x,w){
+  if(stage===2)breach(k,lod,x,1.56,2.573,Math.min(w,1.95),1.86);
   box(x,1.56,2.33,w,1.98,.175,glass);
   if(!far){
    box(x,2.12,2.431,w-.09,.72,.06,sky);
@@ -147,6 +153,13 @@ export function storefront(k,lod=0,variant=0){
   door(-2.78);
   for(const x of [-.618,2.121]){
    box(x,1.485,2.293,2.545,2.812,.129,iron);
+   if(stage){
+    box(x,1.39,2.374,2.33,2.64,.131,'#252327');
+    const raised=x>0?.38:1.01;
+    box(x,2.78-raised/2,2.457,2.32,raised,.079,'#98a4a2');
+    if(!far)for(let y=.15;y<raised;y+=.24)box(x,2.786-y,2.516,2.24,.04,.05,iron);
+    continue;
+   }
    box(x,1.59,2.398,2.33,2.53,.157,'#aac4c3');
    box(x,2.058,2.49,2.123,.573,.08,glass);
    if(!far){

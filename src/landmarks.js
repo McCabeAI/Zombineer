@@ -1,0 +1,86 @@
+// One address drives the map pin, the ground plan, the vegetation boundary
+// and all the buildings, in both renderers. Local +Z faces the highway.
+import {eachLink,crossing} from './region.js';
+import {retailPlan,paintRetail,retailModels} from './retail.js';
+import {fortPlan,paintFort,fortModels} from './forts.js';
+import {portPlan,paintPort,portModels} from './harbor.js';
+
+export const landmarkModels={...retailModels,...fortModels,...portModels};
+export const landmarks=[];
+export const landmarkBuildings=[];
+
+function place(id,name,kind,x,z,yaw,plan,paint){
+ const {w,d,items}=plan,c=Math.cos(yaw),s=Math.sin(yaw);
+ const width=Math.abs(w*c)+Math.abs(d*s),depth=Math.abs(w*s)+Math.abs(d*c);
+ const site={id,name,kind,x,z,yaw,c,s,w,d,width,depth,paint};
+ landmarks.push(site);
+ for(const p of items){
+  landmarkBuildings.push({...p,site:id,x:x+p.x*c+p.z*s,z:z-p.x*s+p.z*c,yaw:yaw+p.yaw});
+ }
+ return site;
+}
+function roadside(id,name,kind,startX,startZ,frac){
+ // Address a specific road section, so the shoulder stays parallel on bends.
+ const link=eachLink.find(([x,z])=>x===startX&&z===startZ);
+ const [a,b,u,v]=link,dx=u-a,dz=v-b;
+ const yaw=-Math.atan2(dz,dx)+(dx<0?Math.PI:0);
+ const fort=kind==='outpost'||kind==='base';
+ const plan=fort?fortPlan(kind):retailPlan(kind);
+ const edge=plan.d/2+4;
+ const x=a+dx*frac-edge*Math.sin(yaw),z=b+dz*frac-edge*Math.cos(yaw);
+ const site=place(id,name,kind,x,z,yaw,plan,fort?paintFort:paintRetail);
+ site.link=link;
+}
+// The Millbank to Eastport road, west approach to Briar and coastal highway.
+roadside('mall','Outlet Mall','mall',25600,-25900,.78);
+roadside('outpost','Briar Outpost','outpost',-34600,5390,.27);
+roadside('base','Overrun Base','base',39340,-7000,.71);
+
+// Break up the long open stretches, including the other routes to the towns.
+roadside('west-fuel','West Highway Gas','fuel',-59709.72,11000,.66);
+roadside('west-rest','Ridge Rest Area','rest',-45100,6960,.52);
+roadside('west-store','Briar Road Mart','store',-26300,5920,.61);
+roadside('valley-fuel','Valley Gas','fuel',-9100,8110,.66);
+roadside('east-rest','Lakes Road Rest Area','rest',8700,5300,.68);
+roadside('east-store','East Approach Mart','store',23800,300,.47);
+roadside('north-store','Northpine Mart','store',-26500,-24800,.47);
+roadside('north-rest','North Loop Rest Area','rest',27000,-41900,.49);
+roadside('south-fuel','Lowford Gas','fuel',19900,22900,.61);
+roadside('south-rest','South Loop Rest Area','rest',34000,42700,.53);
+roadside('dust-fuel','Red Wells Gas','fuel',-24900,27500,.46);
+roadside('dunes-store','Dunes Mart','store',-17100,58500,.58);
+
+const [dock,shore]=crossing.at(-1);
+place('port','Port','port',dock-22,shore+60,0,portPlan(),paintPort);
+
+export function inLot(p,x,z,r=0){
+ const dx=x-p.x,dz=z-p.z;
+ return Math.abs(dx*p.c-dz*p.s)<p.w/2+r && Math.abs(dx*p.s+dz*p.c)<p.d/2+r;
+}
+export function paintLandmarks(g,box,s){
+ if(s<.065)return;
+ for(const p of landmarks){
+  if(p.x+p.width/2+12<box.x0||p.x-p.width/2-12>box.x1||
+     p.z+p.depth/2+12<box.z0||p.z-p.depth/2-12>box.z1)continue;
+  g.save();
+  g.translate(p.x,p.z);g.rotate(-p.yaw);
+  p.paint(g,p.kind);
+  g.restore();
+ }
+}
+
+// A fixed list makes closely spaced sites reachable even on a phone when
+// map labels would collide. Selecting the same destination twice re-centres it.
+export function populateSites(select){
+ const groups=[['Landmarks',['mall','outpost','base','port']],['Gas stations',['fuel']],
+  ['Rest stops',['rest']],['Convenience stores',['store']]];
+ select.innerHTML='<option value="" disabled selected>Sites</option>'+groups.map(([title,kinds])=>
+   '<optgroup label="'+title+'">'+landmarks.filter(p=>kinds.includes(p.kind)).map(p=>
+    '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
+}
+export const shadows={
+ outlet:[11,10],outletGate:[12,11],outletWing:[12,8],fuelRoof:[10,5],
+ highwayShop:[9,5],restHall:[10,5],restPorch:[5,4],
+ fortHQ:[8,6],fortHall:[6,4],fortGate:[6,3],fortWatch:[2.5,2.5],fortHangar:[15,13],
+ quayShed:[15,11],harborOffice:[11,9],light:[7,7]
+};

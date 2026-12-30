@@ -12,6 +12,7 @@ import * as works from './waterworks.js';
 import * as grove from './grove.js';
 import {ChunkCache,TILE,TAU} from './valley.js';
 import {channel as river,bank as width} from './region.js';
+import {landmarkModels,shadows} from './landmarks.js';
 import {extras,scenery} from './scenery.js';
 import {regionChunk} from './wilds.js';
 import {painter} from './terrain.js';
@@ -57,8 +58,9 @@ export function canvasWorld(canvas){
      modelCache.set(key,{geo:k.finish(),vent});
    }
    const {geo,vent}=modelCache.get(key);
+   const building=Object.hasOwn(landmarkModels,type);
    const big=['peak','mesa','mine','highrise'].includes(type);
-   const ppm=small===2?4:small?12:axis?38:urbanTypes.has(type)?(big?19:25):big?30:42;
+   const ppm=small===2?4:small?12:axis?38:building?21:urbanTypes.has(type)?(big?19:25):big?30:42;
    const {pixels,width,height,x,y}=raster(geo,a,ppm,axis,-frame*TAU/48);
    const c=sheet(width,height);
    c.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
@@ -88,8 +90,9 @@ export function canvasWorld(canvas){
   if(s<.13){count=0;return}
   function push(p,wild=false){
     const {x,z,type,variant:v}=p;
-    if(x<x0-14||x>x1+14||z<z0-11||z>z1+49)return;
-    if((s<.85||moving)&&!wild&&!['green','storefront','residence','townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;
+    const edge=p.site?17:0;
+    if(x<x0-14-edge||x>x1+14+edge||z<z0-11-edge||z>z1+49+edge)return;
+    if((s<.85||moving)&&!wild&&!p.site&&!['green','storefront','residence','townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;
     if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;
     if(wild&&s<3.4&&(type==='bush'||type==='rock'))return;
     if(wild&&s<5&&x<x0-3)return;
@@ -98,7 +101,7 @@ export function canvasWorld(canvas){
     const simple=s<2.6||moving||(urbanTypes.has(type)&&s<4.3);
     const sprite=get(type,v,yaw,simple?2:!close);
     if(!sprite)return;
-    const shadowSize=sizes[type];
+    const shadowSize=sizes[type]??shadows[type];
     if(shadowSize&&s>1.25){
       const [u,d]=shadowSize, r=u*size,b=d*size;
       g.drawImage(shadow,x-r*.68,z-b*1.4,r*2.26,b*2.31);

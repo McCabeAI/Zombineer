@@ -1,3 +1,4 @@
+import {aged,openDoor,breach,ruin} from './decay.js';
 // Most hardware is smaller than a pixel in the distant raster.
 export function detail(k,lod) {
   if(!lod)return k;
@@ -33,10 +34,37 @@ const pi=Math.PI, sides=[-1,1]
 const front=2.28, mid=-.48
 export function townhouse(k,lod=0,variant=0){
  k=detail(k,lod)
- const v=variant%5
+ const stage=variant>>3
+ k=aged(k,stage)
+ const v=(variant&7)%5
  const [wall,roof,trim,paint,shadow,floors]=schemes[v]
  const h=[5.83,8.39,6.15,5.88,8.24][v]
+ if(stage===3)return ruin(k,lod,v,5.55,5.47,h,mid,wall,roof)
+ if(stage===2&&floors===2)breach(k,lod,v%2?-1.02:.85,h+1.74,-.62,3.32,2.85,-Math.PI/2,true)
+ if(stage===2&&floors===3)breach(k,lod,v===1?-.582:.503,h+.769,mid+.417,2.42,1.69,-Math.PI/2+.159,true)
  const shop=v===1||v===3, handed=v===0||v===3?-1:1
+ // The rear facade faces the camera on the far side of a curved street.
+ // Keep the sills within the existing parapet so neighboring lots still fit.
+ k.group(0,0,-3.24,0,pi,0,()=>{
+   for(let j=0;j<floors;j++)for(const i of [-1,0,1]){
+     const x=i*1.69,y=1.539+j*2.638
+     const broken=stage===2&&((i===-1&&j===1)||(i===1&&!j))
+     if(lod!==2){
+       k.box(x,y,.051,1.104,1.481,.127,trim)
+       k.box(x,y-.716,.089,1.19,.101,.192,stone)
+     }
+     k.box(x,y,.121,.94,1.293,.061,broken?'#272326':glass)
+     if(broken&&!lod)breach(k,lod,x,y,.16,.974,1.263)
+     if(lod!==2){
+       k.box(x,y+.186,.147,.966,.069,.036,wall)
+       if(!broken)k.box(x,y,.146,.069,1.31,.039,trim)
+       else k.box(x,y+.03,.185,1.2,.167,.064,oak,0,0,0,.35)
+     }
+   }
+ })
+ if(lod===2)for(const s of sides)for(let j=0;j<floors;j++){
+   for(const z of [-1.74,.73])k.box(s*2.815,1.539+j*2.638,z,.066,1.2,.97,glass)
+ }
  if(lod===2) {
    k.box(0,h/2,mid,5.61,h,5.52,wall)
    k.box(0,h+.1,mid,6,.23,5.97,trim)
@@ -45,6 +73,7 @@ export function townhouse(k,lod=0,variant=0){
      for(let i=-1;i<=1;i++)k.box(i*1.68,y,2.32,1.06,1.48,.12,glass)
      k.box(0,y-.84,2.37,5.59,.13,.19,trim)
    }
+   if(stage)openDoor(k,lod,handed*1.515,1.49,front+.18,1.187,2.107,paint,handed,.861)
    if(shop)k.box(-handed*.824,2.31,2.86,3.18,.26,1.41,paint,0,.303)
    k.box(handed*1.515,.19,2.83,1.85,.38,1.424,stone)
    if(floors===3){
@@ -99,6 +128,7 @@ export function townhouse(k,lod=0,variant=0){
    k.box(0,ht/2+.119,.106,w+.353,.146,.281,trim)
  }
  function windowAt(x,y,w,ht,lit,depth=0){
+   if(stage===2&&((x<0&&y>2.8)||(x>0&&y<2.8)))breach(k,lod,x,y,front+depth+.275,w,ht);
    k.group(x,y,front+depth,0,0,0,()=>pane(w,ht,lit))
  }
  function flowers(x,y,z,w){
@@ -159,6 +189,8 @@ export function townhouse(k,lod=0,variant=0){
  }
  // Entry, brass door furniture and a shallow stair with rails.
  face(dx,1.425,.111,1.514,2.484,.308,trim,.042)
+ if(stage)openDoor(k,lod,dx,1.49,front+.296,1.187,2.107,paint,handed,.861)
+ else {
  face(dx,1.386,.267,1.276,2.338,.075,shadow)
  face(dx,1.398,.322,1.116,2.19,.08,paint)
  face(dx,1.948,.377,.839,.727,.044,glass)
@@ -166,6 +198,7 @@ export function townhouse(k,lod=0,variant=0){
  face(dx,1.955,.45,.058,.669,.043,paint)
  for(const s of sides)face(dx+s*.236,1.014,.391,.38,.69,.069,shadow,.033)
  bowl(dx-handed*.403,1.412,front+.431,.09,gold)
+ }
  const steps=shop?2:3
  for(let i=0;i<steps;i++){
    face(dx,.071+i*.142,.71-i*.133,1.842-i*.121,.142,1.105-i*.236,stone,.042)
@@ -269,8 +302,11 @@ const iron='#294451', coal='#243442', green='#38787a', petrol='#236175',
   graphite='#445862', dark='#253b49', wood='#884732', trim='#efe5ca';
 const glass=['#386078','#4a7891','#33566a','#48748a','#7cb0b8','#335566','#8fa7ac','#47758a'];
   k=detail(k,lod);
+  const stage=variant>>3,type=(variant&7)%5;
+  k=aged(k,stage);
+  if(stage===3)return ruin(k,lod,type,8,8,[14.4,24.8,19.66,13.15,16.67][type],0,[brick,blue,stone,ivory,terra][type],graphite);
+  let panes=0;
   const {box:b,cyl:c,group:g}=k;
-  const type=variant%5;
   // At regional zoom, window bands stand in for individual panes.
   if(lod===2){
     const height=[14.4,24.8,19.66,13.15,16.67][type]
@@ -279,6 +315,7 @@ const glass=['#386078','#4a7891','#33566a','#48748a','#7cb0b8','#335566','#8fa7a
     b(0,1.65,0,8,3.3,8,iron)
     b(0,3.16,0,8.53,.34,8.53,ivory)
     b(0,2.57,4.31,7,.32,.9,trimColor)
+    if(stage)for(let i=0;i<4;i++)g(0,0,0,0,i*H,0,()=>openDoor(k,lod,0,1.24,4.03,.92,2.085,green))
     if(type===1){
       for(const [lo,hi,w] of [[3.3,8.72,8.48],[8.72,22.11,7.48],[22.11,24.8,6.12]])
         b(0,(lo+hi)/2,0,w,hi-lo,w,blue)
@@ -335,6 +372,7 @@ const glass=['#386078','#4a7891','#33566a','#48748a','#7cb0b8','#335566','#8fa7a
   const belt=(w,y,h,col)=>b(0,y,0,w,h,w,col,.07);
   const bolt=(x,y,z)=>{c(x,y,z,.124,.125,iron,8,H); c(x,y,z+.067,.085,.067,gold,6,H)};
   function pane(x,y,z,w,h,col,lit=false){
+    if(stage===2&&++panes%4===1)breach(k,lod,x,y,z+.187,w*.91,h*.96);
     b(x,y,z,w,h,.143,col);
     b(x,y,z+.071,w-.215,h-.215,.084,dark);
     b(x,y+.054,z+.123,w-.373,h-.497,.034,lit);
@@ -383,9 +421,12 @@ const glass=['#386078','#4a7891','#33566a','#48748a','#7cb0b8','#335566','#8fa7a
         b(sign*2.34,1.308,4.038,2.194,1.849,.12,side%2?petrol:blue);
         b(sign*2.34,1.939,4.117,2.185,.109,.069,ivory);
         b(sign*2.34,1.216,4.106,.078,1.686,.081,ivory);
+        if(stage)openDoor(k,lod,sign*.398,1.244,4.066,.77,2.085,green,-sign,.9);
+        else {
         b(sign*.398,1.244,4.038,.765,2.085,.107,green);
         b(sign*.392,1.543,4.109,.543,1.243,.07,dark);
         b(sign*.195,1.119,4.166,.06,.407,.08,gold);
+        }
       }
       if(side===0 || side===3){
         if(striped)for(let i=-5;i<=5;i++){

@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {landmarks,landmarkBuildings,landmarkModels,populateSites,inLot} from '../src/landmarks.js';
+import {sites,waterline,eachLink,byLink,crossing} from '../src/region.js';
+import {TILE} from '../src/valley.js';
+import {weather} from '../src/decay.js';
+import {scenery} from '../src/scenery.js';
+import {regionChunk} from '../src/wilds.js';
+import {annotations,pinAt} from '../src/atlas.js';
+import {preset,inside,pitchAt} from '../src/camera.js';
+import {createKit} from '../src/kit.js';
+
+test('roadside plots face their own highway without covering a through lane',()=>{
+ const {mall,outpost,base,port}=Object.fromEntries(landmarks.map(p=>[p.id,p]));
+ assert(outpost.x<sites.town.x);
+ assert(mall.x>sites.mill.x&&mall.x<sites.city.x&&mall.z>sites.mill.z&&mall.z<sites.city.z);
+ assert(mall.w*mall.d>25000);
+ assert(base.x>sites.city.x&&base.x<port.x&&base.w*base.d>outpost.w*outpost.d*3);
+ assert(port.x>sites.city.x&&inLot(port,...crossing.at(-1)));
+ for(const k of ['store','fuel','rest'])assert(landmarks.filter(p=>p.kind===k).length>=2);
+ for(const p of landmarks){
+  if(p.kind==='port')continue;
+  const t=p.d/2+4;
+  assert(byLink(p.x+p.s*t,p.z+p.c*t,[p.link],-p.link[4]+1e-6),p.id);
+  for(const u of [-p.w/2,0,p.w/2])for(const v of [-p.d/2,0,p.d/2]){
+   const x=p.x+u*p.c+v*p.s,z=p.z-u*p.s+v*p.c;
+   assert(waterline(x,z)>0&&!byLink(x,z,eachLink,0),p.id);
+  }
+ }
+});
+
+test('new sites remain clear of procedural vegetation, even across tile seams',()=>{
+ for(const p of landmarks){
+  const a=Math.floor((p.x-p.width/2)/TILE),b=Math.floor((p.x+p.width/2)/TILE);
+  const c=Math.floor((p.z-p.depth/2)/TILE),d=Math.floor((p.z+p.depth/2)/TILE);
+  for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)
+   for(const q of regionChunk(i,j))assert(!inLot(p,q.x,q.z),q.type+' in '+p.name);
+ }
+});
+
+test('landmark meshes render at every detail level inside their reserved sites',()=>{
+ const bounds=new Map();
+ for(const p of landmarkBuildings){
+  const site=landmarks.find(q=>p.site===q.id);
+  for(let l=0;l<3;l++){
+   const key=[p.type,p.variant,l].join('/');
+   if(!bounds.has(key)){
+    const k=createKit();landmarkModels[p.type](k,l,p.variant);
+    const geo=k.finish();geo.computeBoundingBox();
+    assert(geo.index.count>0&&geo.index.count%3===0,key);
+    for(const a of Object.values(geo.attributes))assert(a.array.every(Number.isFinite),key);
+    bounds.set(key,geo.boundingBox);geo.dispose();
+   }
+   const {min,max}=bounds.get(key);
+   const s=Math.sin(p.yaw)*p.scale,c=Math.cos(p.yaw)*p.scale;
+   for(const x of [min.x,max.x])for(const z of [min.z,max.z]){
+    const X=p.x+c*x+s*z,Z=p.z-s*x+c*z;
+    assert(inLot(site,X,Z,.01),key+' outside '+p.site);
+    assert(!byLink(X,Z,eachLink,0),key+' on the road at '+p.site);
+   }
+  }
+ }
+});
+
+test('the rendered map has no loose props and building damage persists at each address',()=>{
+ assert(!scenery.some(p=>['car','tractor','logs','cargo','litter','lamp','bench','sign'].includes(p.type)));
+ for(const id of ['town','mill','city','ford']){
+  const homes=scenery.filter(p=>['residence','townhouse','highrise','cottage'].includes(p.type)&&
+    Math.hypot(p.x-sites[id].x,p.z-sites[id].z)<300);
+  const stages=new Set();
+  for(const p of homes){
+   stages.add(p.variant>>3);
+   assert.deepEqual(weather({...p,variant:p.variant&7}),p);
+  }
+  assert.deepEqual(stages,new Set([1,2,3]));
+ }
+});
+
+test('all site shortcuts and zoomed map targets lead to the actual lots',()=>{
+ const select={};populateSites(select);
+ const ids=[...select.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(new Set(ids).size,landmarks.length);
+ for(const site of landmarks){
+  assert(ids.includes(site.id));
+  for(const [w,h] of [[320,568],[390,844],[844,390],[1280,800]]){
+   const target=inside(preset(site.id,w,h),w,h);
+   assert(Math.abs(target.x-site.x)<1&&Math.abs(target.z-site.z)<6);
+   assert(site.width*target.zoom<w&&site.depth*target.zoom*pitchAt(target.zoom)<h);
+   const ctx=new Proxy({measureText:v=>({width:7*v.length})},{get:(o,k)=>o[k]??(()=>{})});
+   const hits=annotations(ctx,{x:site.x,z:site.z,zoom:.1},w,h);
+   assert.equal(pinAt(hits,w/2,h/2),site.id);
+  }
+ }
+});

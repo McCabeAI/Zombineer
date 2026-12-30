@@ -1,13 +1,17 @@
+import {scenery} from './scenery.js';
+import {paintScars} from './decay.js';
 import {sheet,swatch} from './landscape.js';
 import {biome,reliefCanvas} from './relief.js';
 import {tracks,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
 import {rng,TAU,tradeTracks} from './valley.js';
 import {paintStreets} from './urban.js';
+import {paintLandmarks} from './landmarks.js';
 import {paintCanopy} from './canopy.js';
 const {sin,cos,max,min,abs,floor,ceil}=Math;
 const {west,east,north,south}=extent;
 const overlap=(x,z,X,Z,box,r)=>min(x,X)<box.x1+r&&max(x,X)>box.x0-r&&min(z,Z)<box.z1+r&&max(z,Z)>box.z0-r;
 const caches=new Map();
+const scars=scenery.filter(p=>!p.site&&p.variant>=16&&['cottage','highrise','residence','townhouse','barn','market','storefront'].includes(p.type));
 function pattern(g,key,color){
  if(!caches.has(key))caches.set(key,swatch(...color));
  const p=g.createPattern(caches.get(key),'repeat');p.setTransform(new DOMMatrix().scale(.032));return p;
@@ -151,8 +155,10 @@ export function painter(g){
    for(const [stop,c] of [[0,'#369da9'],[.38,'#48b0b1'],[.67,'#22879d'],[1,'#195e86']])blue.addColorStop(stop,c);
   }
   g.lineJoin='round';water(g,box,s,blue);
+  paintLandmarks(g,box,s);
   highways(g,box,s);
   if(s>.055)lanes(g,box,s,s>=1?pat('dirt',['#dbab6c','#ffe1a8','#90603b']):'#dfba77');
+  paintScars(g,scars,box,s);
   g.restore();
  };
 }

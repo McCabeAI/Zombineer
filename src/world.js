@@ -12,6 +12,7 @@ import {materials} from './surface.js';
 import {ChunkCache,TILE,rng} from './valley.js';
 import {channel,bank} from './region.js';
 import {regionChunk} from './wilds.js';
+import {shadows} from './landmarks.js';
 import {scenery,extras} from './scenery.js';
 import {RISE,RUN} from './camera.js';
 
@@ -108,7 +109,8 @@ export function world(canvas){
    rotors.length=0;smoke.length=0;ao.count=0;
    function add(p,wild){
     const {type,x,z,yaw,variant}=p;
-    if(x<xMin||x>xMax||z<zMin||z>zMax)return;
+    const edge=p.site?12:0;
+    if(x<xMin-edge||x>xMax+edge||z<zMin-edge||z>zMax+edge)return;
     let s=p.scale;
     if(type==='pebble')s*=.29;
     if(wild){
@@ -130,9 +132,11 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      rotors.push({mesh,isMill,yaw});scene.add(mesh);
     }
-    if(radius[type]&&(visibility>0||!wild||radius[type]>1.6)&&ao.count<ao.instanceMatrix.count){
-      const r=s*radius[type];
+    const span=radius[type]??shadows[type]?.[0];
+    if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
+      const r=s*span;
       const contact=transform(x+.17*s,.016,z-.07*s,yaw,r);
+      if(shadows[type])contact.scale(scale.set(1,1,shadows[type][1]/span));
       if(type==='garden'||type==='logs'||type==='orchard'||type==='paddock')contact.scale(scale.set(1,1,.68));
       ao.setMatrixAt(ao.count++,contact);
     }

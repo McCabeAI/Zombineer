@@ -1,10 +1,16 @@
 # Zombineer
 
-[Play the Step 1 review](https://mccabeai.github.io/Zombineer/)
+[Play the published Step 1 build](https://mccabeai.github.io/Zombineer/)
 
 Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the curved shopping street and residential lanes in **Millbank**, and the skyline in **Eastport**. Zoom out to see the edges of the neighborhoods. Public roads connect to other roads, including at the edge of each settlement. Short private paths still lead to individual homes and farm buildings. Ordinary towns have no guard towers.
 
 This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. There are no simulated trips, residents, animals, enemies, defenses or saved games yet.
+
+## Scenery review
+
+Open the standalone build on this branch for the latest changes. Select **Region → Sites** to jump to the outlet mall, Briar outpost, overrun base, port or any of the twelve highway stops. Zoom in from Region for smaller map labels. The outpost is west of Briar. Follow the road from Millbank toward Eastport to reach the mall, then take the coastal highway from the city past the ruined base to the docks.
+
+Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Occupants, scavenging, combat, loose supplies and vehicles are outside this scenery review.
 
 ## Play offline
 
@@ -29,6 +35,8 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 ## How the world works
 
 - `src/region.js` places settlements, the mine, roads, the river, lakes and coastline in metres. The site markers in `src/atlas.js` and the detailed landmarks share coordinates. Road widths and settlement symbols are exaggerated at map scale.
+- `src/landmarks.js` places roadside sites against the highway centerlines. The terrain, map, camera and both renderers use those same plots. `src/retail.js`, `src/forts.js` and `src/harbor.js` define the ground plans and modular architecture.
+- `src/decay.js` selects a condition from each address and builds the weathered materials and ruptured walls. `src/scenery.js` filters out loose objects after placement to preserve the underlying settlement layouts.
 - `src/relief.js` and `src/canopy.js` draw the regional terrain. Locally, `src/terrain.js` paints roads, banks and the ground for both renderers. Hills are illustrated relief with rock formations at street level. There is no grade or earthmoving simulation yet.
 - `src/valley.js` defines the camp and rural layout. The other villages reuse Briar’s road plan, with different planting and occupied lots. `src/streets.js` shares the local approaches with the regional roads. `src/districts.js` places homes, shops and larger buildings along those streets using rotated footprints. `src/urban.js` draws sidewalks, paths and greens around the buildings. `src/wilds.js` streams deterministic 32 m chunks. Eviction removes cached scenery without changing the seed.
 - The field and orchard layouts stay fixed as the camera moves. Add `?growth=6` or `?growth=9` to the page URL to compare the same terrain with different produce. These are seeded scenery previews. There is no running clock or harvest mechanic.

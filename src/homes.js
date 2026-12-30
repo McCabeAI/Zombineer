@@ -1,3 +1,4 @@
+import {aged,openDoor,ruin} from './decay.js';
 // Building landmarks. All local fronts face +Z. Roofs share a bent sheet-metal
 // section so that panel seams, collars and the silhouette match across LODs.
 const sides = [-1, 1]
@@ -13,7 +14,7 @@ function bolt(k, x, y, z, r, side = 1) {
   k.cyl(x, y, z + side * r * 0.46, r * 0.7, r * 0.76, zinc, 6, pi / 2)
 }
 
-function roof(k, lod, fx, eave, z, w, h, d, colors, trim, endWall) {
+function roof(k, lod, fx, eave, z, w, h, d, colors, trim, endWall, stage=0) {
   const half = w / 2
   const first = z + d / 2, last = z - d / 2
   const arc = (u, depth, lift) => {
@@ -31,6 +32,9 @@ function roof(k, lod, fx, eave, z, w, h, d, colors, trim, endWall) {
       const a = j / n, b = (j + 1) / n
       const left = arc(a, z0, amount), right = arc(b, z0, amount)
       const next = arc(b, z1, amount), prev = arc(a, z1, amount)
+      // Missing sheet sections leave the collar and ridge attached.
+      const torn=stage===2&&edge===undefined&&lod!==2&&z0<z+d*.38&&z1>z-d*.4;
+      if(torn&&a>=.54&&a<.78)continue
       k.quad(left, right, next, prev, color)
       if (edge !== undefined) {
         k.quad(arc(a, z0, edge), arc(b, z0, edge), right, left, color)
@@ -66,6 +70,15 @@ function roof(k, lod, fx, eave, z, w, h, d, colors, trim, endWall) {
     }
     for (const side of sides) {
       k.box(fx + side * (half - 0.11), eave - 0.006, z, 0.24, 0.15, d - 0.08, seam)
+    }
+  }
+  if(stage===2&&lod!==2){
+    k.box(fx,eave+.021,z,w*.925,.063,d*.81,'#322a2a');
+    for(const s of [-.18,.06,.22]){
+      const zz=z+d*s;
+      for(let j=0;j<3;j++){
+        k.beam(arc(.5+.1*j,zz,-.091),arc(.6+.1*j,zz,-.091),.11,.126,seam);
+      }
     }
   }
   for (const side of sides) {
@@ -141,23 +154,25 @@ function windowFrame(k, lod, w, h, lantern) {
 
 // The location of the chimney mouth is returned in local coordinates for smoke.
 export function cottage(k, lod, variant = 0) {
-  const alt = variant % 3
+  const stage=variant>>3
+  const alt=(variant&7)%3
+  k=aged(k,stage||1)
   const wall = ['#eaba83', '#f4d69f', '#ecd29f'][alt]
   const roofPanels = alt === 1 ? ['#b84d32', '#db653d', '#c55639', '#d85e3e', '#e1754d'] : reds
   const door = ['#39808e', '#657e50', '#408f9d'][alt]
   const z = -0.19, h = 2.33, d = 3.58, w = 4.3, front = z + d / 2
   const doorX = [0.1, -0.53, 0.47][alt]
   const stackX = alt === 2 ? 0.67 : -0.72, stackZ = z - 0.64
+  if(stage===3)return ruin(k,lod,alt,w,d,h,z,wall,roofPanels[2])
   structure(k, lod, 0, z, w, h, d, wall, oak, '#90624a')
-  roof(k, lod, 0, h, z, 4.95, 1.27, 4.18, roofPanels, alt ? cream : gold, beam)
+  roof(k, lod, 0, h, z, 4.95, 1.27, 4.18, roofPanels, alt ? cream : gold, beam, stage)
   k.box(doorX, 0.988, front + 0.071, 1.46, 1.976, 0.22, beam)
-  k.box(doorX, 0.91, front + 0.191, 1.15, 1.78, 0.08, door)
+  for(const side of sides)openDoor(k,lod,doorX+.297*side,1.003,front+.229,.596,1.634,door,-side,.965)
   k.cyl(stackX, 3.837, stackZ, 0.31, 0.98, iron, lod === 2 ? 6 : 12)
   if (lod !== 2) {
     if (lod === 1) {
-      k.box(doorX, 1.411, front + 0.24, 0.73, 0.446, 0.084, gold)
       k.box(0, 2.711, front + 0.19, 0.52, 0.365, 0.085, gold)
-      if (alt === 0) k.group(-1.278, 1.265, front, 0, 0, 0, () => windowFrame(k, lod, 0.548, 0.661, true))
+      if (alt === 0) k.group(-1.278, 1.265, front, 0, 0, 0, () => windowFrame(k, lod, 0.548, 0.661, !stage))
     }
     k.cyl(stackX, 3.641, stackZ, 0.416, 0.158, '#794930', 12)
     k.cyl(stackX, 4.3, stackZ, 0.39, 0.165, cream, 12)
@@ -177,13 +192,9 @@ export function cottage(k, lod, variant = 0) {
       }
     }
     for (const s of sides) {
-      k.group(s * w / 2, 1.315, z, 0, s * pi / 2, 0, () => windowFrame(k, lod, 1.18, 0.97, s === 1))
+      k.group(s * w / 2, 1.315, z, 0, s * pi / 2, 0, () => windowFrame(k, lod, 1.18, 0.97, !stage&&s === 1))
     }
     if (lod === 0) {
-      for (let j = -1; j <= 1; ++j) k.box(doorX + j * 0.351, 0.938, front + 0.234, 0.021, 1.604, 0.021, '#315661')
-      k.box(doorX, 1.411, front + 0.24, 0.759, 0.487, 0.083, dark)
-      for (let i of sides) k.box(doorX + i * 0.163, 1.415, front + 0.29, 0.267, 0.359, 0.036, '#ffcc77')
-      k.ball(doorX + 0.416, 0.931, front + 0.28, 0.082, 0.082, 0.091, gold)
       for (let i of sides) {
         k.box(doorX + i * 0.663, 1.011, front + 0.17, 0.115, 1.905, 0.152, cream)
         for (let j of sides) {
@@ -191,19 +202,18 @@ export function cottage(k, lod, variant = 0) {
         }
       }
       const p = alt === 2 ? -1 : 1
-      planter(k, p * 1.286, 1.989, p > 0)
       const v = -p * 1.278
-      if (alt === 0) k.group(v, 1.265, front, 0, 0, 0, () => windowFrame(k, lod, 0.548, 0.661, true))
+      if (alt === 0) k.group(v, 1.265, front, 0, 0, 0, () => windowFrame(k, lod, 0.548, 0.661, !stage))
       else {
         k.box(p * 1.212, 1.411, front + 0.072, 0.433, 0.492, 0.173, beam)
         k.box(p * 1.212, 1.411, front + 0.153, 0.344, 0.401, 0.092, gold)
         k.box(p * 1.212, 1.665, front + 0.175, 0.472, 0.104, 0.26, iron)
       }
-      k.group(0, 2.715, front + 0.11, 0, 0, 0, () => windowFrame(k, lod, 0.528, 0.372, true))
+      k.group(0, 2.715, front + 0.11, 0, 0, 0, () => windowFrame(k, lod, 0.528, 0.372, !stage))
       k.cyl(stackX, 4.14, stackZ, 0.327, 0.09, dark, 12)
     }
   }
-  return [stackX, 4.413, stackZ]
+  if(!stage)return [stackX, 4.413, stackZ]
 }
 
 function bale(k, x, y, z, lod) {
@@ -217,32 +227,36 @@ function bale(k, x, y, z, lod) {
 }
 
 export function barn(k, lod, variant = 0) {
+  const stage=variant>>3
+  k=aged(k,stage)
   const x = -1.02, w = 5.4, d = 6.18, front = d / 2, h = 3.68
   structure(k, lod, x, 0, w, h, d, '#943d30', cream, oak)
-  roof(k, lod, x, h, 0, 5.98, 2.21, 6.9, variant % 2 ? ['#396577','#538193','#4c7d89','#5b8c93','#497480'] : ['#a7382e', '#bf4836', '#b94837', '#be3f2f', '#cf5944'], light, '#964336')
+  roof(k, lod, x, h, 0, 5.98, 2.21, 6.9, variant % 2 ? ['#396577','#538193','#4c7d89','#5b8c93','#497480'] : ['#a7382e', '#bf4836', '#b94837', '#be3f2f', '#cf5944'], light, '#964336', stage)
 
   // Paired sliding barn doors with offset boards and diagonal bracing.
-  k.box(x, 1.538, front + 0.074, 3.603, 3.076, 0.15, seam)
+  k.box(x, 1.538, front + 0.074, 3.603, 3.076, 0.15, stage?'#241f22':seam)
   if (lod !== 2) k.box(x, 3.063, front + 0.181, 4.28, 0.196, 0.283, cream)
   for (const sign of sides) {
-    const cx = x + sign * 0.85
+    const slide=stage?(stage===1?.57:.816):0
+    const cx = x + sign * (0.85+slide)
+    const centre = x + sign * slide
     k.box(cx, 1.482, front + 0.174, 1.644, 2.93, 0.096, '#ca4c32')
-    k.beam([x + sign * 0.068, 1.435, front + 0.276], [x + sign * 1.594, 0.124, front + 0.276], 0.168, 0.106, light)
-    k.beam([x + sign * 0.068, 1.435, front + 0.276], [x + sign * 1.594, 2.819, front + 0.276], 0.168, 0.106, light)
+    k.beam([centre + sign * 0.068, 1.435, front + 0.276], [centre + sign * 1.594, 0.124, front + 0.276], 0.168, 0.106, light)
+    k.beam([centre + sign * 0.068, 1.435, front + 0.276], [centre + sign * 1.594, 2.819, front + 0.276], 0.168, 0.106, light)
     if (lod === 2) continue
     for (const offset of [0.109, 1.61]) {
-      k.box(x + sign * offset, 1.48, front + 0.299, 0.149, 2.93, 0.141, light)
+      k.box(centre + sign * offset, 1.48, front + 0.299, 0.149, 2.93, 0.141, light)
     }
     for (const y of [0.111, 2.849]) k.box(cx, y, front + 0.264, 1.6, 0.158, 0.119, cream)
     if (lod === 0) {
       for (let j = 0; j < 4; j++) {
-        k.box(x + sign * (0.328 + 0.335 * j), 1.49, front + 0.222, 0.015, 2.75, 0.022, '#862f22')
+        k.box(centre + sign * (0.328 + 0.335 * j), 1.49, front + 0.222, 0.015, 2.75, 0.022, '#862f22')
       }
       for (const y of [0.382, 2.59]) {
-        k.box(x + sign * 1.706, y, front + 0.372, 0.419, 0.126, 0.071, iron)
-        bolt(k, x + sign * 1.631, y, front + 0.404, 0.05)
+        k.box(centre + sign * 1.706, y, front + 0.372, 0.419, 0.126, 0.071, iron)
+        bolt(k, centre + sign * 1.631, y, front + 0.404, 0.05)
       }
-      k.box(x + sign * 0.156, 1.504, front + 0.41, 0.125, 0.39, 0.11, iron)
+      k.box(centre + sign * 0.156, 1.504, front + 0.41, 0.125, 0.39, 0.11, iron)
       for (let i = 0; i < 15; ++i) {
         k.box(x + sign * (w / 2 + 0.005), 2.003, (i - 7) * 0.37, 0.026, 3.12, 0.346, ['#a74130','#af4e39','#af4339'][i % 3])
       }
@@ -260,12 +274,12 @@ export function barn(k, lod, variant = 0) {
       for (let j = -2; j <= 2; j++) {
         k.box(x, 4.25 + j * 0.143, front + 0.495, 0.984, 0.064, 0.133, zinc, 0, 0.251)
       }
-      planter(k, x + 2.096, 3.433, false)
-      planter(k, x - 2.096, 3.433, true)
+      if(!stage)planter(k, x + 2.096, 3.433, false)
+      if(!stage)planter(k, x - 2.096, 3.433, true)
     }
   }
 
-  // Lean-to on the right. From the river road both the doors and hay are visible.
+  // Lean-to on the right. The abandoned barns keep the loading area empty.
   k.box(3.008, 2.903, 0, 2.963, 0.156, 5.97, '#bb6044', 0, 0, 0, -0.302)
   for (const j of sides) k.box(4.09, 1.258, j * 2.759, 0.228, 2.516, 0.25, honey)
   if (lod === 2) return
@@ -275,15 +289,16 @@ export function barn(k, lod, variant = 0) {
   for (const j of sides) {
     k.box(4.09, 0.227, j * 2.759, 0.327, 0.454, 0.345, iron)
     k.box(3.02, 2.829, j * 2.929, 2.937, 0.193, 0.156, honey, 0, 0, 0, -0.302)
-    bale(k, 2.829 + j * 0.495, 0.471, 2.243, lod)
+    if(!stage)bale(k, 2.829 + j * 0.495, 0.471, 2.243, lod)
   }
-  bale(k, 2.829, 1.272, 2.243, lod)
+  if(!stage)bale(k, 2.829, 1.272, 2.243, lod)
   if (lod === 0) {
     for (let i = -4; i <= 4; ++i) {
       k.box(3.014, 2.989, i * 0.642, 2.948, 0.056, 0.039, seam, 0, 0, 0, -0.302)
     }
     for (const j of sides) {
       k.beam([4.09, 1.699, j * 2.759], [4.09, 2.389, j * 2.029], 0.136, 0.158, oak)
+      if(stage)continue
       k.cyl(3.563, 0.478, -1.356 + 0.498 * j, 0.428, 0.956, honey, 10)
       for (const y of [0.168, 0.813]) k.cyl(3.563, y, -1.356 + 0.498 * j, 0.445, 0.123, iron, 10)
     }

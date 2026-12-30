@@ -1,4 +1,5 @@
 import {sites,landings,along,crossing,walkingDay,coast,extent} from './region.js';
+import {landmarks} from './landmarks.js';
 import {district} from './districts.js';
 import {pitchAt} from './camera.js';
 import {rng} from './valley.js';
@@ -129,6 +130,29 @@ export function annotations(g,cam,w,h){
   g.fillStyle=amber;g.strokeStyle='#372717';g.beginPath();g.arc(x,y,4.2,0,PI*2);g.fill();g.stroke();
   const width=label(g,title,cx,cy,p.kind==='camp'?'#174934':p.kind==='mine'?'#314651':city?'#8f392c':'#6c3928',size);
   hits.push({id:p.id,x,y,cx,cy,width});
+ }
+ // Keep full-region labels clear. Once the player zooms in, add
+ // tap targets along the route, with a shorter label on narrow screens.
+ if(s>=.011)for(const p of landmarks){
+  const [x,y]=point(p.x,p.z);
+  if(x<8||x>w-8||y<32||y>h-75)continue;
+  const title=({fuel:'Gas',store:'Mart',rest:'Rest Area',outpost:'Outpost'})[p.kind]||p.name;
+  const size=sm?11:13;
+  g.font='800 '+size+'px system-ui,sans-serif';
+  const r=Math.ceil(g.measureText(title).width)/2+9;
+  const cx=max(r+5,min(w-r-5,x));
+  const free=(a,b,r)=>hits.every(q=>
+    (abs(q.x-a)>r+10||abs(q.y-b)>19)&&(abs(q.cx-a)>r+q.width/2+4||abs(q.cy-b)>29));
+  if(!free(x,y,9))continue;
+  const cy=[y-27,y+27].find(b=>b>54&&b<h-76&&free(cx,b,r));
+  const tint=p.kind==='base'?'#753529':p.kind==='outpost'?'#435330':'#16545a';
+  if(cy){
+   g.strokeStyle=ink;g.lineWidth=2;g.beginPath();g.moveTo(x,y);g.lineTo(cx,cy);g.stroke();
+  }
+  g.fillStyle=tint;g.strokeStyle=amber;g.lineWidth=1.8;
+  g.beginPath();g.moveTo(x,y-7);g.lineTo(x+7,y);g.lineTo(x,y+7);g.lineTo(x-7,y);g.closePath();g.fill();g.stroke();
+  const width=cy?label(g,title,cx,cy,tint,size):0;
+  hits.push({id:p.id,x,y,cx,cy:cy??y,width});
  }
  g.restore();return hits;
 }

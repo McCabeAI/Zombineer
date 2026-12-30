@@ -1,3 +1,4 @@
+import {aged,openDoor,breach} from './decay.js';
 // A general store with a corrugated roof, shuttered display and raised lettering.
 const teal='#34757b',mint='#60a298',deep='#21494d',plank='#b27c4a',end='#684537',iron='#394047',cream='#fce4b3',gold='#faba35',brick='#b74732'
 const sides=[-1,1], half=Math.PI/2
@@ -25,6 +26,8 @@ function sign(k,l){
  })
 }
 export function market(k,lod=0,variant=0){
+ const stage=variant>>3;
+ k=aged(k,stage);
  const l=lod, wall=variant%2?'#c7976e':'#dfbc86'
  const box=(...args)=>k.box(...args)
  box(0,1.782,-1.018,8.23,3.56,5.414,wall,l?0:.093)
@@ -59,8 +62,12 @@ export function market(k,lod=0,variant=0){
  box(-1.176,1.846,1.752,4.935,2.184,.234,deep)
  box(-1.173,1.842,1.879,4.64,1.899,.088,'#213744')
  box(2.463,1.714,1.742,1.877,2.592,.216,end)
+ if(stage)openDoor(k,lod,2.451,1.678,1.91,1.498,2.41,teal,-1);
+ else {
  box(2.451,1.647,1.887,1.498,2.436,.12,teal)
  box(2.455,2.024,1.959,1.121,1.162,.059,'#172e36')
+ }
+ if(stage===2)breach(k,lod,-2.723,1.91,1.997,1.43,1.62);
  for(let i=-1;i<=1;i++){
    const x=-1.172+i*1.549
    box(x,1.886,1.925,1.347,1.641,.038,i===0?'#324d59':'#558087')
@@ -73,8 +80,8 @@ export function market(k,lod=0,variant=0){
  box(-1.721,1.705,2.053,3.922,.287,.131,plank,0,0,0,.358)
  box(-1.531,1.574,2.19,3.673,.293,.104,'#d59959',0,0,0,-.24)
  if(l<2){
-   box(2.462,2.094,2.036,1.442,.211,.073,plank,0,0,0,-.18)
-   k.cyl(2.904,1.313,2.037,.101,.163,gold,8,half)
+   if(!stage)box(2.462,2.094,2.036,1.442,.211,.073,plank,0,0,0,-.18)
+   if(!stage)k.cyl(2.904,1.313,2.037,.101,.163,gold,8,half)
    for(const s of sides){
      box(-1.17+s*.775,1.835,1.97,.098,1.944,.076,cream)
      box(2.46+s*.839,1.736,1.91,.143,2.558,.17,cream)
@@ -94,13 +101,14 @@ export function market(k,lod=0,variant=0){
  }
  box(0,3.025,3.44,8.78,.234,.252,end)
  for(let i=-6;i<=6;i++){
+   if(stage===2&&(i===-3||i===4))continue;
    const x=i*.68,c=i%2===0?brick:cream
    box(x,3.321,2.669,.686,.139,2.151,c,0,.227)
    box(x,2.984,3.696,.682,.243,.144,c)
    if(!l)k.cyl(x,2.89,3.695,.334,.147,c,10,half)
  }
  if(l<2){
-   for(const [x,y,z,r] of [[-3.05,.883,2.99,.074],[-1.98,.839,2.788,-.17],[-2.93,1.705,3,-.191]]){
+   if(!stage)for(const [x,y,z,r] of [[-3.05,.883,2.99,.074],[-1.98,.839,2.788,-.17],[-2.93,1.705,3,-.191]]){
      k.group(x,y,z,0,r,0,()=>{
        box(0,0,0,.906,.863,.821,plank,l?0:.044)
        for(const s of sides)box(0,s*.357,.424,.918,.122,.088,end)
@@ -109,6 +117,7 @@ export function market(k,lod=0,variant=0){
    }
    box(2.484,.135,3.738,2.169,.264,.481,stone,l?0:.045)
  }
+ if(stage===2)breach(k,lod,1.46,4.152,-2.477,2.925,2.17,-half-.327,true);
  sign(k,l)
 }
 const stone='#978467'

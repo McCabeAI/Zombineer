@@ -1,4 +1,5 @@
 import {extent,routeNodes} from './region.js';
+import {landmarks,populateSites} from './landmarks.js';
 import {CAMP,TOWN} from './valley.js';
 
 export const PITCH=.686, RISE=Math.sin(PITCH), RUN=Math.cos(PITCH);
@@ -12,6 +13,11 @@ export function limits(width,height){
 }
 export function focus(site,w,h){
  const {x,z,kind,id}=site;
+ if(site.width){
+  const margin=Math.max(16,site.width*.09);
+  const zoom=Math.min(w/(site.width+margin),h/((site.depth+margin)*RISE+16));
+  return {x,z:z-4,zoom};
+ }
  if(id==='camp')return preset('camp',w,h);
  let span=({city:w<h?193:236,town:w<h?128:177,village:113,mine:46,forest:72,desert:96,water:id==='coast'?115:33600})[kind];
  return {x,z:z-({city:11,town:5,mine:6,village:3}[kind]||0),zoom:Math.min(w/span,h/(span*.64))};
@@ -20,7 +26,7 @@ export function preset(name,w,h){
  const {home}=limits(w,h);
  if(name==='valley'||name==='region')return {x:4000,z:5200,zoom:Math.min(w/135000,h/97500)};
  if(name==='camp')return {...CAMP,x:-1.1,z:0,zoom:home};
- return focus(routeNodes.find(n=>n.id===name),w,h);
+ return focus(routeNodes.find(n=>n.id===name)??landmarks.find(n=>n.id===name),w,h);
 }
 export function inside(cam,w,h){
  const {west,east,north,south}=extent,s=cam.zoom;
@@ -134,6 +140,13 @@ export function controller(canvas,update,hit=()=>null){
    zoom(factor);
  };
  for(const b of document.querySelectorAll('[data-visit]'))b.onclick=()=>go(b.dataset.visit);
+ const select=document.querySelector('#sites');
+ populateSites(select);
+ select.onchange=()=>{
+   const id=select.value;
+   select.selectedIndex=0;
+   if(id)go(id);
+ };
  apply(cam);
  return (now,dt)=>{
   if(keys.size){

@@ -1,3 +1,4 @@
+import {aged,openDoor,breach,ruin} from './decay.js';
 // Street housing. Front doors face local +Z. A pair of front stoops,
 // a garage and a bay give the different lots distinct roof silhouettes.
 const palettes=[
@@ -10,11 +11,14 @@ const cream='#fff0c7',stone='#b9a58d',iron='#38414a',glass='#2b536a',sun='#f6b74
 const sides=[-1,1],rightAngle=Math.PI/2;
 
 export function residence(k,lod=0,variant=0){
+ const stage=variant>>3;
+ k=aged(k,stage);
  const v=variant%4,[wall,roof,panel,paint]=palettes[v];
  const far=lod===2,fine=lod===0,duplex=v===1,ranch=v===2,loft=v===3;
  const h=[2.98,5.52,2.85,5.24][v],rise=[1.98,1.95,1.44,2.26][v];
  const depth=5.12,front=2.1,mid=front-depth/2;
  const halfWidth=3.2;
+ if(stage===3)return ruin(k,lod,v,6.35,5.1,h,mid,wall,roof);
  function houseRoof(x,y,z,w,d,r,hip,shade=roof){
   const a=w/2,b=d/2,c=a-hip,top=y+r;
   // A hip of zero gives the narrower cross gables a vertical end wall.
@@ -42,6 +46,8 @@ export function residence(k,lod=0,variant=0){
   k.box(x,top+.016,z,2*c+.09,.17,.25,panel,fine?.065:0);
  }
  function window(x,y,z,width=1.05,height=1.2,lit=false){
+  if(stage)lit=false;
+  if(stage===2&&x>0&&y<2)breach(k,lod,x,y,z+.216,width*.94,height);
   if(far){
    const l=x-width/2,r=x+width/2,t=y+height/2,b=y-height/2;
    k.quad([l,b,z+.04],[r,b,z+.04],[r,t,z+.04],[l,t,z+.04],lit?sun:glass);
@@ -56,12 +62,13 @@ export function residence(k,lod=0,variant=0){
   for(const s of sides)k.box(x+s*(width/2+.19),y,z+.06,.22,height+.12,.132,paint);
  }
  function stoop(x,width){
-  k.box(x,1.13,front+.07,1.02,1.99,.14,paint);
+  if(stage)openDoor(k,lod,x,1.206,front+.087,1.07,1.89,paint,x>0?-1:1);
+  else k.box(x,1.13,front+.07,1.02,1.99,.14,paint);
   k.box(x,.123,2.89,width,.246,1.54,stone,fine?.055:0);
   k.box(x,2.42,2.78,width+.14,.18,1.5,roof,fine?.06:0,.18);
   for(const s of sides)k.box(x+s*(width/2-.13),1.25,3.36,.16,2,.16,cream);
   if(far)return;
-  k.box(x,1.64,front+.15,.62,.64,.045,'#91b4b6');
+  if(!stage)k.box(x,1.64,front+.15,.62,.64,.045,'#91b4b6');
   k.box(x,2.21,3.47,width+.17,.14,.15,cream);
   k.box(x,.27,2.79,width,.1,1.35,'#e0c9a4');
   for(const s of sides){
@@ -70,7 +77,7 @@ export function residence(k,lod=0,variant=0){
    k.box(x+s*(width/2-.13),.96,3.36,.29,.085,.29,cream);
    k.cyl(x+s*(width/2-.13),2.21,3.559,.069,.052,iron,6,rightAngle);
   }
-  if(fine){
+  if(fine&&!stage){
    k.cyl(x+.35,1.11,front+.17,.075,.095,sun,7,rightAngle);
    k.box(x,.72,front+.15,.64,.53,.06,'#67413a');
    k.box(x,1.64,front+.19,.05,.64,.05,cream);
@@ -88,6 +95,16 @@ export function residence(k,lod=0,variant=0){
     k.box(0,y,mid,6.423,.032,5.15,'#a07f66');
  }
  houseRoof(0,h,mid,6.98,5.74,rise,[.36,2.04,1.67,.7][v]);
+ if(stage){
+   const a=Math.atan2(2.87,rise);
+   // Damage on the back slope stays clear of projecting dormers.
+   if(stage===2){
+    breach(k,lod,v%2?-1.03:1,h+rise*.51+.049,mid-1.41,2.61,2.73,a-Math.PI,true);
+    if(duplex)breach(k,lod,0,h+rise*.52+.055,mid+1.39,1.62,1.78,-a,true);
+    else breach(k,lod,loft?1.41:-1.32,h+rise*.52+.055,mid+1.39,1.96,1.61,-a,true);
+   }
+   if(!far)for(const s of sides)k.box(3.21*s,.37,mid-.22,.039,.19,3.32,'#826758');
+ }
  const chimneyX=duplex?.45:loft?1.87:-2.02;
  const chimneyH=h+rise+.34;
  k.box(chimneyX,chimneyH-.91,-1.49,.64,1.82,.71,'#a95438');
@@ -124,11 +141,12 @@ export function residence(k,lod=0,variant=0){
   stoop(.38,1.65);
   window(2.14,1.52,front,1.22,1.27);
   k.box(-1.81,1.25,2.6,2.75,2.5,1.18,wall);
-  k.box(-1.81,1.13,3.25,2.45,2.26,.13,paint);
+  k.box(-1.81,1.13,3.25,2.45,2.26,.13,stage?'#2a2629':paint);
+  if(stage)k.box(-1.81,1.984,3.301,2.44,.55,.056,paint);
   k.box(-1.81,2.56,2.8,3.12,.21,1.53,roof,fine?.063:0,.18);
   if(!far){
    for(let i=-1;i<=1;i++)k.box(-1.81+i*.724,1.81,3.33,.57,.32,.055,'#98bec2');
-   for(const y of [.36,.72,1.08,1.44])k.box(-1.81,y,3.32,2.31,.047,.041,iron);
+   if(!stage)for(const y of [.36,.72,1.08,1.44])k.box(-1.81,y,3.32,2.31,.047,.041,iron);
    for(const s of sides)k.box(-1.81+1.29*s,1.14,3.28,.13,2.28,.16,cream);
   }
  }else{

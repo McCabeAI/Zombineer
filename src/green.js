@@ -1,10 +1,11 @@
 // A bandstand for the village green and a stepped fountain for a city plaza.
+import {aged} from "./decay.js";
 // Build open profiles one ring at a time so even the distance mesh retains
-// the rolled eave, coping and separate colour bands on the water.
+// the rolled eave, coping and separate colour bands in the dry basin.
 const {sin,cos,PI}=Math;
 const cream='#ffefbd',gold='#f7ac39',brass='#b66528',jade='#197877',iron='#284a50';
 const stone='#c7ac88',limestone='#f5ddae',slate='#6b6660';
-const water='#38bdcd',foam='#baffee',pool='#148d9f';
+const basin='#757457',stain='#57594e';
 const step=PI/4;
 const polar=(a,r,y)=>[r*sin(a),y,r*cos(a)];
 function profile(k,n,levels){
@@ -78,34 +79,22 @@ function fountain(k,lod){
  profile(k,n,[
   [4.18,0],[4.18,.19,slate],[3.98,.28,stone],[3.93,.66,stone],
   [4.03,.75,limestone],[3.95,.86,limestone],[3.56,.86,cream],
-  [3.5,.7,pool],[2.59,.7,water],[1.13,.7,'#21aabe'],
+  [3.5,.48,stain],[2.59,.42,basin],[1.13,.42,stain],
   [.84,.93,limestone],[.6,1.68,jade],[1.92,2.12,stone],
-  [2.07,2.43,limestone],[1.85,2.43,cream],[1.8,2.36,pool],[.62,2.36,water],
+  [2.07,2.43,limestone],[1.85,2.43,cream],[1.8,2.26,stain],[.62,2.26,basin],
   [.38,3.15,jade],[1.04,3.42,stone],[1.12,3.64,limestone],
-  [.94,3.64,cream],[.91,3.6,pool],[.24,3.6,water],[.14,3.82,brass],[0,3.82,gold]
+  [.94,3.64,cream],[.91,3.5,stain],[.24,3.5,basin],[.14,3.82,brass],[0,3.82,gold]
  ]);
  k.ball(0,4.02,0,.32,.34,.32,gold,far?5:10);
  if(far)return;
- const ring=(x,y,z,r,t,c)=>k.ring(x,y,z,r,t,c,close?16:10,4,PI/2);
- ring(0,.715,0,1.67,.037,'#8edecf');
+ // Abandoned basin. Follow the profile with cracks in the coping and bowl.
  for(let i=0;i<8;i++){
   const a=i*step;
-  for(const [r,y,fall] of [[2.04,2.4,1.68],[1.11,3.62,1.25]]){
-   const angle=r>2?a:a+step/2;
-   if(r>2)k.ball(...polar(angle,2.02,2.335),.23,.19,.23,brass,close?8:5);
-   const len=r>2?.69:.4;
-   let p=polar(angle,r,y);
-   const segments=close?6:3;
-   for(let j=1;j<=segments;j++){
-     const t=j/segments,b=polar(angle,r+len*t,y+.12*t-(fall+.12)*t*t);
-     k.rod(p,b,.092,j===segments?foam:'#68ddd9',5);
-     p=b;
-   }
-   k.ball(...p,.26,.164,.26,foam,6);
-   if(close){
-    ring(...p,.4,.035,'#9cf4e1');
-    for(const side of [-1,1])k.ball(...polar(angle+side*.124,r+len+.06,y-fall+.135),.064,.076,.064,foam,5);
-   }
+  k.ball(...polar(a,2.02,2.335),.23,.19,.23,brass,close?8:5);
+  if(i%3===1){
+   k.beam(polar(a,3.56,.87),polar(a+.023,4.02,.87),.09,.044,stain);
+   k.beam(polar(a,3.56,.87),polar(a-.055,3.45,.49),.076,.05,stain);
+   k.beam(polar(a-.055,3.45,.49),polar(a-.15,1.45,.435),.074,.034,'#453a34');
   }
   if(close)for(let j=0;j<3;j++){
    const angle=a+j*step/3;
@@ -114,6 +103,7 @@ function fountain(k,lod){
  }
 }
 export function green(k,lod=0,variant=0){
+ k=aged(k,2);
  if(variant===1)fountain(k,lod);
  else bandstand(k,lod);
 }
