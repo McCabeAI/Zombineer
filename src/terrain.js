@@ -2,7 +2,8 @@ import {scenery} from './scenery.js';
 import {paintScars} from './decay.js';
 import {sheet,swatch} from './landscape.js';
 import {biome,reliefCanvas} from './relief.js';
-import {tracks,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
+import {paintPortCrossings} from './dockside.js';
+import {tracks,crossing,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
 import {rng,TAU,tradeTracks} from './valley.js';
 import {paintStreets} from './urban.js';
 import {paintLandmarks} from './landmarks.js';
@@ -157,6 +158,7 @@ export function painter(g){
   g.lineJoin='round';water(g,box,s,blue);
   paintLandmarks(g,box,s);
   highways(g,box,s);
+  paintPortCrossings(g,box,s,...crossing.at(-1));
   if(s>.055)lanes(g,box,s,s>=1?pat('dirt',['#dbab6c','#ffe1a8','#90603b']):'#dfba77');
   paintScars(g,scars,box,s);
   g.restore();

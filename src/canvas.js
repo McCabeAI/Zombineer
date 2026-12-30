@@ -107,7 +107,10 @@ export function canvasWorld(canvas){
       g.drawImage(shadow,x-r*.68,z-b*1.4,r*2.26,b*2.31);
       if(s>7){g.globalAlpha=.56;g.drawImage(shadow,x-r,z-b,r*2,b*2);g.globalAlpha=1;}
     }
-    items.push({x,y:z*RISE,depth:type==='bridge'?z-1:z, sprite,size});
+    // The lantern is built on the angled deck. Composite it after that
+    // deck even when the last pier segment's center is closer to the camera.
+    const depth=type==='light'?z+7:type==='bridge'?z-1:z;
+    items.push({x,y:z*RISE,depth,sprite,size});
     const offset=([a,b,c])=>[x+(a*Math.cos(yaw)+c*Math.sin(yaw))*size,b*size,z+(c*Math.cos(yaw)-a*Math.sin(yaw))*size];
     if(s>2.5&&(type==='mill'||type==='windmill')){
       const mill=type==='mill';

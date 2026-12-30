@@ -1,23 +1,10 @@
 // Port coordinates are measured from the turn at the end of the coastal highway.
 import {aged} from './decay.js';
-import {rng} from './valley.js';
+import {townhouse as wharfRow} from './urban-art.js';
+import {wharfModels} from './wharf.js';
+export {portPlan,paintPort} from './dockside.js';
 const iron='#34434a',tar='#212d32',rust='#ae5138',red='#c45337',cream='#e6d5ac',
  copper='#418083',glass='#254451',brass='#dd9b43',stone='#a49a82';
-const piers=[[32,4],[70,5],[108,3]];
-const sheds=[[-116,24,0],[-78,24,2],[-48,24,1],[-119,81,1],[-83,81,0],[-47,81,3]];
-export function portPlan(){
- const items=[];
- function add(type,x,z,variant=0){
-  items.push({type,x:x+22,z:z-60,variant,scale:1,yaw:0});
- }
- for(const [x,z,v] of sheds)add('quayShed',x,z,v);
- add('harborOffice',-12,26);
- for(const [z,n] of piers)for(let i=0;i<n;i++)add('pier',23+18*i,z,i===n-1?2:i%2);
- // The lighthouse stands on a masonry extension of the south breakwater.
- add('light',74.6,108);
- return {w:266,d:134,items};
-}
-
 function quayShed(k,lod,v){
  const broken=v===2, roof=[copper,'#a64f37','#745446','#4e6b7b'][v];
  const fine=lod===0;
@@ -154,61 +141,68 @@ function light(k,lod){
  k.cyl(0,22.46,0,3.38,1.58,red,n,0,0,0,.66);
  k.ball(0,23.37,0,.52,.52,.52,brass);
 }
-export const portModels={pier,light,harborOffice,quayShed};
-
-export function paintPort(g){
- const rand=rng(8381);
- g.save();g.translate(22,-60);
- function rect(x,z,w,d,c){g.fillStyle=c;g.fillRect(x,z,w,d)}
- function line(a,b,c,d,w,color){
-   g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();
- }
- // Marine growth around the sheet piles and along the shadow of each pier.
- for(const [z,n] of piers){
-  rect(13,z-9,18*n+5,18,'#153e4559');
-  rect(13,z-7,18*n+1,14,'#0e3444a0');
-  for(let j=0;j<135;j++){
-   const a=(z===32?28:16)+rand()*(n*18-10),b=z+(rand()>.5?1:-1)*(6.7+rand()*5.7);
-   line(a,b,a+.25+rand()*2.4,b+.13,.06+rand()*.21,'#b8f4d97a');
+// A shuttered cold store, older than the ribbed loading sheds. Chimney and
+// faded white paint run up the brickwork, with a missing corner of the parapet.
+function iceWorks(k,lod){
+ k=aged(k,2);
+ const brick='#a2563e';
+ k.box(0,6,0,23.8,12,14,brick);
+ k.box(0,.67,0,24,1.3,14.4,stone);
+ for(const s of [-1,1]){
+  for(let y=2.8;y<12;y+=3.55)for(let i=-3;i<=3;i++){
+   k.box(i*3.2,y,7*s,2.3,2.2,.36,(i===2&&y>8)||i===-2?tar:glass);
+   k.box(i*3.2,y-1.1,7.23*s,2.53,.23,.47,stone);
+   if(lod<2){
+    k.box(i*3.2,y,7.21*s,.12,2.1,.1,iron);
+    k.box(i*3.2,y+.2,7.21*s,2.3,.13,.1,iron);
+   }
   }
- }
- rect(-146,8,160,113,'#4b473b');
- rect(-145,9,157,110,'#928e7f');
- for(const x of [-137,-98,-29])rect(x-4,0,8,14,'#898575');
- for(let x=-145;x<11;x+=9)for(let z=9;z<118;z+=10){
-  rect(x,z,8.93,9.91,rand()<.46?'#efe4bc20':'#504b3e19');
- }
- for(const z of [43,58,99,113])line(-141,z,7,z,.32,'#f8d884');
- for(const z of [50,106])for(let x=-141;x<6;x+=7)rect(x,z,3,.28,'#efdaac');
- for(const x of [-137,-98,-29])for(let z=10;z<100;z+=6)rect(x,z,.2,2.8,'#e8dbb7');
- for(const [x,z] of sheds){
-  rect(x-14,z-11,29,24,'#534e4380');
-  for(let i=-12;i<=12;i+=4)rect(x+i,z+10,.16,7,'#e6ddbd');
- }
- for(let i=0;i<44;i++){
-  const x=rand()*150-141,z=rand()*96+16,r=2+rand()*8;
-  const gradient=g.createRadialGradient(x,z,0,x,z,r);
-  gradient.addColorStop(0,i%2?'#38231d55':'#454e2982');gradient.addColorStop(1,'#44301a00');
-  rect(x-r,z-r,2*r,2*r,gradient);
- }
- for(let i=0;i<158;i++){
-  let x=-144+rand()*151,z=11+rand()*105;
-  for(let j=0;j<3;j++){
-   const a=x+rand()*3-1,b=z+rand()*2;
-   line(x,z,a,b,.04+rand()*.19,'#4543307a');x=a;z=b;
+  for(let i=-1;i<=1;i++){
+   k.box(11.95*s,8.5,3.8*i,.45,2.62,2.2,glass);
+   k.box(11.95*s,4.8,3.8*i,.48,2.59,2.2,tar);
   }
+  k.box(11.7*s,12.55,0,.66,1.4,14,brick);
  }
- for(let z=10;z<118;z+=2){
-  rect(11,z,3,1.9,z%4?'#453e32':'#625448');
-  rect(10,z,1,1.9,z%4?brass:iron);
-  if(z>22)rect(14,z,.5+rand()*2,1.85,'#e4f9d78c');
- }
- // Painted berth identifiers on the quay.
- g.textAlign='center';g.textBaseline='middle';g.font='900 5px sans-serif';g.fillStyle='#ebe0babe';
- for(const [i,[z]] of piers.entries()){
-  rect(-6,z-4,12,8,'#545b54');
-  g.fillStyle='#ebe0ba';g.fillText('0'+(i+1),0,z+.16);
- }
- for(let x=-144;x<14;x+=2)rect(x,118,1.93,2,x%4?'#65513d':'#513f31');
- g.restore();
+ k.box(0,12.1,0,23,.26,13.5,iron);
+ k.box(0,12.62,6.82,23.7,1.73,.6,brick);
+ k.box(0,13.55,6.87,24,.22,.84,cream);
+ k.box(3,12.62,-6.83,17,1.5,.53,brick);
+ k.box(0,2.4,7.32,5.6,4.78,.48,tar);
+ k.box(0,4.85,7.52,6.5,.42,2.84,copper);
+ k.box(-8,13,-3,5.6,3.1,6.4,'#734333');
+ k.cyl(-8,20,-3,2.47,14,'#994735',14,0,0,0,1.57);
+ for(let j=0;j<4;j++)k.cyl(-8,19+j*2.2,-3,2.25-j*.138,.4,j>1?cream:iron,14);
+ k.cyl(-8,27,-3,1.83,.7,brick,14);k.cyl(-8,27.36,-3,1.24,.06,tar,14);
+ k.group(0,14,6.2,-.55,0,0,()=>{
+  k.box(0,0,0,10.2,4.1,.3,copper);
+  for(const [x,bars] of [[-3,'111010111'],[0,'111100111'],[3,'111110111']]){
+   for(let i=0;i<9;i++)if(bars[i]==='1')
+    k.box(x+(i%3-1)*.77,1-Math.floor(i/3),.19,.8,1.01,.14,cream);
+  }
+ });
 }
+function yardRail(k,lod){
+ k.box(0,1.04,0,3.97,1.75,.08,'#686b60');
+ k.box(0,2.1,0,4,.17,.14,rust);
+ k.box(-1.92,1.16,0,.19,2.32,.17,iron);
+ if(!lod)for(let i=-4;i<5;i++)k.box(i*.42,1.06,0,.09,1.84,.16,'#4c514a');
+}
+function towShop(k,lod){
+ k=aged(k,2);
+ k.box(0,1.86,0,13,3.7,6.6,'#b58148');
+ k.box(0,3.87,0,13.7,.44,7.4,'#715138');
+ for(const x of [-3.9,.13,4.05]){
+  k.box(x,1.6,3.35,3.2,3.2,.3,tar);
+  k.box(x,2.71,3.57,3.19,.94,.15,'#58686c');
+ }
+ k.group(0,4.2,3.16,-.56,0,0,()=>{
+  k.box(0,0,0,7.7,2.4,.33,rust);
+  k.box(-2.36,.67,.19,1.91,.42,.22,cream);k.box(-2.36,0,.2,.4,1.66,.22,cream);
+  for(const s of [-1,1]){
+   k.box(.67*s,0,.19,.4,1.68,.24,cream);k.box(0,.65*s,.19,1.41,.4,.23,cream);
+   k.box(2.42+.81*s,0,.21,.34,1.77,.21,cream,0,0,0,-.18*s);
+   k.box(2.42+.31*s,-.3,.21,.33,1.19,.21,cream,0,0,0,.42*s);
+  }
+ });
+}
+export const portModels={wharfRow,pier,light,harborOffice,quayShed,towShop,yardRail,iceWorks,...wharfModels};

@@ -12,7 +12,7 @@ export const landmarkBuildings=[];
 function place(id,name,kind,x,z,yaw,plan,paint){
  const {w,d,items}=plan,c=Math.cos(yaw),s=Math.sin(yaw);
  const width=Math.abs(w*c)+Math.abs(d*s),depth=Math.abs(w*s)+Math.abs(d*c);
- const site={id,name,kind,x,z,yaw,c,s,w,d,width,depth,paint};
+ const site={id,name,kind,x,z,yaw,c,s,w,d,width,depth,paint,clear:plan.clear};
  landmarks.push(site);
  for(const p of items){
   landmarkBuildings.push({...p,site:id,x:x+p.x*c+p.z*s,z:z-p.x*s+p.z*c,yaw:yaw+p.yaw});
@@ -51,11 +51,20 @@ roadside('dust-fuel','Red Wells Gas','fuel',-24900,27500,.46);
 roadside('dunes-store','Dunes Mart','store',-17100,58500,.58);
 
 const [dock,shore]=crossing.at(-1);
-place('port','Port','port',dock-22,shore+60,0,portPlan(),paintPort);
+const harbor=portPlan();
+place('port','Port','port',dock+harbor.cx,shore+harbor.cz,0,harbor,paintPort);
 
 export function inLot(p,x,z,r=0){
  const dx=x-p.x,dz=z-p.z;
  return Math.abs(dx*p.c-dz*p.s)<p.w/2+r && Math.abs(dx*p.s+dz*p.c)<p.d/2+r;
+}
+// The rectangular frame is for the camera. Curbs, yards and approach
+// lanes reserve only the parts of that frame actually used by the site.
+export function builtGround(p,x,z,r=0){
+ if(!inLot(p,x,z,r))return false;
+ if(!p.clear)return true;
+ const u=x-p.x,v=z-p.z;
+ return p.clear(u*p.c-v*p.s,u*p.s+v*p.c,r);
 }
 export function paintLandmarks(g,box,s){
  if(s<.065)return;
@@ -79,8 +88,11 @@ export function populateSites(select){
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
 export const shadows={
+ outletDome:[12,12],outletAnchor:[18,13],outletTree:[3,3],
  outlet:[11,10],outletGate:[12,11],outletWing:[12,8],fuelRoof:[10,5],
  highwayShop:[9,5],restHall:[10,5],restPorch:[5,4],
+ fortWard:[6,5],fortBlock:[13,6],
  fortHQ:[8,6],fortHall:[6,4],fortGate:[6,3],fortWatch:[2.5,2.5],fortHangar:[15,13],
+ wharfRow:[4,4],pub:[7,6],saltHouse:[4,5],autoSales:[9,6],fishShop:[5,5],iceWorks:[13,9],towShop:[7,4],
  quayShed:[15,11],harborOffice:[11,9],light:[7,7]
 };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {landmarks,landmarkBuildings,landmarkModels,populateSites,inLot} from '../src/landmarks.js';
+import {landmarks,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
 import {sites,waterline,eachLink,byLink,crossing} from '../src/region.js';
 import {TILE} from '../src/valley.js';
 import {weather} from '../src/decay.js';
@@ -29,12 +29,19 @@ test('roadside plots face their own highway without covering a through lane',()=
  }
 });
 
-test('new sites remain clear of procedural vegetation, even across tile seams',()=>{
+test('trees return outside the irregular footprints but never grow on the lots or approaches',()=>{
  for(const p of landmarks){
   const a=Math.floor((p.x-p.width/2)/TILE),b=Math.floor((p.x+p.width/2)/TILE);
   const c=Math.floor((p.z-p.depth/2)/TILE),d=Math.floor((p.z+p.depth/2)/TILE);
-  for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)
-   for(const q of regionChunk(i,j))assert(!inLot(p,q.x,q.z),q.type+' in '+p.name);
+  let fringe=0;
+  for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)for(const q of regionChunk(i,j)){
+   assert(!builtGround(p,q.x,q.z),q.type+' in '+p.name);
+   if(inLot(p,q.x,q.z))fringe++;
+  }
+  if(p.clear)assert(fringe>0,p.name+' has a rectangular clearing');
+  for(const q of landmarkBuildings.filter(q=>q.site===p.id&&waterline(q.x,q.z)>0))
+   assert(builtGround(p,q.x,q.z),q.type+' missing its reserved footprint');
+
  }
 });
 
@@ -91,4 +98,41 @@ test('all site shortcuts and zoomed map targets lead to the actual lots',()=>{
    assert.equal(pinAt(hits,w/2,h/2),site.id);
   }
  }
+});
+
+test('both emergency compounds have an approach outside a town-sized enclosure',()=>{
+ for(const [id,width,depth,length] of [['outpost',90,80,75],['base',275,220,125]]){
+  const p=landmarks.find(p=>p.id===id);
+  const local=landmarkBuildings.filter(o=>o.site===id).map(o=>({
+   type:o.type,x:(o.x-p.x)*p.c-(o.z-p.z)*p.s,z:(o.x-p.x)*p.s+(o.z-p.z)*p.c
+  }));
+  const gate=local.find(o=>o.type==='fortGate');
+  const walls=local.filter(o=>o.type==='fortWall'&&o.z<gate.z);
+  assert(Math.max(...walls.map(o=>o.x))-Math.min(...walls.map(o=>o.x))>width);
+  assert(gate.z-Math.min(...walls.map(o=>o.z))>depth);
+  const posts=local.filter(o=>o.type==='fortWatch'&&o.z>gate.z);
+  assert(posts.length>=6&&Math.max(...posts.map(o=>o.z))-gate.z>length);
+  const spans=[...new Set(posts.map(o=>Math.round(o.z)))].sort((a,b)=>a-b).map(z=>{
+   const pair=posts.filter(o=>Math.round(o.z)===z);
+   assert.equal(pair.length,2);
+   return Math.abs(pair[0].x-pair[1].x);
+  });
+  assert(spans.at(-1)>spans[0]*2);
+ }
+});
+
+test('the port spans both sides of the highway and its piers follow the coast',()=>{
+ const district=landmarkBuildings.filter(p=>p.site==='port');
+ const [,shore]=crossing.at(-1);
+ for(const type of ['pub','iceWorks','fishShop','autoSales','towShop','yardRail','harborOffice'])
+  assert(district.some(p=>p.type===type),type);
+ for(const side of [-1,1])assert(district.filter(p=>p.type==='saltHouse'&&(p.z-shore)*side>0).length>8);
+ assert(new Set(district.filter(p=>p.type==='pier').map(p=>p.yaw)).size>=3);
+});
+
+test('the shopping center has varied frontages around a central arcade',()=>{
+ const mall=landmarkBuildings.filter(p=>p.site==='mall');
+ assert(new Set(mall.filter(p=>p.type==='outlet').map(p=>p.yaw)).size>4);
+ assert(mall.some(p=>p.type==='outletDome'));
+ assert(mall.filter(p=>p.type==='outletAnchor').length>=2);
 });

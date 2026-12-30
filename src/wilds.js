@@ -1,7 +1,7 @@
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
-import {inLot,landmarks} from './landmarks.js';
+import {builtGround,landmarks} from './landmarks.js';
 import {district} from './districts.js';
 import {biome} from './relief.js';
 import {settlements,buildings,eachLink,groundRoads,byLink,waterline,sites,coast} from './region.js';
@@ -64,7 +64,7 @@ export function regionChunk(cx,cz){
   function add(type,x,z,scale=1,variant=0,yaw=rand()*TAU,authored=false){
     const r=footprint[type]*scale;
     if(x<x0||z<z0||x>=x1||z>=z1||(!authored&&planned(x,z)))return;
-    if(site&&inLot(site,x,z,r+1))return;
+    if(site&&builtGround(site,x,z,r+1))return;
     if(city&&!district(city.id).clearForNature(x-city.x,z-city.z,r))return;
     if(abs(x-mine.x)<5.5+r&&z>=mine.z&&z<mine.z+25+r)return;
     if(links.length&&byLink(x,z,links,r+.18))return;
@@ -109,7 +109,7 @@ export function regionChunk(cx,cz){
     const mass=.28*cos(.162*x+.042*z)+.23*sin(.073*z-.086*x)+.19*cos(.052*z+.027*x);
     const dice=rand(),s=.62+.67*rand(),v=floor(rand()*3);
     if(ocean&&coast(z)-x<57){
-      if(dice<.117+.091*mass)add('palm',x,z,s,v);
+      if(dice<.117+.091*mass)add(site?.kind==='port'?'pine':'palm',x,z,s,v);
       else if(dice<.25)add('rock',x,z,s*.71,v%2);
       else if(dice<.33)add('drybrush',x,z,s*.69,v);
     }else if(band==='mountain'){

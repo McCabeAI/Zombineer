@@ -1,4 +1,5 @@
 import { biome } from './relief.js'
+import { landmarks, builtGround } from './landmarks.js'
 import { waterline, extent } from './region.js'
 
 // Symbols for the regional view. All tile and tree positions are anchored
@@ -100,6 +101,11 @@ function tile(tx,tz,step) {
     tiles.delete(id);tiles.set(id,hit)
     return hit
   }
+  // At the intermediate zoom the atlas uses symbols instead of individual
+  // trees. Check the same footprints, including both banks of each approach.
+  const nearby=step>256?[]:landmarks.filter(p=>
+    Math.abs(p.x-(tx+.5)*N*step)<p.width/2+(N/2+3)*step&&
+    Math.abs(p.z-(tz+.5)*N*step)<p.depth/2+(N/2+3)*step)
   let canvas,g,im
   if(!symbols)symbols=makeSymbols()
   let s=0
@@ -127,6 +133,7 @@ function tile(tx,tz,step) {
         :pos<(wood ? .935:.35)?Math.floor(tint*3):tint<.57?3:4
       const size=Math.floor(rand()*(dry||peaks?2:3))
       if(waterline(x+dx*step,z+dz*step)<.27*step)continue
+      if(nearby.some(p=>builtGround(p,x+dx*step,z+dz*step,.75*step)))continue
       if(!canvas){
         canvas=sheet(SIZE,SIZE)
         g=canvas.getContext('2d')

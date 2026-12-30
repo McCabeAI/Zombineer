@@ -1,23 +1,13 @@
 // The street runs along +Z. All footprints, apron textures and approaches
 // use this same local frame, so a rotated site still meets its road.
 import {rng} from './valley.js';
-const sizes={mall:[224,164],fuel:[52,40],rest:[64,38],store:[40,32]};
+import {mallPlan,paintMall} from './promenade.js';
+const sizes={fuel:[52,40],rest:[64,38],store:[40,32]};
 export function retailPlan(kind){
+ if(kind==='mall')return mallPlan();
  const [w,d]=sizes[kind],items=[];
  const put=(type,x,z,variant=0,yaw=0)=>items.push({type,x,z,variant,yaw,scale:1});
- if(kind==='mall'){
-  // Two shopping streets around an outdoor court. Walk through the middle
-  // arch, or enter from the outside aisles next to the anchor stores.
-  put('outletGate',0,-17);
-  put('outlet',0,-62,1);
-  for(const side of [-1,1]){
-   for(let i=1;i<=3;i++){
-    put('outlet',side*i*22.16,-62,(i+(side<0?1:0))%4);
-    put('outlet',side*i*22.16,-17,(i+(side<0?2:3))%4);
-   }
-   put('outletWing',side*68,-39.1,side===1?1:0,-side*Math.PI/2);
-  }
- }else if(kind==='fuel'){
+ if(kind==='fuel'){
   put('highwayShop',0,-12,1);
   put('fuelRoof',0,4);
  }else if(kind==='rest'){
@@ -343,10 +333,101 @@ function restPorch(k,lod){
  }
  k.box(0,4.95,0,10.2,.38,.51,cream);
 }
-export const retailModels={outlet,outletGate,outletWing,highwayShop,fuelRoof,restHall,restPorch};
+// Broken panes in the ribbed conservatory roof expose the old food court.
+function outletDome(k,lod){
+ const sides=16,slice=Math.PI*2/sides;
+ k.cyl(0,.31,0,12,.62,brick,sides);
+ k.cyl(0,.69,0,11,.2,cream,sides);
+ k.cyl(0,7.25,0,11.52,.72,teal,sides);
+ k.cyl(0,7.76,0,11.68,.34,gold,sides);
+ k.cyl(0,7.97,0,11.17,.15,iron,sides);
+ const point=(a,i)=>[Math.sin(a)*[11.4,9.65,6.2,2.5][i],[7.8,11,13.9,15.4][i],Math.cos(a)*[11.4,9.65,6.2,2.5][i]];
+ for(let j=0;j<sides;j++){
+  const a=j*slice;
+  k.group(0,0,0,0,a,0,()=>{
+   k.box(0,3.92,10.72,.64,7.12,.69,cream);
+   k.box(0,1.47,10.72,.91,1.62,1,brick);
+   k.box(0,6.64,10.72,.98,.61,.84,gold);
+  });
+  k.group(0,0,0,0,a+slice/2,0,()=>{
+   if(j%4!==0){
+    k.box(0,3.9,10,4.08,6.38,.27,j===2?iron:glass);
+    k.box(0,5.32,10.18,4.1,.18,.3,mint);
+    if(lod!==2){
+     k.box(0,5.98,10.15,3.92,1.03,.14,teal);
+     k.box(0,4,10.31,.12,6.22,.26,cream);
+    }
+   }
+  });
+  for(let i=0;i<3;i++){
+   k.beam(point(a,i),point(a,i+1),.27,.33,cream);
+   if(j===2||j===3&&i>0||j===10&&i===0)continue;
+   k.quad(point(a,i),point(a+slice,i),point(a+slice,i+1),point(a,i+1),[teal,'#4b928c',mint][(j+i)%3]);
+   if(lod!==2)k.beam(point(a,i),point(a+slice,i),.14,.15,steel);
+  }
+ }
+ k.cyl(0,15.44,0,3,.65,brick,12);
+ k.cyl(0,16.65,0,2.21,2.1,glass,12);
+ k.cyl(0,18.61,0,3,2.26,teal,12,0,0,0,.44);
+ k.ball(0,20,0,.57,.66,.57,gold,7);
+}
+function outletAnchor(k,lod,v){
+ // Two-storey department stores with stepped clock gables and roof lanterns.
+ const accent=v?red:teal;
+ k.box(0,5.5,0,33,11,22,v?plaster:brick);
+ k.box(0,10.93,0,33.8,.77,22.69,cream);
+ k.box(0,11.43,0,32.85,.41,21.96,'#695647');
+ for(const s of pair){
+  for(const i of [1,2]){
+   const x=s*(i*6.3+1.36);
+   entry(k,x,11.06,5.81,lod,accent,v?i===1:s>0);
+   k.box(x,7.8,11.05,5.59,4.07,.17,glass);
+   k.box(x,5.7,11.25,5.95,.4,.49,cream);
+   k.box(x,3.94,12.24,6.36,.32,2.9,accent,0,.34);
+   if(lod<2){
+    for(const dx of [-1,1])k.box(x+dx,7.8,11.2,.18,4.09,.19,cream);
+    streaks(k,x-2,10.6,11.18,4,lod,i*117+v);
+   }
+  }
+  k.box(s*9.8,12.02,-.2,8.91,.77,14.32,iron);
+  for(let i=-1;i<=1;i++){
+   const a=i*.43;
+   k.box(s*9.8+3.08*i,12.68-.68*i*i,-.2,3.46,.28,14.53,i===s&&v?iron:mint,0,0,0,-a);
+  }
+  if(lod<2)for(let i=-3;i<=3;i++)k.box(s*9.8,12.87,2.1*i-.2,3.55,.12,.19,steel);
+ }
+ k.box(0,7.47,9,9,14.94,7,v?brick:plaster);
+ entry(k,0,12.56,7.74,lod,teal,true);
+ k.box(0,4.04,13.43,9.76,.45,2.85,cream);
+ k.box(0,13.85,9,9.4,.62,7.42,cream);
+ k.box(0,7.7,12.56,6.1,5.8,.41,accent);
+ if(v){
+  for(let i=-2;i<=2;i++){
+   k.box(i*1.62,12.72,12.27,1.15,10.12-Math.abs(i)*1.91,1.41,i%2?cream:plaster);
+   k.box(i*1.62,13.17,12.99,.25,7.4-Math.abs(i)*1.45,.18,red);
+  }
+  fascia(k,'LOFT',0,8.6,13.55,3.64,teal,lod);
+ }else{
+  k.cyl(0,8,12.84,2.57,.4,gold,16,half);
+  k.cyl(0,8,13.06,2.28,.14,cream,16,half);
+  k.beam([0,8,13.21],[1.35,9.26,13.21],.27,.19,iron);
+  k.beam([0,8,13.21],[-1.33,7.8,13.21],.31,.19,iron);
+  k.cyl(0,16.26,9,6.88,3.37,accent,4,0,Math.PI/4,0,1.74);
+  k.cyl(0,18.18,9,1.89,.46,gold,8);
+ }
+ corrosion(k,-3,11.65,0,lod,6728);
+}
+function outletTree(k,lod,v){
+ const tones=[['#788034','#a5ac4d'],['#927134','#bc9942'],['#4d723d','#789d4c']][v];
+ k.cyl(0,1.6,0,.27,3.2,brown,6);
+ k.ball(0,3.7,0,2.1,2.2,2,tones[0],7);
+ k.ball(-.44,4.53,.07,1.77,1.77,1.82,tones[1],7);
+}
+export const retailModels={outletDome,outletAnchor,outletTree,outlet,outletGate,outletWing,highwayShop,fuelRoof,restHall,restPorch};
 
 export function paintRetail(g,kind){
- const [w,d]=sizes[kind],mall=kind==='mall',rand=rng(w*d);
+ if(kind==='mall')return paintMall(g);
+ const [w,d]=sizes[kind],rand=rng(w*d);
  const ppm=Math.hypot(g.getTransform().a,g.getTransform().c);
  const stone='#c9b68f',curb='#dbccac',tar='#73716b',grass='#879145',stripe='#dacda3bb';
  function slab(x,z,w,d,c,r=0){
@@ -366,11 +447,9 @@ export function paintRetail(g,kind){
    disc(a,b,.15+grow()*.55,i%3?'#b4bd5759':'#424c3580');
   }
  }
- function bays(x,z,n,deep=false){
-  const l=deep?10.5:5.25;
-  for(let i=0;i<=n;i++)slab(x+(i-n/2)*2.84,z,.14,l,stripe);
-  if(deep)slab(x,z,2.84*n,.18,stripe);
-  else slab(x,z-2.61,2.84*n,.15,stripe);
+ function bays(x,z,n){
+  for(let i=0;i<=n;i++)slab(x+(i-n/2)*2.84,z,.14,5.25,stripe);
+  slab(x,z-2.61,2.84*n,.15,stripe);
  }
  function crossing(x,z){
   for(let i=-3;i<=3;i++)slab(x,z+i*1.23,4.52,.66,stripe);
@@ -380,68 +459,30 @@ export function paintRetail(g,kind){
  slab(0,0,w-1.5,d-1.5,curb,5);
  slab(0,0,w-2,d-2,tar,5);
  for(const side of pair){
-  const x=(mall?61:w*.334)*side;
-  slab(x,d/2,mall?12.9:7.8,9,curb,.65);
-  slab(x,d/2,mall?12.3:7.25,9,tar);
+  const x=w*.334*side;
+  slab(x,d/2,7.8,9,curb,.65);
+  slab(x,d/2,7.25,9,tar);
   slab(x,d/2,.18,7,'#e9b456');
  }
- if(mall){
-  slab(0,-39.5,166,78,curb,4);
-  slab(0,-39.5,164.6,76.6,stone,4);
-  // Brick walk with recessed flower courts and a concentric tile plaza.
-  slab(0,-39.5,118,19,'#b78862',2.4);
-  for(let j=-4;j<=4;j++)slab(0,-39.5+2*j,117,.13,'#7856438f');
-  for(let i=-29;i<=29;i++)slab(2*i,-39.5,.123,19,'#7856438f');
-  slab(0,-31,11,58,stone);
+ const fuel=kind==='fuel',rest=kind==='rest';
+ slab(0,rest?-10:fuel?-12:-7,rest?46:23,rest?14:13,stone,1.8);
+ if(fuel){
   for(const s of pair){
-   for(const x of [23,44])median(s*x,-39.5,15,4.2);
-   for(const z of [-59,-28])for(const x of [89,104]){
-    g.save();g.translate(x*s,z);g.rotate(half);bays(0,0,8);g.restore();
-   }
-   for(const z of [15,33,51]){
-    for(const x of [23.6,69.7])bays(s*x,z,13,true);
-    for(const x of [3.3,44.2,90.4])median(s*x,z,3.5,12.3);
-    crossing(0,z-9);
-   }
-   for(const x of [22,87])bays(s*x,72,11);
-   median(35*s,78,43,2.9);
-   median(84*s,78,31,2.9);
-   median(102*s,32,4.8,60);
-   for(const z of [6,24,42,60]){
-    for(const x of [20,68]){
-     g.save();g.translate(s*x,z);g.scale(s,1);
-     slab(0,0,3.8,.3,stripe);
-     for(const t of pair){
-      g.save();g.translate(.99,.38*t);g.rotate(-t*.46);
-      slab(0,0,1.92,.27,stripe);g.restore();
-     }
-     g.restore();
-    }
-   }
+   bays(16.9*s,-11,3);
+   slab(5.9*s,4,3,9,'#534d46',1.36);
+   slab(5.9*s,4,2.9,8.2,'#ad9a7c',1.32);
   }
-  for(const [r,c] of [[10,curb],[8.8,'#aa7655'],[7.4,stone],[5.8,'#8c6c52'],[5.3,'#819081'],[3.6,stone]])disc(0,-39.5,r,c);
-  for(const z of [-62,-17])slab(0,z,156,19,'#544c3d72',1);
- }else{
-  const fuel=kind==='fuel',rest=kind==='rest';
-  slab(0,rest?-10:fuel?-12:-7,rest?46:23,rest?14:13,stone,1.8);
-  if(fuel){
-   for(const s of pair){
-    bays(16.9*s,-11,3);
-    slab(5.9*s,4,3,9,'#534d46',1.36);
-    slab(5.9*s,4,2.9,8.2,'#ad9a7c',1.32);
-   }
-  }else if(rest){
-   for(const s of pair){
-    bays(13.8*s,2,7);
-    median(3.18*s,2,2.75,6.3);
-   }
-   crossing(0,2);
-  }else bays(0,3.5,5);
-  median(0,d/2-2,w*.36,2.46);
- }
+ }else if(rest){
+  for(const s of pair){
+   bays(13.8*s,2,7);
+   median(3.18*s,2,2.75,6.3);
+  }
+  crossing(0,2);
+ }else bays(0,3.5,5);
+ median(0,d/2-2,w*.36,2.46);
  // Cracks, faded patches, and moss follow the same seed at every detail level.
  g.lineCap='round';g.lineJoin='round';
- for(let i=0;i<(mall?273:20);i++){
+ for(let i=0;i<20;i++){
   let x=(rand()-.5)*(w-10),z=(rand()-.5)*(d-10);
   const green=i%4===0;
   g.beginPath();g.moveTo(x,z);
@@ -458,11 +499,11 @@ export function paintRetail(g,kind){
  for(const side of pair){
   for(let i=0;i<w*.73;i++){
    const x=(rand()-.5)*(w-14),z=side*(d/2-.78+rand()*1.22);
-   if(side>0&&Math.abs(Math.abs(x)-(mall?61:w*.334))<(mall?7:4.5))continue;
+   if(side>0&&Math.abs(Math.abs(x)-w*.334)<4.5)continue;
    disc(x,z,.08+rand()*.78,i%3?'#7f853f9c':'#52514073');
   }
  }
- if(ppm>1.6)for(let i=0;i<(mall?2400:340);i++){
+ if(ppm>1.6)for(let i=0;i<340;i++){
   const x=(rand()-.5)*(w-6),z=(rand()-.5)*(d-6);
   slab(x,z,.09+rand()*.54,.08+rand()*.14,i%3?'#322e2c2b':'#d1cfb138');
  }

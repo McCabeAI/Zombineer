@@ -6,50 +6,122 @@ const olive='#637443', moss='#849352', buff='#c9ad76', sand='#f4e5b9', gold='#ec
  iron='#38494b', steel='#697673', windowBlue='#274658', medical='#288570', dark='#352e2b',
  soot='#50443a', rust='#925238', ash='#867459', chalk='#e4d7aa';
 
-export function fortPlan(kind){
- const lost=kind==='base', w=lost?202:76,d=lost?148:58, items=[];
- const add=(type,x,z,variant=0,yaw=0)=>items.push({type,x,z,variant,yaw,scale:1});
- const edge=lost?96:34, end=lost?68:24;
- // Panels stop at the tower foundations. Damage is per panel, not per visit.
- function run(x,z,len,n,angle,breaks=[]){
-  const span=len/n;
-  for(let i=0;i<n;i++){
-   const t=span*(i+.5);
-   add('fortWall',x+t*cos(angle),z-t*sin(angle),span+(breaks[i]??0)*100,angle);
-  }
- }
- const q=edge-2;
- run(-q,-end,2*q,lost?12:4,0,lost?[1,2,1,3,2,1,1,2,3,1,2,1]:[]);
- for(const side of sides){
-  run(edge*side,-end+2,(end-2)*2,lost?8:3,-PI/2,
-   lost?(side>0?[1,3,2,2,1,1,3,2]:[2,1,1,3,1,2,3,1]):[]);
-  const gap=lost?9:6;
-  run(side>0?gap:-q,end,q-gap,lost?6:2,0,lost?[1,3,2,1,2,3]:[]);
-  for(const z of [-end,end])add('fortWatch',side*edge,z,lost?(side*z>0?1:2):0);
- }
- add('fortGate',0,end,lost?1:0);
- if(!lost){
-  add('fortHQ',0,-14);
-  for(const x of [-21,21]){
-   add('fortHall',x,-14);
-   add('fortHall',x,0,x<0?1:0);
-  }
-  add('fortHall',-21,13);
- }else{
-  for(const [x,v] of [[-71,1],[-29,2],[52,3]])add('fortHangar',x,-47,v);
-  add('fortHQ',10,-46,1);
-  for(const [i,x] of [-77,-56,-35,30,52,73].entries()){
-   for(const [j,z] of [-10,5,20,35,50].entries()){
-    if(x>0 && z>=20 || x===-56 && z===5)continue;
-    add('fortHall',x,z,2+(i*3+j*5)%4);
-   }
-  }
-  add('fortHangar',-8,7,3,PI/2);
-  add('fortHQ',-11,41,2);
- }
- return {w,d,items};
+// The emergency camps grew in stages. The main enclosure follows the old yards.
+// Its first and last vertices meet the two sides of the tapered arrival corridor.
+const outpost={
+ w:122,d:182,
+ yards:[[-15,4],[-32,4],[-52,-14],[-53,-55],[-37,-82],[15,-82],[38,-73],
+  [53,-56],[53,-29],[41,-18],[41,-7],[22,4],[-3,4]],
+ route:[[-9,4,6],[-9,29,8],[7,54,10],[18,87,22]],
+ watch:[2,4,7,10],
+ roads:[
+  [[-9,4],[-9,-47]], [[-40,-24],[-19,-24],[-9,-27],[17,-27],[40,-28],[43,-40]],
+  [[-40,-54],[-19,-54],[-9,-47],[16,-50],[36,-53],[43,-40]],
+  [[-19,-54],[-19,-24]], [[15,-50],[17,-27],[17,-3],[-9,-3]],[[-40,-24],[-45,-33],[-45,-49],[-40,-54]]
+ ],
+ pads:[[-9,-34,8,true],[30,-40,8]]
+};
+const installation={
+ w:320,d:400,
+ yards:[[-41,51],[-58,51],[-79,30],[-116,30],[-140,0],[-140,-68],[-153,-83],[-153,-141],
+  [-123,-193],[-59,-193],[-40,-180],[52,-180],[82,-162],[122,-162],[152,-126],[152,-56],
+  [133,-30],[133,2],[98,35],[53,35],[30,51],[-23,51]],
+ route:[[-32,51,9],[-32,85,12],[-7,117,16],[19,155,19],[32,194,35]],
+ watch:[1,3,5,7,9,11,13,15,17,19],
+ roads:[
+  [[-32,51],[-32,0],[-45,-40],[-45,-117]],
+  [[-122,-117],[58,-117],[100,-102],[119,-91],[119,-48],[99,-22],[60,-22],[28,-8],[-32,-8],[-78,-14],[-120,-14],[-129,-57],[-127,-97],[-122,-117]],
+  [[-78,-117],[-78,-65]], [[22,-117],[22,-75],[31,-55],[31,-8]],
+  [[-45,-52],[-12,-58],[31,-55],[119,-55]],
+  [[-129,-65],[-45,-65]], [[-79,-14],[-71,24],[-2,25],[28,8],[88,8]]
+ ],
+ pads:[[-12,-58,12,true],[57,7,15],[93,7,15]]
+};
+function banks(route,s){
+ return route.map(([x,z,r])=>[x+r*s,z]);
 }
-
+function inBoundary(boundary,x,z,r){
+ let inside=false;
+ for(let i=0,j=boundary.length-1;i<boundary.length;j=i++){
+  const [a,b]=boundary[j],[c,d]=boundary[i],dx=c-a,dz=d-b;
+  if((b>z)!==(d>z)&&x<a+dx*(z-b)/dz)inside=!inside;
+  const t=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+  if((x-a-dx*t)**2+(z-b-dz*t)**2<=r*r)return true;
+ }
+ return inside;
+}
+function buildFort(config,lost){
+ const {yards,watch,route}=config,items=[],rngWall=rng(lost?3101:107);
+ const add=(type,x,z,variant=0,yaw=0,scale=1)=>items.push({type,x,z,variant,yaw,scale});
+ // Wall panels and the ground beneath them share the same survey points.
+ function wall([x,z],[X,Z],inset=0,end=0,approach=false){
+  const dx=X-x,dz=Z-z,l=Math.hypot(dx,dz),n=Math.ceil((l-inset-end)/16);
+  const span=(l-inset-end)/n;
+  for(let i=0;i<n;i++){
+   const t=(inset+span*(i+.5))/l;
+   const state=lost?1+Math.floor(rngWall()*(approach?2.4:3)):0;
+   add('fortWall',x+t*dx,z+t*dz,span+state*100,-Math.atan2(dz,dx));
+  }
+ }
+ const boundary=[...yards,...banks(route,1).slice(1),...banks(route,-1).slice(1).reverse()];
+ for(let i=1;i<yards.length;i++)
+  wall(yards[i-1],yards[i],watch.includes(i-1)?2:0,watch.includes(i)?2:0);
+ for(const [j,i] of watch.entries())add('fortWatch',...yards[i],lost?[2,1,1,2,3][j%5]:0);
+ const [gx,gz]=route[0];
+ add('fortGate',gx,gz,lost?1:0);
+ for(const s of sides){
+  const points=banks(route,s);
+  for(let i=1;i<points.length;i++){
+   const support=lost?3:2;
+   wall(points[i-1],points[i],i===1?2:support,support,true);
+   const state=lost?(s<0?[0,3,1,3,3]:[0,3,3,2,3])[i]:0;
+   add('fortWatch',...points[i],state,0,lost?1.55:1);
+  }
+ }
+ if(lost){
+  // Hangars and workshops around the original apron at the rear.
+  for(const [i,[x,z,a]] of [[-116,-146,0],[-76,-146,0],[-29,-147,0],[10,-147,0],
+      [53,-141,-.29],[93,-130,-.29],[131,-99,-Math.PI/2],[-98,-92,Math.PI/2]].entries())
+   add('fortHangar',x,z,i%3+1,a);
+  for(const x of [-113,-93,-73])add('fortHall',x,-176,x===-93?3:4);
+  // The old garrison, then overflow barracks wedged into the west end.
+  add('fortBlock',-24,-99,1,.08);
+  add('fortBlock',-23,-81,0,.08);
+  add('fortBlock',6,-91,1,PI/2);
+  add('fortHQ',-9,-169,1);
+  for(const z of [-101,-85])add('fortHall',-61,z,z===-85?3:4);
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++)
+   add('fortHall',-115+i*18,-54+j*13,2+(i+j*3)%4,0,.91);
+  for(const x of [-109,-83,-58])add('fortHQ',x,6,2);
+  add('fortHQ',-12,-32,1,0,1.48);
+  add('fortBlock',11,-32,0,PI/2);
+  add('fortHQ',-11,8,1);
+  add('fortHQ',10,8,2);
+  // A civic relief district built on the vacant east lawn.
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+   const x=37+19*i;
+   add('fortWard',x,-102+3.8*i+13*j,(i+j)%3+1,-.2);
+  }
+  add('fortBlock',56,-40,1,.105);
+  add('fortBlock',92,-43,0,.105);
+  for(let i=0;i<4;i++)add('fortWard',-14+i*14,38,i%3+1);
+ }else{
+  add('fortHQ',-9,-65,0,0,1.17);
+  for(const z of [-45,-32])add('fortHall',-34,z);
+  add('fortHall',-32,-64,0,.13);
+  add('fortHall',8,-38,0,-PI/2);
+  add('fortHall',34,-60,0,-.19);
+  add('fortHall',12,-65,1);
+  add('fortHall',-29,-12,1);
+  for(const x of [6,28])for(const z of [-20,-10])
+   add('fortWard',x,z,0,x===28?.14:0,.91);
+ }
+ // Keep the forest in the shoulders of the funnel, even on reloaded chunks.
+ const clear=(x,z,r=0)=>inBoundary(boundary,x,z,r+3);
+ return {...config,items,boundary,clear};
+}
+const bases={base:buildFort(installation,true),outpost:buildFort(outpost,false)};
+export function fortPlan(kind){return bases[kind]}
 // White star medallion, bolted into the fascia above an entrance.
 function crest(k,x,y,z,r,lod){
  k.cyl(x,y,z,r,.14,iron,16,PI/2);
@@ -82,16 +154,16 @@ function fortWatch(k,lod,v){
  const broken=v>0;
  k.box(0,.35,0,4.42,.7,4.42,broken?soot:ash);
  for(const x of sides)for(const z of sides){
-  const h=[6.2,4+(x+z)*.96,2.24+z*1.06][v];
+  const h=v===1?4+(x+z)*.96:v===2?2.24+z*1.06:6.2;
   k.box(x*1.6,h/2,z*1.6,.57,h,.57,broken?soot:olive);
   k.box(x*1.6,.82,z*1.6,.85,1.55,.85,broken?rust:buff);
-  if(!broken){
+  if(!broken||v===3){
    k.beam([x*1.6,1.36,z*1.57],[-x*1.6,5.8,z*1.57],.24,.29,iron);
    k.beam([x*1.57,1.36,z*1.6],[x*1.57,5.8,-z*1.6],.24,.29,iron);
   }
  }
  if(v===2)return;
- k.group(0,broken?4.07:6,0,broken?.48:0,0,broken?-.49:0,()=>{
+ k.group(0,v===1?4.07:6,0,v===1?.48:0,0,v===1?-.49:0,()=>{
   k.box(0,0,0,5.3,.58,5.3,iron,lod?0:.15);
   k.box(0,.77,0,4.3,1.2,4.3,broken?rust:buff);
   k.box(0,1.82,0,4.15,1.25,4.15,broken?dark:windowBlue);
@@ -99,9 +171,9 @@ function fortWatch(k,lod,v){
    k.box(x*2.03,1.85,z*2.03,.24,1.52,.24,broken?ash:sand);
    if(!lod)k.box(x*.72,1.85,z*2.08,.12,1.5,.12,iron);
   }
-  k.box(0,2.54,0,5.13,.28,5.13,broken?dark:gold);
-  k.box(0,2.99,0,5.2,.77,5.2,broken?soot:olive,lod===2?0:.34);
-  for(let i=-2;i<=2;i++)k.box(i,3.39,0,.12,.09,4.52,broken?rust:moss);
+  k.box(0,2.54,0,5.13,.28,5.13,v===1?dark:gold);
+  k.box(0,2.99,0,5.2,.77,5.2,v===3?rust:broken?soot:olive,lod===2?0:.34);
+  for(let i=-2;i<=2;i++)k.box(i,3.39,0,.12,.09,4.52,v===3?ash:broken?rust:moss);
  });
 }
 
@@ -264,10 +336,64 @@ function fortHangar(k,lod,v){
  k.box(-8.4,2.58,12.2,6.83,4.94,.25,iron,0,0,0,-.14);
  if(lod!==2)for(let i=0;i<6;i++)k.box(-8.4,1+i*.74,12.36,6.73,.13,.12,steel,0,0,0,-.14);
 }
-export const fortModels={fortWatch,fortHall,fortGate,fortHQ,fortWall,fortHangar};
+// Canvas intake wards, with the cots and supplies long gone. An open end
+// reveals the frame, even at the smallest scale.
+function fortWard(k,lod,v){
+ const ruined=v>0;
+ const color=ruined?'#ae946e':'#f6e5b9';
+ k.box(0,.14,0,11,.28,7.6,ruined?soot:ash);
+ for(let i=-2;i<=2;i++){
+  const x=i*2;
+  for(const s of sides){
+   const intact=!ruined||v!==3&&Math.abs(i+(v===1?1:-1))>1;
+   const h=intact?2.5:.7;
+   k.box(x,h/2,s*3.28,1.99,h,.15,intact?color:soot);
+   if(intact)k.box(x,3.24,s*1.72,2.02,.21,3.84,color,0,s*.43);
+   if(i===0&&!ruined&&s>0){
+    k.box(0,3.44,1.72,3.3,.09,.93,medical,0,.43);
+    k.box(0,3.46,1.72,.97,.1,2.91,medical,0,.43);
+   }
+   if(i===2||lod<2||ruined){
+    const post=x+.95;
+    k.box(post,h/2,s*3.36,.12,h,.12,iron);
+    if(intact||i===1)k.beam([post,4.19,0],[post,h+.14,s*3.49],.13,.13,ruined?rust:buff);
+   }
+  }
+ }
+ for(const s of sides)if(!ruined||s===(v===1?1:-1)&&v!==3){
+  k.tri([s*5,2.43,-3.37*s],[s*5,4.1,0],[s*5,2.43,3.37*s],color);
+  for(const z of sides)k.box(s*5,1.27,z*2.21,.14,2.5,2.31,color);
+ }
+}
+
+// A pair of old barrack wings with exposed floors and a torn fire door.
+function fortBlock(k,lod,v){
+ k.box(0,.16,0,21,.32,10.2,soot);
+ for(let j=0;j<6;j++){
+  const x=(j-2.5)*3.4,levels=(v?[3,2,1,0,0,2]:[0,1,0,1,3,3])[j];
+  for(let f=0;f<3;f++){
+   if(f>levels)continue;
+   const y=.28+f*3.24,up=f<levels;
+   if(up)k.box(x,y+3.15,0,3.4,.35,10,iron);
+   for(const s of sides){
+    const h=up?3.25:s<0?.72+j%3:.52;
+    if(!up)k.box(x,y+h/2,4.64*s,3.38,h,.47,s>0?soot:ash);
+    else{
+     k.box(x,y+.67,s*4.64,3.4,1.36,.43,ash);
+     k.box(x-1.3,y+2.1,s*4.64,.8,1.84,.43,soot);
+    }
+   }
+   if(up||!lod)k.box(x-1.54,y+1.44,0,.38,2.89,8.81,soot);
+   if(!up&&j%2)k.box(x,y+1.3,0,3.61,.23,9.9,j===1?rust:ash,0,0,0,.67);
+  }
+ }
+}
+
+const aprons={fortHall:[16.5,10.4],fortHQ:[19,13],fortBlock:[22,12],fortHangar:[33,28],fortWard:[11.8,8.2],fortWatch:[5.4,5.4]};
+export const fortModels={fortBlock,fortWard,fortWatch,fortHall,fortGate,fortHQ,fortWall,fortHangar};
 
 export function paintFort(g,kind){
- const lost=kind==='base', {w,d,items}=fortPlan(kind),rand=rng(lost?369:238),wide=w/2,deep=d/2;
+ const lost=kind==='base', {w,d,items,boundary,roads,route,pads}=fortPlan(kind),rand=rng(lost?369:238);
  const box=(x,z,a,b,c)=>{g.fillStyle=c;g.fillRect(x-a/2,z-b/2,a,b)};
  const line=(width,c)=>{g.lineWidth=width;g.strokeStyle=c;g.stroke()};
  const circle=(x,z,r,c)=>{g.beginPath();g.arc(x,z,r,0,2*PI);g.fillStyle=c;g.fill()};
@@ -292,47 +418,84 @@ export function paintFort(g,kind){
   }
  }
  g.save();g.lineJoin='round';g.lineCap='round';
- g.beginPath();g.roundRect(-wide,-deep,w,d,6);g.fillStyle=lost?'#91815b':'#bea071';g.fill();
- const wd=lost?16:9;
- box(0,deep-2,wd,12,'#706d60');
- g.beginPath();g.roundRect(-wide,-deep,w,d,6);g.clip();
- box(0,0,w-6,d-6,lost?'#857957':'#b6a279');
- for(const it of items){
-  const {type,x,z}=it;
-  if(type==='fortHall')box(x,z,16.5,11,lost?'#6e6b59':'#a59871');
-  if(type==='fortHangar')box(x,z,it.yaw?28:33,it.yaw?33:28,'#6b6a62');
-  if(type==='fortWall'){
-   const span=it.variant%100;
-   box(x,z,it.yaw?2.3:span,it.yaw?span:2.3,lost?'#30272750':'#442f204a');
+ function path(points,loop=false){
+  g.beginPath();
+  for(const [x,z] of points)g.lineTo(x,z);
+  if(loop)g.closePath();
+ }
+ function fill(points,color){
+  path(points,true);g.fillStyle=color;g.fill();
+ }
+ const paving=lost?'#7c755f':'#ac9b6f',road=lost?'#6e6b60':'#807b67';
+ fill(boundary,lost?'#94855f':'#bba36c');
+ path(boundary,true);line(3.1,lost?'#9d906a':'#c2a978');
+ for(const p of roads) {
+  path(p);line(lost?10:5,ash);
+ }
+ for(const [j,p] of roads.entries()){
+  const size=j?lost?8:4:lost?13:7;
+  path(p);line(size,road);
+  if(lost&&j<3){
+   g.setLineDash([4,3]);line(.43,'#bca46c');g.setLineDash([]);
   }
  }
+ // The first apron fed the hangars. Road extensions lead out to two air pads.
  if(lost){
-  box(0,-23,175,12,'#6d6d61');
-  box(14,12,12,71,'#6d6d61');
-  box(0,65,wd,11,'#706d60');
-  g.beginPath();g.moveTo(14,46);g.lineTo(0,61);line(13,'#706d60');
-  box(50,37,71,43,'#757267');
-  for(const x of [-66.5,-45.5,-22])box(x,18,5.2,80,'#676658');
-  for(const x of [-71,-29,52])box(x,-30,31,8,'#767366');
-  for(const x of [34,68])pad(x,37,14.2,false);
-  for(let x=-86;x<87;x+=7)box(x,-23,3.76,.36,'#c3a05a');
-  for(let z=-15;z<36;z+=7)box(14,z,.36,3.76,'#c3a05a');
-  for(const s of sides)box(s*5.6,66,.31,10,'#d6b063');
- }else{
-  box(0,-1,12,23,'#93896a');
-  box(0,17,9,22,'#756f60');
-  box(0,-6.5,56,3.3,'#958969');
-  for(const s of sides){
-   box(s*11,0,3.45,34,'#958969');
-   box(s*4,20,.21,16,gold);
-   for(let i=0;i<4;i++)box(s*1.7,14+i*1.85,1.6,.33,chalk);
-  }
-  pad(0,4,7.6,true);
-  box(21,13,15.4,9.5,'#8d856a');
-  for(let i=0;i<=6;i++)box(13.56+i*2.5,13,.14,8,'#d4bf86');
+  fill([[-134,-116],[-126,-135],[35,-135],[99,-115],[117,-103],[117,-81],[97,-97],
+   [50,-113],[-123,-113]],road);
+  fill([[34,-26],[96,-26],[119,-3],[103,24],[45,24],[29,11]],road);
  }
+ for(const it of items){
+  const {type,x,z,scale,yaw}=it;
+  const rect=aprons[type];
+  g.save();g.translate(x,z);g.rotate(-yaw);g.scale(scale,scale);
+  if(rect){
+   box(0,.8,...rect,paving);
+   if(lost&&type!=='fortWatch'){
+    g.globalAlpha=.56;
+    scorch(0,1,rect[0]*.81);
+   }
+  }
+  if(type==='fortWall')box(0,0,it.variant%100,2.3,'#30272750');
+  g.restore();
+ }
+ for(const p of pads)pad(...p);
+
+ // Guide lanes splay at the highway and merge behind each gate.
+ const neck=route.at(-1),end=[neck[0],d/2+4,neck[2]];
+ function channel(t){
+  return [...banks(route,t),[end[0]+t*end[2],end[1]]];
+ }
+ fill([...channel(-.93),...channel(.93).reverse()],road);
+ for(const s of sides){
+  path(channel(s*.77));line(lost?.64:.36,lost?'#ccab58':gold);
+  path(channel(s*.68));line(.23,'#e7d59b');
+ }
+ path(channel(0));g.setLineDash([3,3]);line(lost?.5:.29,chalk);g.setLineDash([]);
+ for(let i=1;i<route.length;i++){
+  const [x,z,r]=route[i-1],[X,Z,R]=route[i];
+  g.save();g.translate((x+X)*.5,(z+Z)*.5);g.rotate(-Math.atan2(X-x,Z-z));
+  for(const side of sides){
+   const dx=side*(r+R)*.165,q=lost?1.55:.99;
+   box(dx,.92*q,.78*q,3.72*q,chalk);
+   fill([[dx,-3*q],[dx+1.7*q,-.5*q],[dx-1.7*q,-.5*q]],chalk);
+  }
+  g.restore();
+ }
+ // Worn bands run across the two lanes where arrivals would slow.
+ for(let j=1;j<route.length;j++){
+  const [x,z,r]=route[j];
+  g.save();g.translate(x,z);
+  for(const s of sides)for(let i=0;i<3;i++){
+   box(s*r*.34,-1.1*i,r*.56,.39,lost?'#cfbc88':'#ecbe63');
+  }
+  g.restore();
+ }
+ const [gx,gz,gr]=route[0];
+ for(let i=-2;i<=2;i++)box(gx+i*gr*.27,gz+5,gr*.16,2.12,sand);
+ path(boundary,true);g.clip();
  // Faded concrete joints and irregular patches of scorch and erosion.
- const scuffs=lost?350:65;
+ const scuffs=lost?820:114;
  for(let i=0;i<scuffs;i++){
   const x=(rand()-.5)*(w-9),z=(rand()-.5)*(d-9);
   box(x,z,1+rand()*5,.3+rand()*3,i%2?'#302d2014':'#f7e6be12');
@@ -343,15 +506,14 @@ export function paintFort(g,kind){
  }
  if(lost){
   // Moss creeps through the shattered perimeter and into the paving.
-  for(let i=0;i<125;i++){
-   const side=i%2?1:-1, parallel=i%4<2;
-   const x=parallel?(rand()-.5)*(w-10):side*(wide-4-rand()*12);
-   const z=parallel?side*(deep-4-rand()*13):(rand()-.5)*(d-10);
+  for(let i=0;i<340;i++){
+   const j=i%boundary.length,[a,b]=boundary[j],[c,e]=boundary[(j+1)%boundary.length],t=rand();
+   const x=a+(c-a)*t+rand()*17-8.5,z=b+(e-b)*t+rand()*17-8.5;
    if(Math.abs(x)<10&&z>48)continue;
    for(let j=0;j<4;j++)
     circle(x+3*rand()-1.5,z+3*rand()-1.5,.28+rand()*1.65,j%2?'#72823552':'#7c872f70');
   }
-  for(const [x,z,r] of [[-55,2,19],[16,-32,16],[70,52,22],[-37,58,17],[12,60,15],[-85,-41,16],[82,-19,16],[28,14,13]]){
+  for(const [x,z,r] of [[-69,-42,27],[17,-131,23],[77,-12,22],[-26,55,18],[12,150,20],[-118,-118,27],[108,-71,25],[29,29,18],[23,-62,29],[-137,0,21],[-10,8,17]]){
    scorch(x,z,r);
    for(let i=0;i<6;i++)scorch(x+(rand()-.5)*r,z+(rand()-.5)*r,2+rand()*r*.36);
    for(let i=0;i<14;i++){
