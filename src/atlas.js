@@ -6,7 +6,9 @@ import {rng} from './valley.js';
 const {min,max,abs,round,floor,PI}=Math;
 const amber='#ffc957',paper='#fff3cc',ink='#153133';
 const blocks={};
-for(let p of landings){
+const localSites=[...landmarks,sites.seam];
+const localPins=[...landings,sites.brook];
+for(let p of localPins){
  const r=rng(p.x+1972),city=p.kind==='city',town=p.kind==='town';
  const a=p.kind==='village'?2:1;
  blocks[p.id]=[];
@@ -101,8 +103,9 @@ export function annotations(g,cam,w,h){
    }
   }
  }
- const pins=landings.map(p=>point(p.x,p.z));
- for(const p of landings){
+ const shown=s>=.022?localPins:landings;
+ const pins=shown.map(p=>point(p.x,p.z));
+ for(const p of shown){
   let [x,y]=point(p.x,p.z);
   if(x<0||y<0||x>w||y>h)continue;
   const city=p.kind==='city',size=small?11:sm?12:13;
@@ -133,7 +136,8 @@ export function annotations(g,cam,w,h){
  }
  // Keep full-region labels clear. Once the player zooms in, add
  // tap targets along the route, with a shorter label on narrow screens.
- if(s>=.011)for(const p of landmarks){
+ if(s>=.011)for(const p of localSites){
+  if(p.id==='seam'&&s<.045)continue;
   const [x,y]=point(p.x,p.z);
   if(x<8||x>w-8||y<32||y>h-75)continue;
   const title=({fuel:'Gas',store:'Mart',rest:'Rest Area',outpost:'Outpost'})[p.kind]||p.name;

@@ -1,3 +1,4 @@
+import {parkClearance} from './campground.js';
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
@@ -64,6 +65,7 @@ export function regionChunk(cx,cz){
   function add(type,x,z,scale=1,variant=0,yaw=rand()*TAU,authored=false){
     const r=footprint[type]*scale;
     if(x<x0||z<z0||x>=x1||z>=z1||(!authored&&planned(x,z)))return;
+    if(parkClearance(x,z,r))return;
     if(site&&builtGround(site,x,z,r+1))return;
     if(city&&!district(city.id).clearForNature(x-city.x,z-city.z,r))return;
     if(abs(x-mine.x)<5.5+r&&z>=mine.z&&z<mine.z+25+r)return;
@@ -77,6 +79,22 @@ export function regionChunk(cx,cz){
     }
     items.push({type,x,z,yaw,variant,scale});
   }
+  // A second, independent seed for pine stands and low regrowth in the old
+  // campground. Keep the ordinary scatter unchanged outside the park.
+  function plantPark(){
+   if(x0< -10 && x1> -110 && z0<43 && z1> -60){
+    const park=rng(Math.imul(cx,33199)^Math.imul(cz,77351)^15443);
+    for(let i=0;i<190;i++){
+      const x=x0+TILE*park(),z=z0+TILE*park();
+      if(x< -110||x> -14||z< -60||z>43)continue;
+      const tree=i<44,scale=.51+park()*(tree?.45:.6);
+      const type=tree?(i%3?'pine':'fir'):i%3===0?'bush':i%2?'grass':'flowers';
+      if(items.some(p=>(p.x-x)**2+(p.z-z)**2<(tree?7:.5)))continue;
+      add(type,x,z,scale,tree?0:i%2,park()*TAU,true);
+    }
+   }
+   return items;
+  }
   if(plan){
     // Include neighbours whose small companion shrubs cross a tile seam.
     for(let i=tile(x0-plan.dx-1);i<=tile(x1-plan.dx-1e-6);i++)
@@ -85,7 +103,7 @@ export function regionChunk(cx,cz){
           const x=p.x+plan.dx,z=p.z+plan.dz;
           if(planned(x,z))add(p.type,x,z,p.scale,p.variant,p.yaw,true);
         }
-    if((abs(midX-plan.x)+16)**2+(abs(midZ-plan.z)+16)**2 < plan.r*plan.r)return items;
+    if((abs(midX-plan.x)+16)**2+(abs(midZ-plan.z)+16)**2 < plan.r*plan.r)return plantPark();
   }
   // Peaks and buttes get their own wider pitch. Jitter the spurs relative
   // to the dominant ridge so the line is broken by small passes.
@@ -135,5 +153,5 @@ export function regionChunk(cx,cz){
       else if(dice>.626)add('grass',x,z,s);
     }
   }
-  return items;
+  return plantPark();
 }

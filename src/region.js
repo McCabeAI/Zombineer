@@ -9,8 +9,15 @@ export const landings=[
  ['ford','Lowford','town',37500,30000],['dust','Red Wells','village',-41000,31800],
  ['pine','Northpine','village',-19800,-24500],['mine','Iron Ridge','mine',-34000,-29000]
 ].map(([id,name,kind,x,z])=>({id,name,kind,x,z}));
-export const settlements=landings.filter(p=>['village','city','town'].includes(p.kind));
-export const sites=Object.fromEntries(landings.map(p=>[p.id,p]));
+// Nearer destinations share the camp's region symbol at continental scale.
+export const nearCamp=[
+ {id:'park',name:'Riverbend Campground',kind:'park',x:-53,z:-1,width:98,depth:104},
+ {id:'brook',name:'Alder Brook',kind:'village',x:3150,z:1650},
+ {id:'seam',name:'Iron Ledge',kind:'deposit',x:-1650,z:1454,width:26,depth:24}
+];
+const destinations=[...landings,...nearCamp];
+export const settlements=destinations.filter(p=>['village','city','town'].includes(p.kind));
+export const sites=Object.fromEntries(destinations.map(p=>[p.id,p]));
 export const coast=z=>54700+3700*sin(z/8500)+1500*cos(z/3550)+345*sin(z/720)+110*sin(z/129)+52*cos(z/67)+5*sin(z/11);
 export const lakes=[{x:240,z:-27800,w:13000,h:9200},{x:21900,z:34300,w:5190,h:4210}];
 function radius(t){
@@ -70,7 +77,8 @@ export const tracks=[
  [[-26300,5920],[-19700,-2000],[-15100,-14100],[-17600,-21000],[-19200,-24540],...lane(sites.pine).reverse(),[-26500,-24800],[-34000,-28988]],
  [[-49200,10060],[-47000,23000],[-42900,31830],...lane(sites.dust),[-30900,31700],[-24900,27500],[-18900,27300],[-14400,17400],[-14300,10700]],
  [[-58,26],[-132,76],[-204,303],[-2100,1830],[-3300,8210]],
- [[41,-36.6],[140,-60],[800,82],[4700,3200],[8700,5300]],
+ [[41,-36.6],[140,-60],[800,82],[1550,600],[1940,1230],[2400,1580],
+  [2830,1656],[3065,1682],...lane(sites.brook),[3450,1688],[3860,2080],[4700,3200],[8700,5300]],
  [[14300,5210],[17200,-8300],[14600,-15100],[20000,-20400],[22700,-23000],...pass('mill','s','n'),[22700,-30100],[27000,-41900],[37500,-44200],
    [41700,-40700],[42300,-35900],[39500,-29100],[36600,-23600],[32200,-20330]],
  [...pass('mill',null,'e'),[25600,-25900],[32200,-20330],[39100,-13900],...pass('city',null,'n').reverse()],
@@ -125,7 +133,7 @@ for(const p of settlements)if(p.kind==='village'){
  }
 }
 buildings.push({x:-34000,z:-29000,scale:1,yaw:0,type:'mine',variant:0});
-export const routeNodes=[...landings,
+export const routeNodes=[...destinations,
  {id:'lake',kind:'water',name:'Mirror Lake',x:0,z:-27800},
  {id:'coast',kind:'water',name:'Coast',x:dock,z:-7000},
  {id:'woods',kind:'forest',name:'Pine Hills',x:-11400,z:-42700},

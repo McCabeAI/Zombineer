@@ -72,12 +72,20 @@ test('authored scenery keeps the mine, settled areas and camp free of lookout to
 });
 
 test('regional chunks regenerate after eviction, with dry, unobstructed and unique centers',()=>{
-  const cache=new ChunkCache(3,regionChunk), samples=[], centers=new Set();
+  const cache=new ChunkCache(3,regionChunk), samples=[], centers=new Set(), sampled=new Set();
   const roads=[...eachLink,...groundRoads];
   for(const {x,z} of [...routeNodes,{x:channel(8210),z:8210}]){
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
       const cx=Math.floor(x/TILE)+i,cz=Math.floor(z/TILE)+j;
       const items=cache.get(cx,cz);
+      // Camp and the park share tiles. Check repeat reads for equality,
+      // and count a center only once per distinct tile.
+      const tileKey=String([cx,cz]);
+      if(sampled.has(tileKey)){
+        assert.deepEqual(items,samples.find(t=>t.cx===cx&&t.cz===cz).items);
+        continue;
+      }
+      sampled.add(tileKey);
       samples.push({cx,cz,items});
       for(const p of items){
         assert.equal(Math.floor(p.x/TILE),cx);

@@ -1,3 +1,4 @@
+import {paintPark} from './campground.js';
 import {scenery} from './scenery.js';
 import {paintScars} from './decay.js';
 import {sheet,swatch} from './landscape.js';
@@ -160,6 +161,7 @@ export function painter(g){
   highways(g,box,s);
   paintPortCrossings(g,box,s,...crossing.at(-1));
   if(s>.055)lanes(g,box,s,s>=1?pat('dirt',['#dbab6c','#ffe1a8','#90603b']):'#dfba77');
+  paintPark(g,box,s);
   paintScars(g,scars,box,s);
   g.restore();
  };

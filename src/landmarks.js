@@ -1,11 +1,13 @@
 // One address drives the map pin, the ground plan, the vegetation boundary
 // and all the buildings, in both renderers. Local +Z faces the highway.
-import {eachLink,crossing} from './region.js';
+import {lodge} from './lodge.js';
+import {fireLookout,picnicTable} from './lookout.js';
+import {eachLink,crossing,nearCamp} from './region.js';
 import {retailPlan,paintRetail,retailModels} from './retail.js';
 import {fortPlan,paintFort,fortModels} from './forts.js';
 import {portPlan,paintPort,portModels} from './harbor.js';
 
-export const landmarkModels={...retailModels,...fortModels,...portModels};
+export const landmarkModels={...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
 export const landmarks=[];
 export const landmarkBuildings=[];
 
@@ -81,13 +83,15 @@ export function paintLandmarks(g,box,s){
 // A fixed list makes closely spaced sites reachable even on a phone when
 // map labels would collide. Selecting the same destination twice re-centres it.
 export function populateSites(select){
- const groups=[['Landmarks',['mall','outpost','base','port']],['Gas stations',['fuel']],
+ const options=[...nearCamp,...landmarks];
+ const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
  select.innerHTML='<option value="" disabled selected>Sites</option>'+groups.map(([title,kinds])=>
-   '<optgroup label="'+title+'">'+landmarks.filter(p=>kinds.includes(p.kind)).map(p=>
+   '<optgroup label="'+title+'">'+options.filter(p=>kinds.includes(p.kind)).map(p=>
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
 export const shadows={
+ lodge:[9,7],fireLookout:[3.8,3.8],picnicTable:[1.45,1.03],
  outletDome:[12,12],outletAnchor:[18,13],outletTree:[3,3],
  outlet:[11,10],outletGate:[12,11],outletWing:[12,8],fuelRoof:[10,5],
  highwayShop:[9,5],restHall:[10,5],restPorch:[5,4],
