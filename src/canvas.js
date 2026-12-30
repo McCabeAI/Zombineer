@@ -20,7 +20,7 @@ import {RISE,RUN,pitchAt} from './camera.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
 const models={...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
-const sizes={orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
+const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
  const board=sheet(1,1),g=board.getContext('2d',{alpha:false,willReadFrequently:true}),ground=painter(g);
@@ -43,21 +43,32 @@ export function canvasWorld(canvas){
      Math.abs(base.cam.z-cam.z)*cam.zoom*pitchAt(cam.zoom)+.5*h>
        base.h*factor*.5*pitchAt(cam.zoom)/pitchAt(base.cam.zoom);
  }
+ // A curved street has many more distinct viewing angles than a grid.
+ // Limit the cache by pixel area as well as item count on software devices.
+ let cachePixels=0;
+ const urbanTypes=new Set(['highrise','townhouse','residence','green','storefront','car','lamp','litter','bench']);
  function get(type,v,a,small,axis='',frame=0){
    const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod,idx=key+':'+a+':'+frame;
-   if(cache.has(idx))return cache.get(idx);
+   if(cache.has(idx)){
+     const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
+   }
    if(!modelCache.has(key)){
      const k=createKit();const vent=models[type](k,lod,v);
      modelCache.set(key,{geo:k.finish(),vent});
    }
    const {geo,vent}=modelCache.get(key);
    const big=['peak','mesa','mine','highrise'].includes(type);
-   const ppm=small===2?4:small?12:axis?38:big?30:42;
+   const ppm=small===2?4:small?12:axis?38:urbanTypes.has(type)?(big?19:25):big?30:42;
    const {pixels,width,height,x,y}=raster(geo,a,ppm,axis,-frame*TAU/48);
    const c=sheet(width,height);
    c.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
    const b={c,x:x/ppm,y:y/ppm,w:width/ppm,h:height/ppm,vent};
-   if(cache.size>570)cache.delete(cache.keys().next().value);
+   cachePixels+=width*height;
+   while(cache.size&&(cache.size>570||cachePixels>21000000)){
+     const oldest=cache.keys().next().value,entry=cache.get(oldest);
+     cachePixels-=entry.c.width*entry.c.height;
+     cache.delete(oldest);
+   }
    cache.set(idx,b);return b;
  }
  const shadow=sheet(96,96),ctx=shadow.getContext('2d');
@@ -78,13 +89,14 @@ export function canvasWorld(canvas){
   function push(p,wild=false){
     const {x,z,type,variant:v}=p;
     if(x<x0-14||x>x1+14||z<z0-11||z>z1+49)return;
-    if((s<.85||moving)&&!wild&&!['townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;
+    if((s<.85||moving)&&!wild&&!['green','storefront','residence','townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;
     if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;
     if(wild&&s<3.4&&(type==='bush'||type==='rock'))return;
     if(wild&&s<5&&x<x0-3)return;
     const size=type==='pebble'?.29*p.scale:p.scale;
     const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
-    const sprite=get(type,v,yaw,s<2.6||moving?2:!close);
+    const simple=s<2.6||moving||(urbanTypes.has(type)&&s<4.3);
+    const sprite=get(type,v,yaw,simple?2:!close);
     if(!sprite)return;
     const shadowSize=sizes[type];
     if(shadowSize&&s>1.25){

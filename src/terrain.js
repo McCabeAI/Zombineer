@@ -112,7 +112,7 @@ function lanes(g,box,s,dirt){
   line(g,max(.83/s,2*r+.14),'#987c5096');line(g,max(.69/s,2*r),dirt);
  }
  for(const p of settlements){
-  const city=p.kind==='city',a=city?240:p.kind==='town'?122:76,b=city?170:p.kind==='town'?90:59;
+  const city=p.kind==='city',a=city?266:p.kind==='town'?170:76,b=city?222:p.kind==='town'?154:59;
   if(!overlap(p.x-a,p.z-b,p.x+a,p.z+b,box,5))continue;
   g.save();
   if(p.kind==='village'){

@@ -16,7 +16,7 @@ import {scenery,extras} from './scenery.js';
 import {RISE,RUN} from './camera.js';
 
 const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras};
-const radius={highrise:6.4,townhouse:4.7,lamp:.56,car:2.7,bench:1.4,mine:9,mesa:5.7,peak:7.9,cactus:.8,ore:2.3,palm:1.05,sandstone:1.8,granite:1.8,drybrush:.63,orchard:7.6,paddock:6.7,market:6,cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,garden:5.3,
+const radius={residence:4.8,storefront:5,green:5,highrise:6.4,townhouse:4.7,lamp:.56,car:2.7,bench:1.4,mine:9,mesa:5.7,peak:7.9,cactus:.8,ore:2.3,palm:1.05,sandstone:1.8,granite:1.8,drybrush:.63,orchard:7.6,paddock:6.7,market:6,cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,garden:5.3,
  tractor:2.75,tree:2.4,pine:1.9,fir:2,bush:1.2,rock:1.1,pebble:.36,sign:.6,logs:1.65,well:1.63,cargo:1.6};
 const matrix=new T.Matrix4(), q=new T.Quaternion(), euler=new T.Euler();
 const pos=new T.Vector3(),scale=new T.Vector3();

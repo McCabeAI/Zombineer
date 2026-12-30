@@ -13,7 +13,7 @@ export function limits(width,height){
 export function focus(site,w,h){
  const {x,z,kind,id}=site;
  if(id==='camp')return preset('camp',w,h);
- let span=({city:140,town:102,village:113,mine:46,forest:72,desert:96,water:id==='coast'?115:33600})[kind];
+ let span=({city:w<h?193:236,town:w<h?128:177,village:113,mine:46,forest:72,desert:96,water:id==='coast'?115:33600})[kind];
  return {x,z:z-({city:11,town:5,mine:6,village:3}[kind]||0),zoom:Math.min(w/span,h/(span*.64))};
 }
 export function preset(name,w,h){

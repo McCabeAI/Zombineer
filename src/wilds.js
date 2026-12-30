@@ -1,6 +1,7 @@
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
+import {district} from './districts.js';
 import {biome} from './relief.js';
 import {settlements,buildings,eachLink,groundRoads,byLink,waterline,sites,coast} from './region.js';
 
@@ -26,7 +27,7 @@ for(const p of buildings){
 }
 
 const urban=settlements.filter(p=>p.kind==='city'||p.kind==='town').map(p=>({
-  x:p.x,z:p.z,w:p.kind==='city'?240:122,h:p.kind==='city'?170:90
+  id:p.id,x:p.x,z:p.z,w:p.kind==='city'?263:169,h:p.kind==='city'?221:153
 }));
 const local=[
   {x:0,z:0,dx:0,dz:0,r:100},
@@ -45,7 +46,7 @@ export function regionChunk(cx,cz){
   const x0=cx*TILE,z0=cz*TILE,x1=x0+TILE,z1=z0+TILE;
   const midX=x0+TILE/2,midZ=z0+TILE/2;
   const city=urban.find(p=>abs(midX-p.x)<p.w+34&&abs(midZ-p.z)<p.h+34);
-  if(city&&abs(city.x-midX)+16<=city.w&&abs(city.z-midZ)+16<=city.h)return [];
+
   // A wholly submerged tile contributes no objects. The broad margin covers
   // local changes of shore slope and the boundaries of the river definition.
   if(waterline(midX,midZ)<-185)return [];
@@ -61,7 +62,7 @@ export function regionChunk(cx,cz){
   function add(type,x,z,scale=1,variant=0,yaw=rand()*TAU,authored=false){
     const r=footprint[type]*scale;
     if(x<x0||z<z0||x>=x1||z>=z1||(!authored&&planned(x,z)))return;
-    if(city&&abs(x-city.x)<city.w+r&&abs(z-city.z)<city.h+r)return;
+    if(city&&!district(city.id).clearForNature(x-city.x,z-city.z,r))return;
     if(abs(x-mine.x)<5.5+r&&z>=mine.z&&z<mine.z+25+r)return;
     if(links.length&&byLink(x,z,links,r+.18))return;
     if(near)for(const [a,b,d] of near)if((x-a)**2+(z-b)**2<(d+r+.21)**2)return;

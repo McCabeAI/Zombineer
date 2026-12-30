@@ -2,7 +2,7 @@
 
 [Play the Step 1 review](https://mccabeai.github.io/Zombineer/)
 
-Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the shopfronts in **Millbank** and the taller blocks in **Eastport**. Ordinary towns have no guard towers.
+Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the curved shopping street and residential lanes in **Millbank**, and the skyline in **Eastport**. Zoom out to see the edges of the neighborhoods. Ordinary towns have no guard towers.
 
 This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. There are no simulated trips, residents, animals, enemies, defenses or saved games yet.
 
@@ -30,7 +30,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 
 - `src/region.js` places settlements, the mine, roads, the river, lakes and coastline in metres. The site markers in `src/atlas.js` and the detailed landmarks share coordinates. Road widths and settlement symbols are exaggerated at map scale.
 - `src/relief.js` and `src/canopy.js` draw the regional terrain. Locally, `src/terrain.js` paints roads, banks and the ground for both renderers. Hills are illustrated relief with rock formations at street level. There is no grade or earthmoving simulation yet.
-- `src/valley.js` defines the camp and rural layout. The other villages reuse Briar’s road plan, with different planting and occupied lots. `src/urban.js` lays out streets and buildings together. `src/wilds.js` streams deterministic 32 m chunks. Eviction removes cached scenery without changing the seed.
+- `src/valley.js` defines the camp and rural layout. The other villages reuse Briar’s road plan, with different planting and occupied lots. `src/streets.js` shares the local approaches with the regional roads. `src/districts.js` places homes, shops and larger buildings along those streets using rotated footprints. `src/urban.js` draws sidewalks, paths and greens around the buildings. `src/wilds.js` streams deterministic 32 m chunks. Eviction removes cached scenery without changing the seed.
 - The field and orchard layouts stay fixed as the camera moves. Add `?growth=6` or `?growth=9` to the page URL to compare the same terrain with different produce. These are seeded scenery previews. There is no running clock or harvest mechanic.
 - `src/kit.js` bakes procedural solids into indexed Three.js geometry. The homes, farm, waterworks and grove modules own the models. Local +Y points up and +Z faces the camera.
 - `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at street scale. The map uses a separate lightweight canvas.
@@ -39,4 +39,4 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 
 ## Review
 
-The tests cover geometry, dry placement, connected roads, bridge clearance, travel scale, chunk eviction, focal zoom, map labels and tap targets. For a manual check, compare the town and city, inspect the mine and coast, then return to the original camp. Check that the buildings and trees return in place. Performance and multi-touch feel still need a physical iPhone check.
+The tests cover geometry, local street connections, mixed housing, height transitions, dry placement, connected roads, bridge clearance, travel scale, chunk eviction, focal zoom, map labels and tap targets. For a manual check, compare the town and city, inspect the mine and coast, then return to the original camp. Check that the buildings and trees return in place. Performance and multi-touch feel still need a physical iPhone check.

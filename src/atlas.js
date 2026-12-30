@@ -1,4 +1,5 @@
 import {sites,landings,along,crossing,walkingDay,coast,extent} from './region.js';
+import {district} from './districts.js';
 import {pitchAt} from './camera.js';
 import {rng} from './valley.js';
 const {min,max,abs,round,floor,PI}=Math;
@@ -6,11 +7,23 @@ const amber='#ffc957',paper='#fff3cc',ink='#153133';
 const blocks={};
 for(let p of landings){
  const r=rng(p.x+1972),city=p.kind==='city',town=p.kind==='town';
- const a=city?6:town?4:p.kind==='village'?2:1;
+ const a=p.kind==='village'?2:1;
  blocks[p.id]=[];
+ if(city||town){
+  // The symbol follows the actual street plan and the downtown height profile.
+  const step=city?6.7:6.1;
+  for(const lot of district(p.id).lots){
+   const u=lot.x/step,v=lot.z*.81/step;
+   if(blocks[p.id].some(([i,j])=>(i*5.5-u)**2+(j*4.4-v)**2<15))continue;
+   const height=lot.type==='highrise'?11+(lot.variant===1?7:2)*lot.scale:
+    lot.type==='townhouse'?6:lot.type==='storefront'?5:3;
+   blocks[p.id].push([u/5.5,v/4.4,height,lot.variant%4]);
+  }
+  blocks[p.id].sort((a,b)=>a[1]-b[1]);continue;
+ }
  for(let j=-a;j<=a;j++)for(let i=-a;i<=a;i++){
   if(!i||!j||i*i+j*j>(a+.85)**2||r()<.08)continue;
-  blocks[p.id].push([i,j,city?2+floor(r()*12):2+floor(r()*4),floor(r()*4)]);
+  blocks[p.id].push([i,j,2+floor(r()*4),floor(r()*4)]);
  }
 }
 // At regional scale settlements are symbols. At street scale their actual
