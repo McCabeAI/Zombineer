@@ -1,6 +1,7 @@
 import {fieldVariant} from './regrowth.mjs';
 // All layout coordinates are metres, Y up. Visit order never changes a chunk.
-export const CAMP={x:0,z:0}, TOWN={x:91,z:-60};
+// Positions below are local to the authored camp or village.
+export const CAMP={x:0,z:0}, TOWN={x:-31000,z:5100};
 export const TILE=32;
 export const TAU=Math.PI*2;
 export function rng(seed) {
@@ -20,9 +21,10 @@ road(.74,[-5.7,3.5],[-5.9,-2.5],[-4.8,-4.1],[-2.2,-4.4],[2.6,-6]);
 road(.8,[5,1],[9,.2],[14,-.7],[15,-6]);
 road(.76,[-1,7.5],[-1,9.4],[.5,12],[.7,15.9],[3.4,17.5],[9,18.1]);
 road(.96,[-23,10],[-28,11],[-36,9],[-43,10],[-48,14],[-52,23],[-58,26]);
+export const campRoadCount=roads.length;
 // The trade road bends around a village green. Its 6.16 m carriageway
 // accommodates two vehicles. Shorter lanes serve the farm and the homes.
-const tradeWay=[[41,-36.6],[44,-41],[48,-49],[53,-54],[61,-58],[69,-59],[80,-58],
+export const tradeWay=[[41,-36.6],[44,-41],[48,-49],[53,-54],[61,-58],[69,-59],[80,-58],
  [88,-58.4],[96,-60],[108,-64],[116,-66],[123,-66.2],[134,-64],[143,-61],[151,-60],[161,-62]];
 road(3.08,...tradeWay);
 
@@ -96,10 +98,12 @@ put('bush',2.2,-9.4,.5,.89);
 put('bush',9.17,-.96,0,.62,1);
 put('tree',14,-8.9,-.3,.96,0);
 put('rock',-2.22,8.6,0,.71);
-for(let [i,[x,z]] of [[-3.2,2.4],[1.25,-3.1],[6.1,-1.1],[3.8,6.73],[12,3],[-8.6,-4.3],[-2.1,8.1],[4.6,10],[11.6,9.45],[10.1,-.61],[1.6,2.38],[-3,13.8],[-7.42,4.38]].entries()){
+for(let [i,[x,z]] of [[-3.2,2.4],[1.25,-3.1],[6.1,-1.1],[3.8,6.73],[12,3],[-8.6,-4.3],[-2.1,8.1],[4.6,10],[11.6,9.45],[10.1,-.61],[1.6,2.38],[-1.94,13.8],[-7.42,4.38]].entries()){
  put('flowers',x,z,i*.7,.82+i%3*.1,i%2);
 }
 put('sign',17,-21,-.36);
+put('logs',30,-31,.32);put('cargo',-36,11,.34);
+export const campPlaceCount=places.length;
 put('sign',61,-62.8,.24);
 put('sign',113,-70.68,-.21);
 put('fence',82,-68.6,1.36,1.03,5);
@@ -109,7 +113,6 @@ put('fence',109.72,-32.64,1.4,.9,4);
 put('fence',125.7,-49.6,.24,1.03,3);
 put('fence',78.81,-42.9,.7,.77,3);
 put('fence',82.6,-20.38,-.11,1,5);
-put('logs',30,-31,.32);put('cargo',-36,11,.34);
 // Short approaches meet the outer edge of each yard, clear of the walls.
 function frontage(type,x,z,yaw,scale,variant,to,depth,half) {
  put(type,x,z,yaw,scale,variant);
@@ -183,10 +186,7 @@ put('fence',118.3,-59.8,-.17,.96,4);
 put('fence',84,-30.25,1.4,.91,3);
 put('fence',119.2,-39.7,-.09,.95,4);
 put('sign',57.14,-50.32,.39);
-// Six lookouts break the tree line at the edge of the clearing.
-for(const [x,z] of [[42,-51],[48,-28],[110,-17],[136,-36],[135,-72],[93,-99]]){
- put('tower',x,z,.24);
-}
+// Ordinary settlements have no defensive outposts.
 // Mixed stands leave clear verges at the corners of the lanes.
 for(const [i,[x,z,s]] of [
  [52.34,-103,.81],[48.75,-102.65,1.05],[43.45,-102.6,.66],[90.36,-102.83,.8],[90.88,-95.65,.76],[90.7,-93.3,.73],
@@ -266,11 +266,11 @@ export function wildChunk(cx,cz){
  return list;
 }
 export class ChunkCache {
- constructor(limit=384){this.limit=limit;this.items=new Map()}
+ constructor(limit=384,generate=wildChunk){this.generate=generate;this.limit=limit;this.items=new Map()}
  get(x,z){
    const id=x+','+z;
    let items=this.items.get(id);
-   if(!items)items=wildChunk(x,z);else this.items.delete(id);
+   if(!items)items=this.generate(x,z);else this.items.delete(id);
    this.items.set(id,items);
    if(this.items.size>this.limit)this.items.delete(this.items.keys().next().value);
    return items;

@@ -9,11 +9,14 @@ import * as farm from './farm.js';
 import * as works from './waterworks.js';
 import * as grove from './grove.js';
 import {materials} from './surface.js';
-import {ChunkCache,TILE,places,river,width,rng} from './valley.js';
+import {ChunkCache,TILE,rng} from './valley.js';
+import {channel,bank} from './region.js';
+import {regionChunk} from './wilds.js';
+import {scenery,extras} from './scenery.js';
 import {RISE,RUN} from './camera.js';
 
-const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
-const radius={orchard:7.6,paddock:6.7,market:6,cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,tower:2.2,garden:5.3,
+const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras};
+const radius={highrise:6.4,townhouse:4.7,lamp:.56,car:2.7,bench:1.4,mine:9,mesa:5.7,peak:7.9,cactus:.8,ore:2.3,palm:1.05,sandstone:1.8,granite:1.8,drybrush:.63,orchard:7.6,paddock:6.7,market:6,cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,garden:5.3,
  tractor:2.75,tree:2.4,pine:1.9,fir:2,bush:1.2,rock:1.1,pebble:.36,sign:.6,logs:1.65,well:1.63,cargo:1.6};
 const matrix=new T.Matrix4(), q=new T.Quaternion(), euler=new T.Euler();
 const pos=new T.Vector3(),scale=new T.Vector3();
@@ -47,8 +50,11 @@ export function world(canvas){
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-20,20,10,-10,1,1600);
  const sun=lighting(scene,soft),m=materials();
  const ground=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),m.ground);
- ground.receiveShadow=true;scene.add(ground);
- const chunks=new ChunkCache(),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
+ const shade=new T.Mesh(ground.geometry,m.shade);
+ shade.receiveShadow=true;
+ ground.add(shade);
+ scene.add(ground);
+ const chunks=new ChunkCache(500,regionChunk),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
  const spot=softSpot();
  const ao=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
    new T.MeshBasicMaterial({map:spot,color:0x19230d,transparent:true,depthWrite:false,opacity:.54}),18432);
@@ -87,8 +93,8 @@ export function world(canvas){
  let zoom=0,cx=0,cz=0,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
  function refresh(){
    const pad=Math.max(1.5,viewWidth*.037);
-   const x0=cx-viewWidth/2-pad-9,x1=cx+viewWidth/2+pad+9;
-   const z0=cz-viewDepth/2-pad-7,z1=cz+viewDepth/2+pad+18;
+   const x0=cx-viewWidth/2-pad-18,x1=cx+viewWidth/2+pad+18;
+   const z0=cz-viewDepth/2-pad-17,z1=cz+viewDepth/2+pad+18+45*RUN/RISE;
    const detail=Math.min(zoom,1350/viewWidth,1220/viewDepth);
    const level=detail>16?0:detail>6.5?1:2;
    const foliageDetail=Math.min(zoom,1100/viewWidth,850/viewDepth);
@@ -114,7 +120,7 @@ export function world(canvas){
     const asset=model(type,lod,variant);
     const t=transform(x,0,z,yaw,s);
     batch(asset,t);
-    if(asset.chimney)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
+    if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
     if(type==='mill'||type==='windmill'){
      const isMill=type==='mill';
      const rotor=model(isMill?'wheel':'sails',lod,0);
@@ -131,7 +137,7 @@ export function world(canvas){
       ao.setMatrixAt(ao.count++,contact);
     }
    }
-   for(const place of places)add(place,false);
+   for(const place of scenery)add(place,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))add(item,true);
@@ -161,30 +167,29 @@ export function world(canvas){
    camera.position.set(cx,RISE*700,cz+RUN*700);camera.lookAt(cx,0,cz);
    camera.left=-viewWidth/2;camera.right=viewWidth/2;camera.top=h/(2*zoom);camera.bottom=-camera.top;
    camera.updateProjectionMatrix();
-   ground.position.set(cx,0,cz);ground.scale.set(viewWidth+4,1,viewDepth+4);
+   m.paint(ground,cx,cz,viewWidth,viewDepth,zoom,renderer);
    refresh();
  }
  function paint(t){
-   m.time.value=t;
    for(const {mesh,isMill,yaw} of rotors){
     mesh.rotation.set(isMill?-t*.54:0,yaw,isMill?0:-t*.31,'YXZ');
    }
    
    puff.count=0;
-   if(zoom>5)for(const v of smoke)for(let j=0;j<6;j++){
+   if(zoom>5)for(const v of smoke)for(let j=0;j<6&&puff.count<puff.instanceMatrix.count;j++){
     let u=(t*.32+v.x*7.51+j/6)%1;if(u<0)u++;
     const s=(.15+.42*u)*Math.min(1,(1-u)*4,u*14);
     puff.setMatrixAt(puff.count++,transform(v.x+1.66*u*u+.06*Math.sin(u*14),v.y+2.45*u,v.z-.6*u,0,s));
    }
    puff.instanceMatrix.needsUpdate=true;
    sparkle.count=0;
-   if(zoom>5&&Math.abs(cx)<viewWidth*.5+34){
+   if(zoom>5&&Math.abs(cx-channel(cz))<viewWidth*.5+viewDepth*1.25+50){
     for(const [a,b,c] of sparkles){
       const z=Math.floor(cz/80)*80+(a*80+t*1.1)%80;
       for(let j=-2;j<=2;j++){
        const y=z+j*80;
-       if(Math.abs(y-cz)>viewDepth*.5+1)continue;
-       const x=river(y)+b*width(y)*.96,s=Math.max(0,Math.sin(t*2.8+c));
+       if(y< -27700||y>76000||Math.abs(y-cz)>viewDepth*.5+1)continue;
+       const x=channel(y)+b*bank(y)*.94,s=Math.max(0,Math.sin(t*2.8+c));
        if(sparkle.count>=sparkle.instanceMatrix.count||s===0||Math.abs(x-cx)>viewWidth*.5+1)continue;
        const tr=transform(x,.024,y,.08*Math.sin(c),1).scale(scale.set(.14+s*.65,1,.12*s));
        sparkle.setMatrixAt(sparkle.count++,tr);

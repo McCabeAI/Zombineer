@@ -1,6 +1,10 @@
 # Zombineer
 
-Step 1 is a playable camera and environment study. The camp and rural town share a continuous river valley. Choose **Town** to see the general store, two barns with empty pens, damaged orchards and abandoned fields. There is no population, progression, building placement, combat or saved game in this layer.
+[Play the Step 1 review](https://mccabeai.github.io/Zombineer/)
+
+Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the shopfronts in **Millbank** and the taller blocks in **Eastport**. Ordinary towns have no guard towers.
+
+This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. There are no simulated trips, residents, animals, enemies, defenses or saved games yet.
 
 ## Play offline
 
@@ -20,17 +24,19 @@ Commit the regenerated `index.html` alongside any source changes. The tests comp
 
 ## Controls
 
-Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms toward a specific point. Mouse drag, scroll, arrow keys and plus/minus work on desktop. Camp, Valley and Town move the camera to three views. The corresponding shortcuts are 1, 2 and 3. Tapping the same destination again resets its framing.
+Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms toward a specific point. Mouse drag, scroll, arrow keys and plus/minus work on desktop. Shortcuts 1 through 4 jump to Camp, Region, Town (Briar) and City (Eastport). Region also offers Mine, Millbank, Dunes and Coast. Tapping the same destination again resets its framing.
 
 ## How the world works
 
-- `src/valley.js` owns the landmarks, paths, bank equations and deterministic 32 m vegetation chunks. The camera can leave the authored area in any direction. Eviction removes cached scenery, never the seed. A future mutable town needs a separate persistent store for player changes.
+- `src/region.js` places settlements, the mine, roads, the river, lakes and coastline in metres. The site markers in `src/atlas.js` and the detailed landmarks share coordinates. Road widths and settlement symbols are exaggerated at map scale.
+- `src/relief.js` and `src/canopy.js` draw the regional terrain. Locally, `src/terrain.js` paints roads, banks and the ground for both renderers. Hills are illustrated relief with rock formations at street level. There is no grade or earthmoving simulation yet.
+- `src/valley.js` defines the camp and rural layout. The other villages reuse Briar’s road plan, with different planting and occupied lots. `src/urban.js` lays out streets and buildings together. `src/wilds.js` streams deterministic 32 m chunks. Eviction removes cached scenery without changing the seed.
 - The field and orchard layouts stay fixed as the camera moves. Add `?growth=6` or `?growth=9` to the page URL to compare the same terrain with different produce. These are seeded scenery previews. There is no running clock or harvest mechanic.
 - `src/kit.js` bakes procedural solids into indexed Three.js geometry. The homes, farm, waterworks and grove modules own the models. Local +Y points up and +Z faces the camera.
-- `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at regional scale.
+- `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at street scale. The map uses a separate lightweight canvas.
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review
 
-The automated tests cover mesh validity, dry placement of camp props, chunk eviction, focal zoom and regional framing. Browser checks included 390 × 844 and 844 × 390 viewports, a desktop viewport, drag, zoom, camera shortcuts, and returning after travel. The test browser had slow software graphics and uneven frame pacing on long moves. Physical iPhone performance and the feel of native multi-touch are still open.
+The tests cover geometry, dry placement, connected roads, bridge clearance, travel scale, chunk eviction, focal zoom, map labels and tap targets. For a manual check, compare the town and city, inspect the mine and coast, then return to the original camp. Check that the buildings and trees return in place. Performance and multi-touch feel still need a physical iPhone check.

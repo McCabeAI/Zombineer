@@ -1,3 +1,4 @@
+import {landings,extent} from '../src/region.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createKit} from '../src/kit.js';
@@ -6,7 +7,7 @@ import * as farm from '../src/farm.js';
 import * as works from '../src/waterworks.js';
 import * as grove from '../src/grove.js';
 import {ChunkCache, TILE, places, shore} from '../src/valley.js';
-import {RISE, fingers, limits, moveCamera, preset, worldAt} from '../src/camera.js';
+import {pitchAt, fingers, limits, moveCamera, preset, worldAt} from '../src/camera.js';
 
 const models = {...homes, ...farm, ...works, ...grove};
 function mesh(type, lod, variant = 0) {
@@ -78,7 +79,7 @@ for (const [w,h] of [[390,844],[430,932],[844,390],[1440,900]]) {
     assert(fingers([a,a]).span > 0);
     const target = {x:w*.52, y:h*.72};
     for (const [from, ratio, expected] of [[drag,1,start.zoom], [pinch,2,start.zoom*2],
-      [pinch,.001,min], [pinch,1000,max]]) {
+      [pinch,min/(2*start.zoom),min], [pinch,.015/start.zoom,.015], [pinch,1000,max]]) {
       const to = {...target, span:from.span*ratio};
       const next = moveCamera(start,from,to,w,h);
       assert(Math.abs(next.zoom-expected)<1e-8);
@@ -88,9 +89,14 @@ for (const [w,h] of [[390,844],[430,932],[844,390],[1440,900]]) {
     }
   });
 
-  test(`Valley fits the entire camp and developed town at ${w}×${h}`, () => {
+  test(`Region fits the destinations and can zoom out to all four edges at ${w}×${h}`, () => {
     const view = preset('valley',w,h);
-    for (const x of [-20,116]) assert(Math.abs(x-view.x)*view.zoom < w/2);
-    for (const z of [-90,19]) assert(Math.abs(z-view.z)*view.zoom*RISE < h/2);
+    const {min} = limits(w,h);
+    for(const {x,z} of landings){
+      assert(Math.abs(x-view.x)*view.zoom < w/2);
+      assert(Math.abs(z-view.z)*view.zoom*pitchAt(view.zoom) < h/2);
+    }
+    assert((extent.east-extent.west)*min < w);
+    assert((extent.south-extent.north)*min*pitchAt(min) < h);
   });
 }

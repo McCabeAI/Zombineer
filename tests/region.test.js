@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {TILE,ChunkCache} from '../src/valley.js';
+import {along,bank,byLink,channel,coast,crossing,eachLink,groundRoads,lakes,
+  routeNodes,settlements,sites,trip,waterline} from '../src/region.js';
+import {scenery} from '../src/scenery.js';
+import {regionChunk} from '../src/wilds.js';
+
+test('the trade route reaches the coast after 120 km, three walking days or four driving hours',()=>{
+  assert(Math.abs(trip.length-120000)<.01);
+  assert(Math.abs(trip.days-3)<1e-6);
+  assert(Math.abs(trip.hours-4)<1e-6);
+  assert.deepEqual(along(crossing,0),crossing[0]);
+  const [x,z]=along(crossing,trip.length+1);
+  assert.equal(z,sites.city.z);
+  assert(Math.abs(x-coast(z))<50);
+  assert(waterline(x,z)>0);
+});
+
+test('regional roads share a connected network with camp, mine entrance and each settlement',()=>{
+  const links=[...eachLink,...groundRoads];
+  const seen=new Set([String(crossing[0])]);
+  let before;
+  do {
+    before=seen.size;
+    for(const [a,b,c,d] of links){
+      const u=String([a,b]),v=String([c,d]);
+      if(seen.has(u)||seen.has(v)){seen.add(u);seen.add(v)}
+    }
+  } while(seen.size>before);
+  for(const [x,z,u,v] of eachLink){
+    assert(seen.has(String([x,z]))&&seen.has(String([u,v])));
+  }
+  const reached=links.filter(([x,z])=>seen.has(String([x,z])));
+  for(const p of [...settlements,sites.camp,sites.mine]){
+    assert(byLink(p.x,p.z,reached,p.kind==='mine'?13:5),p.name);
+    assert(waterline(p.x,p.z)>0,p.name);
+  }
+});
+
+test('the highway crosses water only on its timber span and both abutments are dry',()=>{
+  const z=8210,x=channel(z);
+  assert(waterline(x-95,z)>0&&waterline(x+95,z)>0);
+  let wet=0;
+  for(const [a,b,c,d,w] of eachLink){
+    const n=Math.ceil(Math.hypot(c-a,d-b)/3);
+    for(let i=0;i<=n;i++){
+      const u=a+(c-a)*i/n,v=b+(d-b)*i/n;
+      if(waterline(u,v)>=0)continue;
+      assert.equal(v,z);
+      assert(Math.abs(u-x)<95);
+      assert(w<4);
+      wet++;
+    }
+  }
+  assert(wet>0);
+  assert(bank(z)<95);
+  for(const l of lakes)assert(waterline(l.x,l.z)<0);
+});
+
+test('authored scenery keeps the mine, settled areas and camp free of lookout towers',()=>{
+  assert(!scenery.some(p=>p.type==='tower'));
+  assert.equal(scenery.filter(p=>p.type==='mine').length,1);
+  for(const p of scenery){
+    assert([p.x,p.z,p.scale,p.variant,p.yaw].every(Number.isFinite));
+    if(p.type!=='bridge')assert(waterline(p.x,p.z)>0,p.type);
+    if(['mine','highrise','townhouse','market','barn','cottage'].includes(p.type)){
+      assert(!byLink(p.x,p.z,eachLink,2),p.type);
+    }
+  }
+});
+
+test('regional chunks regenerate after eviction, with dry, unobstructed and unique centers',()=>{
+  const cache=new ChunkCache(3,regionChunk), samples=[], centers=new Set();
+  const roads=[...eachLink,...groundRoads];
+  for(const {x,z} of [...routeNodes,{x:channel(8210),z:8210}]){
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const cx=Math.floor(x/TILE)+i,cz=Math.floor(z/TILE)+j;
+      const items=cache.get(cx,cz);
+      samples.push({cx,cz,items});
+      for(const p of items){
+        assert.equal(Math.floor(p.x/TILE),cx);
+        assert.equal(Math.floor(p.z/TILE),cz);
+        assert.notEqual(p.type,'tower');
+        assert(waterline(p.x,p.z)>0,p.type);
+        assert(!byLink(p.x,p.z,roads,0),p.type);
+        const key=String([p.x,p.z]);
+        assert(!centers.has(key),key);
+        centers.add(key);
+      }
+    }
+  }
+  assert(centers.size>0);
+  for(const {cx,cz,items} of samples)assert.deepEqual(cache.get(cx,cz),items);
+});

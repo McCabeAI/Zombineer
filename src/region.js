@@ -1,0 +1,123 @@
+// World space is metres. A village has an authored origin at local (91,-60).
+import {rng,TOWN,river as stream,width as span,tradeWay,places,roads,campPlaceCount,campRoadCount} from './valley.js';
+const {hypot,sin,cos,abs,max,min}=Math;
+export const extent={west:-60000,east:68000,north:-70000,south:80000};
+export const landings=[
+ ['camp','Camp','camp',0,0], ['town','Briar','village',TOWN.x,TOWN.z],
+ ['mill','Millbank','town',22700,-25900],['city','Eastport','city',39100,-7000],
+ ['ford','Lowford','town',37500,30000],['dust','Red Wells','village',-41000,31800],
+ ['pine','Northpine','village',-19800,-24500],['mine','Iron Ridge','mine',-34000,-29000]
+].map(([id,name,kind,x,z])=>({id,name,kind,x,z}));
+export const settlements=landings.filter(p=>['village','city','town'].includes(p.kind));
+export const sites=Object.fromEntries(landings.map(p=>[p.id,p]));
+export const coast=z=>54700+3700*sin(z/8500)+1500*cos(z/3550)+345*sin(z/720)+110*sin(z/129)+52*cos(z/67)+5*sin(z/11);
+export const lakes=[{x:240,z:-27800,w:13000,h:9200},{x:21900,z:34300,w:5190,h:4210}];
+function radius(t){
+ return 1+.135*cos(3*t+.9)+.068*sin(5*t)+.034*cos(9*t)+.015*sin(21*t)+.008*sin(57*t);
+}
+export function lakeEdge(l,t){
+ const r=radius(t);return [l.x+l.w*cos(t)*r,l.z+l.h*sin(t)*r];
+}
+export function waterline(x,z){
+ let d=coast(z)-x;
+ for(const l of lakes){
+  const dx=(x-l.x)/l.w,dz=(z-l.z)/l.h;
+  if(abs(dx)<1.65&&abs(dz)<1.65)d=min(d,(hypot(dx,dz)-radius(Math.atan2(dz,dx)))*l.h);
+ }
+ if(z>-27700 && z<76000)d=min(d,(abs(x-channel(z))-bank(z))*(z>10000?.55:.85));
+ return d;
+}
+// The stream at camp widens into a winding valley river and runs out to sea.
+export function channel(z){
+ const r=min(1,max(0,(abs(z)-165)/1200));
+ const wide=1500*sin(z/2750)+372*sin(z/755)+115*sin(z/284);
+ const slope=max(0,z-5000)*.773+max(0,z-40000)*.58;
+ return stream(z)*(1-r*.85)+(wide+slope)*r;
+}
+export const bank=z=>span(z)+min(1,max(0,(abs(z)-220)/3600))*(26+5*sin(z/812)+4*cos(z/335));
+export function distance(path) {
+ let n=0;
+ for(let i=1;i<path.length;i++)n+=hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
+ return n;
+}
+export function along(path,metres){
+ for(let i=1;i<path.length;i++){
+  const [x,z]=path[i-1],dx=path[i][0]-x,dz=path[i][1]-z,d=hypot(dx,dz);
+  if(d>=metres&&d>0)return [x+dx*metres/d,z+dz*metres/d];
+  metres-=d;
+ }
+ return path[path.length-1];
+}
+const lane=({x,z})=>tradeWay.map(([a,b])=>[a+x-91,b+z+60]);
+const dock=coast(-7000)-32;
+const highway=[[-59709.72,11000],[-49200,10060],[-45100,6960],[-38700,7040],[-34600,5390],
+ [-31400,5124],...lane(sites.town),[-30300,5050],[-26300,5920],[-21100,9880],[-14300,10700],
+ [-9100,8110],[-3300,8210],[3300,8210],[8700,5300],[14300,5210],[19600,680],[23800,300],
+ [29100,-3600],[32700,-3710],[35400,-7000],[38860,-7000],[39100,-7000],[39340,-7000],[dock,-7000]];
+export const crossing=highway;
+export const walkingDay=5*1000*8;
+export const trip={length:distance(crossing),days:distance(crossing)/walkingDay,hours:distance(crossing)/30000};
+export const tracks=[
+ crossing,
+ [[-59709.72,11000],[-55140,-2370],[-47300,-6400],[-38500,-8400],[-35500,-17000],[-38500,-23800],[-34000,-28988]],
+ [[-34600,5390],[-35450,-4700],[-38500,-8400]],
+ [[-26300,5920],[-19700,-2000],[-15100,-14100],[-17600,-21000],[-19200,-24540],...lane(sites.pine).reverse(),[-26500,-24800],[-34000,-28988]],
+ [[-49200,10060],[-47000,23000],[-42900,31830],...lane(sites.dust),[-30900,31700],[-24900,27500],[-18900,27300],[-14400,17400],[-14300,10700]],
+ [[-58,26],[-132,76],[-204,303],[-2100,1830],[-3300,8210]],
+ [[41,-36.6],[140,-60],[800,82],[4700,3200],[8700,5300]],
+ [[14300,5210],[17200,-8300],[14600,-15100],[20000,-20400],[22700,-23000],[22700,-25900],[22700,-30100],[27000,-41900],[37500,-44200]],
+ [[22700,-25900],[25600,-25900],[32200,-20330],[39100,-13900],[39100,-7000]],
+ [[39100,-7000],[39100,3250],[42900,8910],[37500,21300],[37500,30000],[37500,33100],[34000,42700],[44300,50400]],
+ [[8700,5300],[9700,12100],[12300,17300],[19900,22900],[29600,27400],[34900,30000],[37500,30000],[40600,30000],[47000,33700],[coast(31200)-50,31200]],
+ [[-14300,10700],[-8900,26000],[-13300,36500],[-3950,56300]],
+ [[29100,-3600],[29300,-10100],[32000,-13500],[39100,-13900],[44400,-12100],[46200,-7000]]
+];
+export const eachLink=[];
+for(const [i,path] of tracks.entries())for(let j=1;j<path.length;j++){
+ const [x,z]=path[j-1],[u,v]=path[j];
+ eachLink.push([x,z,u,v,i===0?3.56:i===5||i===6?1.24:2.86]);
+}
+export function byLink(x,z,links,extra){
+ for(const [a,b,c,d,w] of links){
+  const e=w+extra;
+  if(x<min(a,c)-e||x>max(a,c)+e||z<min(b,d)-e||z>max(b,d)+e)continue;
+  const dx=c-a,dz=d-b,q=min(1,max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+  if((x-a-dx*q)**2+(z-b-dz*q)**2<e*e)return true;
+ }
+ return false;
+}
+const camp=places.slice(0,campPlaceCount);
+const farm=places.slice(campPlaceCount);
+const localRoads=roads.slice(campRoadCount);
+export const groundRoads=roads.slice(0,campRoadCount);
+export const buildings=[...camp];
+for(const p of settlements)if(p.kind==='village'){
+ const dx=p.x-91,dz=p.z+60;
+ for(const [x,z,x2,z2,w] of localRoads)groundRoads.push([x+dx,z+dz,x2+dx,z2+dz,w]);
+ // Keep Briar intact. Reuse its lane widths and setbacks in the outlying
+ // villages, varying the occupied lots without closing their approaches.
+ const rand=rng(p.x+43541);
+ for(const o of farm){
+  const item={...o,x:o.x+dx,z:o.z+dz};
+  if(p.id!=='town'){
+   if(o.type==='cottage'){
+    if(rand()<(p.id==='dust'?.42:.24)){
+     item.type=p.id==='dust'?'drybrush':'pine';
+     item.variant=0;item.scale=1;
+    }else item.variant=Math.floor(rand()*3);
+   }
+   if(['logs','cargo','tractor','fence'].includes(o.type)&&rand()<.27)continue;
+   if(o.type==='tree'&&p.id==='pine'&&rand()<.66){item.type='pine';item.variant=0}
+   if(o.type==='tree'&&p.id==='dust'&&rand()<.62){item.type='drybrush';item.variant=0}
+   if(o.type==='barn'&&p.id==='dust')item.variant=1-o.variant;
+  }
+  buildings.push(item);
+ }
+}
+buildings.push({x:-34000,z:-29000,scale:1,yaw:0,type:'mine',variant:0});
+export const routeNodes=[...landings,
+ {id:'lake',kind:'water',name:'Mirror Lake',x:0,z:-27800},
+ {id:'coast',kind:'water',name:'Coast',x:dock,z:-7000},
+ {id:'woods',kind:'forest',name:'Pine Hills',x:-11400,z:-42700},
+ {id:'dunes',kind:'desert',name:'Dunes',x:-31900,z:42800}
+];

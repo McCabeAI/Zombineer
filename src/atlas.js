@@ -1,0 +1,132 @@
+import {sites,landings,along,crossing,walkingDay,coast,extent} from './region.js';
+import {pitchAt} from './camera.js';
+import {rng} from './valley.js';
+const {min,max,abs,round,floor,PI}=Math;
+const amber='#ffc957',paper='#fff3cc',ink='#153133';
+const blocks={};
+for(let p of landings){
+ const r=rng(p.x+1972),city=p.kind==='city',town=p.kind==='town';
+ const a=city?6:town?4:p.kind==='village'?2:1;
+ blocks[p.id]=[];
+ for(let j=-a;j<=a;j++)for(let i=-a;i<=a;i++){
+  if(!i||!j||i*i+j*j>(a+.85)**2||r()<.08)continue;
+  blocks[p.id].push([i,j,city?2+floor(r()*12):2+floor(r()*4),floor(r()*4)]);
+ }
+}
+// At regional scale settlements are symbols. At street scale their actual
+// buildings and roads occupy the same coordinates as their pin.
+function skyline(g,p,x,y,scale){
+ const city=p.kind==='city';
+ const palette=city?['#2d595d','#a75534','#596472','#986440']:['#9f5032','#b6633f','#6b725a','#875332'];
+ g.save();g.translate(round(x),round(y));g.scale(scale,scale);
+ if(p.kind==='camp'||p.kind==='mine'){
+  g.fillStyle='#10262f55';g.beginPath();g.ellipse(0,3,17,7,0,0,PI*2);g.fill();
+  g.lineWidth=2;g.strokeStyle='#462c1a';g.lineJoin='round';
+  g.fillStyle=p.kind==='camp'?'#f9b739':'#987456';g.beginPath();
+  g.moveTo(-14,3);g.lineTo(-3,-14);g.lineTo(6,-13);g.lineTo(14,3);g.closePath();g.fill();g.stroke();
+  g.fillStyle='#382818';g.beginPath();g.moveTo(-5,3);g.lineTo(1,-8);g.lineTo(6,3);g.fill();
+  if(p.kind==='mine'){
+    g.fillStyle='#f4c380';g.fillRect(-9,-10,18,3);for(let i of [-8,5])g.fillRect(i,-7,3,11);
+  }
+ }else for(let [i,j,h,k] of blocks[p.id]){
+   const u=i*5.5,v=j*4.4;
+   g.fillStyle='#342f277a';g.fillRect(u-2,v-h*.36,6,h*.42+3);
+   g.fillStyle=palette[k];g.fillRect(u-2.5,v-h,4.8,h+1);
+   g.fillStyle=city?'#ffdf94':'#ffe4af';g.fillRect(u-2.5,v-h,1.3,h);
+   g.fillStyle=city?'#d6e1d5':'#f08c43';g.fillRect(u-2.5,v-h-1,4.8,2.4);
+ }
+ g.restore();
+}
+function label(g,text,x,y,tint,size){
+ g.save();g.textAlign='center';g.textBaseline='middle';g.font='800 '+size+'px system-ui,sans-serif';
+ const w=Math.ceil(g.measureText(text).width)+18,h=size+11;
+ g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,6);g.fillStyle=tint;g.fill();g.lineWidth=1.2;g.strokeStyle='#ffdc8bcc';g.stroke();
+ g.fillStyle=paper;g.fillText(text,x,y-.25);g.restore();return w;
+}
+export function annotations(g,cam,w,h){
+ const s=cam.zoom,v=s*pitchAt(s),sm=w<650||h<530,small=w<490,compact=small||h<540;
+ const point=(x,z)=>[w/2+(x-cam.x)*s,h/2+(z-cam.z)*v];
+ let hits=[];
+ if(s>=.58)return hits;
+ g.save();g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+ // Keep the unexplored margins visually separate from crossable ground.
+ const [west,north]=point(extent.west,extent.north),[east,south]=point(extent.east,extent.south);
+ if(west>0||north>0||east<w||south<h){
+   g.save();
+   g.beginPath();g.rect(0,0,w,h);g.rect(west,north,east-west,south-north);g.clip('evenodd');
+   g.lineWidth=1;g.strokeStyle='#8cc2ba1a';g.beginPath();
+   for(let x=w/2%34;x<w;x+=34){g.moveTo(x,0);g.lineTo(x,h)}
+   for(let y=h/2%34;y<h;y+=34){g.moveTo(0,y);g.lineTo(w,y)}
+   g.stroke();g.strokeStyle='#efd498a0';g.lineWidth=3;
+   g.strokeRect(west,north,east-west,south-north);
+   if(north>158&&s<.01&&Math.abs(cam.x-4000)<50){
+     g.font='bold 13px system-ui,sans-serif';g.fillStyle=paper;
+     g.fillText('Tap a place or double-tap the map',w/2,north-24);
+   }
+   g.restore();
+ }
+ if(s<.048){
+  for(const [title,x,z,angle] of [
+   ['HIGH RIDGES',-41400,-43900,-.26],['PINE HILLS',-12500,-43300,-.25],
+   ['MIRROR LAKE',-900,-26900,-.25],['RIVER VALLEY',-4100,26800,-1.28],
+   ['SALT DUNES',-38700,46700,.03],['GRASSLAND',24200,16000,.12],['OCEAN',62100,20500,-PI/2]
+  ]){
+   let [u,b]=point(x,z);
+   if(u<12||u>w-10||b<50||b>h-81)continue;
+   if(small&&['PINE HILLS','OCEAN','GRASSLAND'].includes(title))continue;
+   g.save();g.translate(u,b);g.rotate(angle);g.font='800 '+(sm?10:13)+'px system-ui,sans-serif';
+   g.strokeStyle='#193b3a80';g.lineWidth=3;g.strokeText(title,0,0);
+   g.fillStyle='#fff6d5ed';g.fillText(title,0,0);g.restore();
+  }
+  for(let i=0;i<4;i++){
+   const [x,y]=point(...along(crossing,walkingDay*i));
+   g.fillStyle=ink;g.beginPath();g.arc(x,y,5,0,PI*2);g.fill();g.fillStyle=amber;g.beginPath();g.arc(x,y,2.8,0,PI*2);g.fill();
+   if(i&&i<3&&!sm){
+    g.strokeStyle=ink;g.lineWidth=1.6;g.beginPath();g.moveTo(x,y+4);g.lineTo(x,y+18);g.stroke();
+    label(g,40*i+' km',x,y+27,ink,11);
+   }
+  }
+ }
+ const pins=landings.map(p=>point(p.x,p.z));
+ for(const p of landings){
+  let [x,y]=point(p.x,p.z);
+  if(x<0||y<0||x>w||y>h)continue;
+  const city=p.kind==='city',size=small?11:sm?12:13;
+  const mult=(small?.63:sm?.74:1)*min(1.7,Math.max(1,s*20));
+  if(s<.138)skyline(g,p,x,y,mult);
+  const offset=s>.12?max(26,min(53,88*s)):(city?41:p.kind==='town'?29:23)*mult;
+  const below=['dust','ford','town'].includes(p.id)||compact&&['city','pine'].includes(p.id)||h<540&&p.id==='mill';
+  const title=p.kind==='mine'?'Iron Mine':p.name;
+  g.font='800 '+size+'px system-ui,sans-serif';
+  const r=Math.ceil(g.measureText(title).width)/2+9;
+  const d=offset+10,side=r+offset+6,dir=below?1:-1;
+  const options=[[0,dir*d],[0,-dir*d],[-r,dir*d],[r,dir*d],[-side,0],[side,0],[-r,-dir*d],[r,-dir*d]];
+  let pos;
+  for(const [dx,dy] of options){
+   const cx=max(r+5,min(w-r-5,x+dx)),cy=y+dy;
+   if(cy<16||cy>h-72||cy<61&&cx<180+r||cy<55&&cx>w-307-r)continue;
+   if(h<540&&w>550&&cx<118+r)continue;
+   if(hits.some(q=>abs(q.cx-cx)<r+q.width/2+4&&abs(q.cy-cy)<29))continue;
+   if(pins.some(([u,v])=>abs(cx-u)<r+5&&abs(cy-v)<21))continue;
+   pos={cx,cy};break;
+  }
+  if(!pos){hits.push({id:p.id,x,y,cx:x,cy:y,width:0});continue}
+  const {cx,cy}=pos;
+  g.lineWidth=1.8;g.strokeStyle='#352716';g.beginPath();g.moveTo(x,y);g.lineTo(cx,cy);g.stroke();
+  g.fillStyle=amber;g.strokeStyle='#372717';g.beginPath();g.arc(x,y,4.2,0,PI*2);g.fill();g.stroke();
+  const width=label(g,title,cx,cy,p.kind==='camp'?'#174934':p.kind==='mine'?'#314651':city?'#8f392c':'#6c3928',size);
+  hits.push({id:p.id,x,y,cx,cy,width});
+ }
+ g.restore();return hits;
+}
+export function pinAt(hits,u,v){
+ // Prefer the nearest pin on dense maps and extend each label's touch area.
+ let nearest,score=Infinity;
+ for(const {id,x,y,cx,cy,width} of hits){
+   const pin=Math.hypot(x-u,y-v);
+   const label=width?Math.hypot(max(0,abs(cx-u)-width/2),cy-v):Infinity;
+   const d=min(pin,label);
+   if(d<22&&d<score){score=d;nearest=id}
+ }
+ return nearest;
+}

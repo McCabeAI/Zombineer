@@ -1,42 +1,56 @@
+import {extent,routeNodes} from './region.js';
 import {CAMP,TOWN} from './valley.js';
 
 export const PITCH=.686, RISE=Math.sin(PITCH), RUN=Math.cos(PITCH);
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 export const smooth=t=>t*t*(3-2*t);
+// Let the map lift towards plan view as the camera clears the terrain.
+export const pitchAt=s=>RISE+.36*smooth(clamp(Math.log(.048/s)/3,0,1));
 export function limits(width,height){
   const scale=Math.min(width, height*1.8);
-  return {min:Math.max(width/322,height/(RISE*710)),max:Math.max(62,scale/10.5),home:Math.min(width/(width<height?30:43),height/23)*1.05};
+  return {min:Math.min(width/135000,height/151000),max:Math.max(62,scale/10.5),home:Math.min(width/(width<height?30:43),height/23)*1.05};
+}
+export function focus(site,w,h){
+ const {x,z,kind,id}=site;
+ if(id==='camp')return preset('camp',w,h);
+ let span=({city:140,town:102,village:113,mine:46,forest:72,desert:96,water:id==='coast'?115:33600})[kind];
+ return {x,z:z-({city:11,town:5,mine:6,village:3}[kind]||0),zoom:Math.min(w/span,h/(span*.64))};
 }
 export function preset(name,w,h){
- const {min,home}=limits(w,h);
- if(name==='town')return {...TOWN,z:TOWN.z-3,zoom:Math.min(w/109,h/66)};
- if(name==='valley')return {x:57,z:-41,zoom:Math.max(min,Math.min(w/189,h/119))};
- // Portrait uses more north-south space. Keep the wheel and cabin in frame.
- return {...CAMP,x:-1.1,z:0,zoom:home};
+ const {home}=limits(w,h);
+ if(name==='valley'||name==='region')return {x:4000,z:5200,zoom:Math.min(w/135000,h/97500)};
+ if(name==='camp')return {...CAMP,x:-1.1,z:0,zoom:home};
+ return focus(routeNodes.find(n=>n.id===name),w,h);
+}
+export function inside(cam,w,h){
+ const {west,east,north,south}=extent,s=cam.zoom;
+ const bound=(v,a,b,r)=>r*2>=b-a+2? (a+b)/2 : clamp(v,a+r,b-r);
+ const x=bound(cam.x,west,east,w*.455/s),z=bound(cam.z,north,south,h*.42/(s*pitchAt(s)));
+ return {...cam,x,z};
 }
 export function worldAt(camera,sx,sy,w,h){
- return {x:camera.x+(sx-w/2)/camera.zoom,z:camera.z+(sy-h/2)/(camera.zoom*RISE)};
+ return {x:camera.x+(sx-w/2)/camera.zoom,z:camera.z+(sy-h/2)/(camera.zoom*pitchAt(camera.zoom))};
 }
 // Recalculate from the last gesture baseline when the number of fingers changes.
 // Client coordinates are relative to the full-screen canvas.
 export function moveCamera(start,from,to,w,h){
  const {min,max}=limits(w,h),zoom=clamp(start.zoom*to.span/from.span,min,max);
  const anchor=worldAt(start,from.x,from.y,w,h);
- return {zoom,x:anchor.x-(to.x-w/2)/zoom,z:anchor.z-(to.y-h/2)/(zoom*RISE)};
+ return {zoom,x:anchor.x-(to.x-w/2)/zoom,z:anchor.z-(to.y-h/2)/(zoom*pitchAt(zoom))};
 }
 export function fingers(coords){
  const [a,b]=coords;
  if(!b)return {...a,span:1};
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};
 }
-export function controller(canvas,update){
+export function controller(canvas,update,hit=()=>null){
  let w=innerWidth,h=innerHeight;
  let place='camp',cam=preset(place,w,h),base,animation,lastTap,travel=0;
  const held=new Map(),keys=new Set();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const position=()=>fingers([...held.values()]);
- function apply(next){
-   cam=next;update(cam,place,w,h);
+ function apply(next,travel=false){
+   cam=inside(next,w,h);update(cam,place,w,h,travel);
  }
  function cancel(){place=null;animation=null;}
  function reset(){
@@ -51,7 +65,7 @@ export function controller(canvas,update){
  }
  function go(key){
    held.clear();place=key;
-   fly(preset(key,w,h),850,true);
+   fly(preset(key,w,h),920,true);
  }
  function zoom(f,x=w/2,y=h/2){
    const target=(animation?.wheel?animation.next:cam).zoom*f;
@@ -80,8 +94,13 @@ export function controller(canvas,update){
    const point=held.get(e.pointerId),canTap=held.size===1&&travel<5&&e.type==='pointerup';
    held.delete(e.pointerId);
    if(canTap){
-    if(lastTap&&e.timeStamp-lastTap.t<310&&Math.hypot(point.x-lastTap.x,point.y-lastTap.y)<26){
-      zoom(1.85,point.x,point.y); lastTap=null;
+    const dest=hit(point.x,point.y);
+    if(dest){go(dest);lastTap=null;}else if(lastTap&&e.timeStamp-lastTap.t<310&&Math.hypot(point.x-lastTap.x,point.y-lastTap.y)<26){
+      if(cam.zoom<.6){
+       const target=worldAt(cam,point.x,point.y,w,h);
+       cancel();fly({...target,zoom:Math.min(w/145,h/100)},720,true);
+      }else zoom(1.85,point.x,point.y);
+      lastTap=null;
     }else lastTap={...point,t:e.timeStamp};
    }else lastTap=null;
    reset();if(held.size)travel=50;
@@ -103,27 +122,36 @@ export function controller(canvas,update){
    if(e.key.startsWith('Arrow')){keys.add(e.key);e.preventDefault()}
    if(e.key==='+'||e.key==='=')zoom(1.55);
    if(e.key==='-')zoom(1/1.55);
-   if(['1','2','3'].includes(e.key))go(['camp','valley','town'][+e.key-1]);
+   if(['1','2','3','4'].includes(e.key))go(['camp','valley','town','city'][+e.key-1]);
    if(e.key==='Home')go('camp');
  });
  window.addEventListener('keyup',e=>keys.delete(e.key));
  window.addEventListener('blur',()=>{keys.clear();held.clear()});
  for(const b of document.querySelectorAll('[data-place]'))b.onclick=()=>go(b.dataset.place);
- for(const b of document.querySelectorAll('[data-scale]'))b.onclick=()=>zoom(+b.dataset.scale);
+ for(const b of document.querySelectorAll('[data-scale]'))b.onclick=()=>{
+   let factor=+b.dataset.scale;
+   if(cam.zoom<1.4)factor=factor>1?2.75:1/2.75;
+   zoom(factor);
+ };
+ for(const b of document.querySelectorAll('[data-visit]'))b.onclick=()=>go(b.dataset.visit);
  apply(cam);
  return (now,dt)=>{
   if(keys.size){
    cancel();const s=dt*390/cam.zoom;
    apply({...cam,x:cam.x+s*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
-    z:cam.z+s*(Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp')))/RISE});
+    z:cam.z+s*(Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp')))/pitchAt(cam.zoom)});
   }
   if(!animation)return;
   const {duration,time,start,next,via}=animation;
   const u=clamp((now-time)/duration,0,1),t=smooth(u);
   const interp=(a,b,u)=>Math.exp(Math.log(a)+(Math.log(b)-Math.log(a))*u);
   const zoom=via?(u<.5?interp(start.zoom,via,smooth(u*2)):interp(via,next.zoom,smooth(2*u-1))):interp(start.zoom,next.zoom,t);
-  const p=via?t:Math.abs(1/next.zoom-1/start.zoom)>1e-6?(1/zoom-1/start.zoom)/(1/next.zoom-1/start.zoom):t;
-  apply({zoom,x:start.x+(next.x-start.x)*p,z:start.z+(next.z-start.z)*p});
+  // Translate while zoomed out. At either end the camera stays anchored
+  // to the destination, even over tens of kilometres.
+  const p=via?smooth(clamp((u-.32)/.36,0,1)):Math.abs(1/next.zoom-1/start.zoom)>1e-6?(1/zoom-1/start.zoom)/(1/next.zoom-1/start.zoom):t;
+  const yScale=k=>1/(k*pitchAt(k));
+  const pz=via||start.zoom===next.zoom?p:(yScale(zoom)-yScale(start.zoom))/(yScale(next.zoom)-yScale(start.zoom));
+  apply({zoom,x:start.x+(next.x-start.x)*p,z:start.z+(next.z-start.z)*pz},!!via&&u<1);
   if(u>=1)animation=null;
  };
 }
