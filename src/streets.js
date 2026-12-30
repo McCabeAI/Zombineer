@@ -89,6 +89,20 @@ function survey(id){
    lane([-35,-115],[-46,-146],[-74,-154]);
    green=[-20,20];
  }
+ // Return lanes serve the existing lots. They occupy the same pavement
+ // layer as the other streets without generating another row of buildings.
+ const link=(...knots)=>roads.push({kind:'lane',r:city?2.95:2.5,path:curve(knots),connector:true});
+ if(city){
+   link([-207,-68],[-224,-53],[-220,-22],[-191,0]);
+   link([211,34],[225,25],[240,0]);
+   link([197,-79],[182,-110],[146,-129],[115,-144],[84,-140]);
+   link([-74,-154],[-94,-165],[-91,-183],[-62,-192],[-24,-187],[-2,-164]);
+ }else if(ford){
+   link([-126,-50],[-140,-40],[-142,-24],[-135,-13]);
+ }else{
+   link([-126,-50],[-140,-43],[-149,-24],[-145,0]);
+   link([-24,88],[-23,103],[-14,117],[0,125]);
+ }
  if(ford){
    // Turn the bend south while preserving the regional connections.
    for(const r of roads)r.path=r.path.map(([x,z])=>[x,-z]);

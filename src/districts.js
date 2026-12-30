@@ -95,6 +95,7 @@ export function district(id){
  // give way to attached homes, porches and finally gaps between houses.
  let clock=false,shops=0;
  for(const road of roads){
+  if(road.connector)continue;
   for(const side of [-1,1]){
    let n=rand()*5+4;
    while(n<road.length-2){

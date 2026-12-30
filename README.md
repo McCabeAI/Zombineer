@@ -2,7 +2,7 @@
 
 [Play the Step 1 review](https://mccabeai.github.io/Zombineer/)
 
-Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the curved shopping street and residential lanes in **Millbank**, and the skyline in **Eastport**. Zoom out to see the edges of the neighborhoods. Ordinary towns have no guard towers.
+Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the curved shopping street and residential lanes in **Millbank**, and the skyline in **Eastport**. Zoom out to see the edges of the neighborhoods. Public roads connect to other roads, including at the edge of each settlement. Short private paths still lead to individual homes and farm buildings. Ordinary towns have no guard towers.
 
 This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. There are no simulated trips, residents, animals, enemies, defenses or saved games yet.
 
@@ -39,4 +39,4 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 
 ## Review
 
-The tests cover geometry, local street connections, mixed housing, height transitions, dry placement, connected roads, bridge clearance, travel scale, chunk eviction, focal zoom, map labels and tap targets. For a manual check, compare the town and city, inspect the mine and coast, then return to the original camp. Check that the buildings and trees return in place. Performance and multi-touch feel still need a physical iPhone check.
+The tests cover geometry, local and regional road ends, mixed housing, height transitions, dry placement, connected roads, bridge clearance, travel scale, chunk eviction, focal zoom, map labels and tap targets. For a manual check, compare the town and city, inspect the mine and coast, then return to the original camp. Check that the buildings and trees return in place. Performance and multi-touch feel still need a physical iPhone check.
