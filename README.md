@@ -24,6 +24,10 @@ The outpost and ruined installation each have a long, narrowing approach with to
 
 Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Vehicles are parked, abandoned or wrecked. Occupants, scavenging, combat and driving are outside this scenery pass.
 
+Choose **Region → Sites → Port Crash** to start at the back of the evacuation line. The bus has torn through both lanes. Follow the skid marks west to see where it first hit the line, or pan east along the queue to the port office. **Region → Sites → Port** takes you to the other end.
+
+Most abandoned cars show fresh damage, from a caved-in trunk or a buckled hood to a blown tire and an exposed engine. The vehicles at Camp also need attention. Many farm and construction machines still have their loads. These are visual clues only. Driving, repairs and salvage come later.
+
 From **City**, follow the main road about 270 m east. An overturned box truck lies across both lanes. At **Region → Sites → Overrun Base**, look for the blown turret by the northwest hangar and a tanker on its side near the approach road. Each wreck is a separate stationary object. Overturned cars have their own footprint and undercarriage. A burned body and a car with a dented nose show different kinds of damage.
 
 Zoom in at **City** for taxis, buses and emergency vehicles. Follow the road east toward the military base and port. At **Town**, look between the barns and the fields for farm equipment. **Region → Sites** leads to the lumber mill, factories, fuel stops and outpost. The position and condition of each vehicle stay fixed across reloads.

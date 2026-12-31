@@ -43,8 +43,25 @@ function shell(k,lod,rows){
  }
 }
 
-function axles(k,lod,x,positions,r){
+function axles(k,lod,x,positions,r,hit=0){
  for(const s of sides)for(const z of positions){
+  // A bent spindle tucks the wheel into the fender. On a disabled
+  // vehicle the tyre is flat and the rim is sitting on it.
+  if(s===1&&hit&&(hit===2?z<0:z>0)){
+   const u=x-r*.36,t=z+(hit===1?-r*.42:hit===2?r*.37:0);
+   k.cyl(x-.102,r,t,r,.14,rubber,lod?8:14,0,0,H);
+   if(hit===3){
+    k.box(u,.065,t,.89*r,.13,r*2.17,rubber,lod?0:.054);
+    k.cyl(u,r*.7,t,r*.699,.81*r,rubber,lod?8:14,0,0,H);
+    k.cyl(x,r*.7,t,r*.58,.04,chrome,lod?6:12,0,0,H);
+    if(!lod)k.cyl(x+.015,r*.7,t,r*.32,.062,iron,6,0,0,H);
+   }else{
+    k.cyl(u-.036,r,t,r*.86,r*.56,rubber,lod?8:12,0,-.24,H+.23);
+    k.cyl(x-.029,r+.017,t+.038,r*.51,.032,chrome,lod?6:10,0,-.24,H+.23);
+    if(!lod)k.cyl(x-.018,r+.02,t+.042,r*.29,.045,iron,7,0,-.24,H+.23);
+   }
+   continue;
+  }
   if(lod===2){
    k.box((x-r*.42)*s,r,z,r*.82,r*2,r*1.87,rubber);
    continue;
@@ -104,6 +121,18 @@ function pane(k,lod,w,y,z,h,lean,broken){
  if(!lod)for(const x of [-.8,.1])k.rod(pt(x,.065),pt(x+.61,.232),.018,rubber,5);
 }
 
+// A collision peels paint away well beyond the bumper. The sheared edge
+// catches the light above the darker stripe of exposed steel.
+function sideswipe(k,l,x,y,z,length){
+ for(const s of sides)k.group(s*x,y,z,0,s*H,0,()=>{
+  k.box(0,0,0,length,.149,.028,iron,0,0,0,s*.093);
+  if(l===2)return;
+  k.box(-length*.19,.093,.006,length*.51,.041,.026,chrome,0,0,0,-s*.08);
+  k.box(length*.225,-.097,.005,length*.39,.106,.029,iron,0,0,0,-s*.157);
+  if(!l)k.box(length*.258,-.112,.019,length*.32,.027,.013,chrome,0,0,0,s*.074);
+ });
+}
+
 function face(k,lod,w,z,y,paint,broken){
  k.box(0,y-.318,z,2*w,.15,.18,chrome,lod?0:.048);
  if(lod<2){
@@ -124,22 +153,89 @@ function face(k,lod,w,z,y,paint,broken){
  }
 }
 
-function sedan(k,l,v,type){
+// The crushed end is shorter than the original. Both ends use the same
+// torn crossmember, with the lamps and grille facing out from the impact.
+function crushed(k,l,w,z,y,rear=false){
+ k.group(0,y,z,0,rear?Math.PI:0,0,()=>{
+  k.box(0,0,0,w*1.93,.46,.091,rubber,l?0:.035);
+  k.beam([-w,-.264,.157],[-.1,-.217,.036],.133,.119,chrome);
+  k.beam([-.1,-.217,.036],[w*.93,-.449,.191],.116,.15,iron);
+  k.box(-w*.76,.061,.048,.223,.158,.09,rear?red:cream,l?0:.034,0,0,.17);
+  if(l===2)return;
+  k.box(w*.64,-.138,.121,.218,.112,.095,rear?red:yellow,0,.14,0,.48);
+  k.box(-.17,-.165,.11,.34,.136,.032,'#d79c46',0,0,0,-.43);
+  for(let j=0;j<(l?2:4);j++)
+   k.beam([-.42,.103-.064*j,.066],[.298,.076-.093*j,.136],.027,.042,iron);
+  if(!l)k.rod([.54,.07,.08],[.679,-.276,.243],.024,chrome,5);
+ });
+}
+
+// Folded paint, torn edge and exposed inner skin. The crease is higher at
+// one corner so the silhouette reads even from the far side of the road.
+function fold(k,l,w,y,z,d,c,v,rear=false){
+ k.group(0,y,z,0,rear?Math.PI:0,0,()=>{
+  k.box(0,.017,-d*.46,w*1.92,.05,d*.94,rubber);
+  const left=v%2,deep=v>1;
+  const a=[-w,.04,-d],b=[w,.04,-d],p=[-w*.9,left?.54:.15,-d*.36],q=[w*.56,left?.165:.49,-d*.64],
+   tip=[w*.84,.088,-d*.03],tear=[deep?.124:-.122,.19,-d*.272],edge=[-w*.92,.071,.023];
+  const crease=[deep?.171:-.254,deep?.27:.42,-d*(deep?.417:.666)];
+  k.quad(a,p,crease,b,c);
+  k.tri(crease,q,b,c);
+  k.tri(p,tear,crease,c);
+  k.tri(crease,tear,q,c);
+  k.tri(p,edge,tear,iron);
+  k.tri(tear,tip,q,iron);
+  k.tri(q,tip,b,c);
+  k.tri(p,a,edge,iron);
+  k.tri([q[0],.036,q[2]],tip,q,rubber);
+  k.beam(p,crease,.041,.036,chrome);
+  k.beam(crease,q,.041,.036,chrome);
+  if(l===2)return;
+  k.beam(tear,tip,.037,.035,chrome);
+  k.box(w*.81,.135,-d*.76,.2,.062,d*.74,c,0,-.39,-.087,.54);
+  if(!l)k.beam([-.24,.061,-d*.47],[w*.73,.119,-.037],.04,.055,iron);
+ });
+}
+
+function engineBay(k,l,w,y,z,d,c,loose){
+ // The block is smaller than the aperture. A dropped belt hangs by
+ // the radiator and a brace holds up the hood.
+ k.box(0,y+.012,z,w*2,.078,d,rubber);
+ k.box(0,y+.081,z,.609,.143,.462,iron,l?0:.052);
+ k.box(-.044,y+.165,z,.393,.066,.377,chrome,l?0:.027);
+ const hinge=z-d*.52;
+ k.group(0,y+.019,hinge,loose?-.836:-1.292,0,loose?-.156:0,()=>{
+  k.box(0,0,d*.5,2*w,.079,d,c,l?0:.035);
+  k.box(0,-.046,d*.5,w*1.78,.021,d*.84,iron);
+  if(!l)for(const s of sides)k.box(s*w*.59,-.069,d*.5,.047,.044,d*.75,chrome);
+ });
+ if(l===2)return;
+ if(!loose)k.rod([w*.87,y,z+d*.359],[w*.87,y+.877*d,hinge+d*.246],.019,chrome,5);
+ k.box(.469,y+.085,z,.235,.136,.32,iron);
+ k.box(.472,y+.153,z+.078,.122,.036,.108,red);
+ if(!l){
+  for(const t of [-1,0,1])k.box(-.044,y+.21,z+t*.103,.328,.028,.031,iron);
+  k.ring(-.393,y+.119,z+.113,.11,.026,rubber,12,4,.64,.16);
+  k.cyl(-.477,y+.105,z-.119,.084,.112,cream,8);
+ }
+}
+
+function sedan(k,l,v,type,hit){
  const police=type==='policeCar',cab=type==='taxi',wagon=type==='stationWagon';
- const c=paint[type][v],broken=v===3,b=wagon?-2.2:-2.05;
+ const front=hit===1,rear=hit===2,crush=front?.286:0;
+ const c=paint[type][v],broken=v===3||!!hit,b=(wagon?-2.2:-2.05)+(rear?.253:0);
  const roof=police||wagon?white:c;
- const glassBack=wagon?-2.08:-1.47,roofBack=wagon?-1.91:-.96;
+ const glassBack=wagon?b+.12:-1.47,roofBack=wagon?b+.29:-.96;
  const h=wagon?1.59:1.48;
- axles(k,l,.899,[-1.28,1.31],.36);
+ axles(k,l,.899,[-1.28,1.31],.36,hit);
  if(l===2){
-  k.box(0,.66,(b+2.04)/2,1.69,.66,2.04-b,c);
+  k.box(0,.66,(b+2.04-crush)/2,1.69,.66,2.04-crush-b,c);
   k.box(0,(h+1)/2,(glassBack+1.1)/2,1.48,h-1,1.1-glassBack,glass);
   k.box(0,h+.065,(roofBack+.6)/2,1.35,.13,.6-roofBack,roof);
-  face(k,l,.824,2.05,.787,iron,broken);
   if(police||cab)k.box(0,.623,0,1.759,.404,1.67,police?white:rubber);
  }else{
-  shell(k,l,[[.31,.76,b+.09,1.93,.19,iron],[.46,.83,b,2.04,.24,iron],
-   [.86,.852,b,2.05,.23,c],[.99,.79,b+.075,1.96,.23,c],[1.022,.707,b+.14,1.84,.20,c]]);
+  shell(k,l,[[.31,.76,b+.09,1.93-crush,.19,iron],[.46,.83,b,2.04-crush,.24,iron],
+   [.86,.852,b,2.05-crush,.23,c],[.99,.79,b+.075,1.96-crush,.23,c],[1.022,.707,b+.14,1.84-crush,.20,c]]);
   shell(k,l,[[.97,.791,glassBack-.035,1.16,.17,iron],[1.045,.776,glassBack,1.1,.15,chrome],
    [h,.663,roofBack,.59,.135,broken?iron:glass],[h+.071,.686,roofBack-.018,.61,.16,roof],
    [h+.139,.581,roofBack+.058,.539,.17,roof]]);
@@ -147,7 +243,7 @@ function sedan(k,l,v,type){
   for(const s of sides){
    for(const [base,top] of [[glassBack+.05,roofBack+.05],[-.14,-.12],[1.045,.53]])
     k.beam([s*.75,1.02,base],[s*.635,h,top],.067,.078,c);
-   k.box(s*.59,.739,b,.275,.159,.09,red);
+   if(!rear)k.box(s*.59,.739,b,.275,.159,.09,red);
    k.box(s*.818,.67,-.095,.077,.49,1.59,police?white:cab?rubber:wagon?'#b7794c':c);
    if(police)k.cyl(s*.875,.72,.208,.163,.033,yellow,6,0,0,H);
    if(cab)for(let j=-3;j<=3;j++)k.box(s*.859,.66+(j%2===0?.09:-.09),j*.193,.021,.185,.184,cream);
@@ -157,11 +253,23 @@ function sedan(k,l,v,type){
     k.box(.873*s,1.113,.743,.178,.12,.147,c,.042);
    }
   }
-  k.box(0,.439,b,1.61,.15,.18,chrome,l?0:.052);
-  k.box(0,.683,b,.416,.139,.039,'#e3b866');
-  if(!l)k.box(0,.836,b,.754,.053,.043,chrome);
-  face(k,l,.824,2.05,.787,iron,broken);
+  if(!rear){
+   k.box(0,.439,b,1.61,.15,.18,chrome,l?0:.052);
+   k.box(0,.683,b,.416,.139,.039,'#e3b866');
+   if(!l)k.box(0,.836,b,.754,.053,.043,chrome);
+  }
  }
+ if(front){
+  crushed(k,l,.813,2.05-crush,.724);
+  fold(k,l,.732,1.022,1.79,.729,c,v);
+ }else face(k,l,.824,2.05,.787,iron,broken);
+ if(rear){
+  crushed(k,l,.801,b,.716,true);
+  fold(k,l,.736,1.022,b,.642,c,v,true);
+  if(wagon)fold(k,l,.619,h+.139,roofBack,.836,roof,v,true);
+ }
+ if(front||rear)sideswipe(k,l,.869,.731,rear?-.625:.571,1.137);
+ if(hit===3)engineBay(k,l,.672,1.022,1.525,.823,c,v%2);
  const y=h+.139;
  if(police)lightBar(k,l,y,.119,1.18);
  if(cab){
@@ -173,7 +281,7 @@ function sedan(k,l,v,type){
   k.box(.47*s,y+.036,-.675,.062,.088,2.13,iron);
   if(l<2)k.box(0,y+.095,-.675+s*.70,1.04,.057,.086,chrome);
  }
- if(broken){
+ if(v===3&&!hit){
   pitting(k,l,.253,y,-.58,.442);
   pitting(k,l,-.34,1.022,1.49,.496);
   if(!l)k.box(.33,1.049,1.48,.63,.068,.67,soot,.023,-.15,.09);
@@ -185,21 +293,29 @@ function medic(k,x,y,z){
  k.cyl(x,y+.023,z,.105,.028,cream,6);
 }
 
-function utility(k,l,v,type){
- const truck=type==='pickup',rescue=type==='ambulance',broken=v===3;
+function utility(k,l,v,type,hit){
+ const truck=type==='pickup',rescue=type==='ambulance',broken=v===3||!!hit;
  const c=paint[type][v],f=motorSizes[type][1]/2-.12,w=truck?.923:rescue?1.074:1.004;
  const split=f-2.47,r=truck?.415:.45,top=truck?1.77:1.97;
- axles(k,l,w+.038,[-f+.896,f-.816],r);
- k.box(0,.465,0,w*1.825,.31,f*2,iron);
- k.box(0,.866,0,w*2,.66,f*2,c,l?0:.115);
+ const front=hit===1,rear=hit===2,nose=f-(front?.237:0),tail=-f+(rear?.308:0);
+ axles(k,l,w+.038,[-f+.896,f-.816],r,hit);
+ k.box(0,.465,(nose+tail)*.5,w*1.825,.31,nose-tail,iron);
+ k.box(0,.866,(nose+tail)*.5,w*2,.66,nose-tail,c,l?0:.115);
  shell(k,l,[[1.17,w-.045,split,f-.736,.113,iron],[top,w-.151,split+.05,f-1.217,.137,broken?iron:glass],
   [top+.08,w-.11,split+.009,f-1.164,.134,c],[top+.157,w-.185,split+.07,f-1.24,.129,c]]);
- face(k,l,w-.032,f,.874,iron,broken);
- const bz=-1.235,depth=f+split;
+ if(front){
+  crushed(k,l,w-.05,nose,.901);
+  fold(k,l,w-.098,1.196,nose,.562,c,v);
+ }else face(k,l,w-.032,f,.874,iron,broken);
+ if(front||rear)sideswipe(k,l,w+(!truck&&rear?.062:.01),rear&&!truck?1.499:.872,
+  rear?tail+.922:f-1.219,1.528);
+ if(hit===3)engineBay(k,l,w-.209,1.196,f-.379,.722,c,v%2);
+ const bz=(tail+split)*.5,depth=split-tail;
  if(truck){
   k.box(0,1.211,bz,1.66,.05,depth,soot);
   for(const s of sides)k.box(s*.856,1.265,bz,.123,.20,depth,c,l?0:.037);
-  k.box(0,1.247,-f+.089,1.71,.2,.178,c);
+  if(rear)fold(k,l,.84,1.239,tail,.883,c,v,true);
+  else k.box(0,1.247,-f+.089,1.71,.2,.178,c);
   if(l<2){
    for(let i=-3;i<=3;i++)k.box(i*.194,1.239,bz,.062,.052,depth-.34,iron);
    k.box(0,1.29,split-.08,1.76,.235,.135,c);
@@ -214,30 +330,37 @@ function utility(k,l,v,type){
   if(l<2){
    for(const s of sides){
     k.box(s*(w+.047),1.38,bz,.034,.246,depth-.056,rescue?red:['#b74b24','#156e70','#ac702e',rust][v]);
-    k.box(s*w*.393,1.852,-f,.661,.57,.045,glass,l?0:.021);
-    k.box(s*.05,1.601,-f,.048,1.656,.055,iron);
+    k.box(s*w*.393,1.852,tail,.661,.57,.045,rear?rubber:glass,l?0:.021);
+    k.box(s*.05,1.601,tail,.048,1.656,.055,iron);
     if(rescue){
      k.box(s*(w-.125),y-.182,bz,.22,.128,depth-.058,red);
-     k.box(s*.85,y-.236,-f,.219,.13,.048,red);
+     k.box(s*.85,y-.236,tail,.219,.13,.048,red);
     }
    }
    if(!rescue)k.box(0,y+.066,bz+.586,.68,.14,.51,chrome,.05);
   }
-  if(broken)pitting(k,l,.52,y,-1.982,.629);
+  if(rear){
+   fold(k,l,w-.06,y,tail,.951,c,v,true);
+   k.box(.423,1.756,tail-.144,.83,1.47,.079,c,0,.105,-.166,.159);
+   k.box(.355,1.872,tail-.224,.607,.52,.036,iron,0,.105,-.166,.159);
+  }else if(v===3)pitting(k,l,.52,y,-1.982,.629);
  }
- k.box(0,.56,-f,1.84,.154,.155,chrome,l?0:.042);
- if(!l)k.box(0,.56,-f-.081,.413,.148,.022,'#e3b866');
+ if(rear)crushed(k,l,w-.073,tail,.799,true);
+ else{
+  k.box(0,.56,-f,1.84,.154,.155,chrome,l?0:.042);
+  if(!l)k.box(0,.56,-f-.081,.413,.148,.022,'#e3b866');
+ }
  if(l<2){
   pane(k,l,w-.33,1.17,f-.736,top-1.17,.481,broken);
   for(const s of sides){
-   k.box(s*(w-.101),.949,-f,.129,.296,.086,red);
+   if(!rear)k.box(s*(w-.101),.949,-f,.129,.296,.086,red);
    for(const a of [0,1])k.beam([s*(w-.075),1.164,a?split+.04:f-.761],
     [s*(w-.177),top,a?split+.075:f-1.253],.085,.095,c);
    k.box(s*(w+.018),1.015,split+.23,.036,.065,.243,chrome);
    if(!l)k.box(s*(w+.017),1.31,f-1.29,.174,.164,.186,iron,.049);
   }
  }
- if(broken&&truck){
+ if(!hit&&broken&&truck){
   // A stranded pickup. The exposed block fits between the two wings.
   k.box(0,1.198,f-.396,1.41,.055,.708,rubber);
   k.box(0,1.276,f-.36,.68,.135,.522,iron,l?0:.047);
@@ -248,20 +371,25 @@ function utility(k,l,v,type){
    k.rod([-.607,1.216,f-.116],[-.614,1.827,f-.457],.019,chrome,5);
    if(!l)for(let t=-1;t<2;t++)k.box(-.081,1.39,f-.36+t*.104,.295,.027,.038,iron);
   }
- }else if(broken)pitting(k,l,.331,1.204,f-.442,.409);
+ }else if(!hit&&broken)pitting(k,l,.331,1.204,f-.442,.409);
 }
 
-function heavy(k,l,v,type){
- const bus=type==='transitBus',broken=v===3,c=paint[type][v];
- const f=bus?4.56:3.76,split=bus?-f:f-2.838,span=f-split,center=(f+split)/2;
+function heavy(k,l,v,type,hit){
+ const bus=type==='transitBus',broken=v===3||!!hit,c=paint[type][v];
+ const front=hit===1,rear=hit===2;
+ const f=(bus?4.56:3.76)-(front||rear?.146:0),split=bus?-f:f-2.838,span=f-split,center=(f+split)/2;
  const crown=bus?2.967:2.772;
- axles(k,l,1.18,bus?[-2.82,2.96]:[-2.414,2.452],.512);
+ axles(k,l,1.18,bus?[-2.82,2.96]:[-2.414,2.452],.512,hit);
  k.box(0,.596,0,2.148,.468,2*f-.065,iron);
  k.box(0,1.081,0,2.343,.922,2*f,c,l?0:.137);
  k.box(0,1.549,center,2.376,.268,span+.032,bus?cream:white,l?0:.118);
  k.box(0,2.215,center,2.265,1.153,span-.11,broken?iron:glass,l?0:.157);
  k.box(0,crown-.118,center,2.32,.342,span,bus?white:c,l?0:.132);
- face(k,l,1.123,f,1.075,iron,broken);
+ if(front){
+  crushed(k,l,1.116,f,1.075);
+  fold(k,l,1.076,crown+.054,f,.852,bus?white:c,v);
+  sideswipe(k,l,1.184,1.297,f-1.305,2.54);
+ }else face(k,l,1.123,f,1.075,iron,broken);
  if(l<2){
   pane(k,l,.923,1.655,f-.055,crown-1.99,0,broken);
   k.box(0,2.14,f-.043,.07,.981,.094,iron);
@@ -273,14 +401,19 @@ function heavy(k,l,v,type){
    k.box(s*1.179,1.963,f-.425,.181,.344,.172,iron,l?0:.044);
   }
  }
- k.box(0,.618,-f,2.29,.223,.162,chrome,l?0:.053);
+ if(rear){
+  crushed(k,l,1.112,-f,.803,true);
+  fold(k,l,1.068,bus?crown+.054:2.582,-f,1.313,bus?white:c,v,true);
+  sideswipe(k,l,bus?1.184:1.233,bus?1.337:1.83,-f+1.456,2.695);
+ }else k.box(0,.618,-f,2.29,.223,.162,chrome,l?0:.053);
  if(bus){
   if(l<2){
    k.box(0,2.176,-f,1.93,.872,.032,glass,l?0:.015);
    for(const j of [-1,0,1])k.box(0,.963+j*.132,-f,1.28,.051,.027,iron);
   }
   k.box(0,crown+.12,-1.075,1.522,.31,2.53,chrome,l?0:.146);
-  k.box(0,crown+.114,1.294,.983,.15,1.04,iron,l?0:.068);
+  k.box(0,crown+.114,1.294,.983,.15,1.04,hit===3?rubber:iron,l?0:.068);
+  if(hit===3)k.box(.031,crown+.576,.948,1.025,.094,1.012,iron,l?0:.041,-1.179,0,.083);
   if(l<2){
    for(let i=0;i<2;i++){
     k.cyl(0,crown+.282,-1.708+1.245*i,.48,.053,iron,l?8:14);
@@ -300,7 +433,8 @@ function heavy(k,l,v,type){
  }else{
   const z=-1.419,d=split+f;
   k.box(0,1.697,z,2.36,1.59,d,c,l?0:.128);
-  lightBar(k,l,crown+.063,f-.643,1.846,true);
+  if(front)k.group(0,crown+.063,f-.947,0,-.312,-.102,()=>lightBar(k,l,0,0,1.846,true));
+  else lightBar(k,l,crown+.063,f-.643,1.846,true);
   k.box(0,2.524,z,1.947,.102,d-.263,iron);
   if(l<2){
    for(const t of [-3.08,-1.34])k.box(0,2.704,t,.984,.298,.133,chrome);
@@ -325,7 +459,12 @@ function heavy(k,l,v,type){
   const steps=l===2?5:14;
   for(let j=0;j<steps;j++)k.box(0,2.956,-3.28+5.44*j/(steps-1),.828,.083,.081,white);
  }
- if(broken)pitting(k,l,.61,crown+.057,f-1.384,.525);
+ if(hit===3){
+  k.box(0,1.137,f+.041,1.714,.735,.136,rubber);
+  for(let i=-2;i<=2;i++)k.box(0,1.117+i*.121,f+.119,1.596,.049,.023,iron);
+  k.box(0,1.792,f+.057,1.852,.713,.087,c,l?0:.036,.069,0,.04);
+  k.box(-.134,1.765,f+.112,1.188,.113,.037,cream);
+ }else if(!hit&&broken)pitting(k,l,.61,crown+.057,f-1.384,.525);
 }
 
 function motorbike(k,l=0,v=0,down=false){
@@ -411,5 +550,5 @@ for(const [build,types] of [
  [utility,['pickup','deliveryVan','ambulance']],
  [heavy,['fireEngine','transitBus']]
 ]){
- for(const type of types)motorModels[type]=(k,lod=0,variant=0)=>build(k,lod,variant,type);
+ for(const type of types)motorModels[type]=(k,lod=0,variant=0)=>build(k,lod,variant%4,type,Math.floor(variant/4));
 }

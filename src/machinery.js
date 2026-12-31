@@ -11,7 +11,30 @@ const works=['#efa22a','#ef7525','#d9af48','#bd8032'];
 const field=['#64913e','#c5462c','#3f87a4','#98703f'];
 const haul=['#247e88','#c65235','#5581a0','#956247'];
 
-function tools(k,lod,v){
+// A panel left up over a recessed service bay. The hinge is on the -Z
+// side. Small fittings disappear at distance, the open silhouette stays.
+export function openPanel(k,lod,x,y,z,w,d,color,hatch=false){
+ k.group(x,y,z,0,0,0,()=>{
+  k.box(0,0,0,w,.042,d,iron);
+  if(lod<2){
+   k.box(0,.026,0,w*.91,.037,d*.9,black);
+   if(!hatch){
+    k.box(-w*.13,.083,0,w*.43,.096,d*.68,steel,lod?0:.032);
+    k.box(w*.265,.086,d*.09,w*.23,.13,d*.54,'#824233',lod?0:.025);
+    if(!lod)for(const i of [-1,0,1])k.box(-w*.13,.135,d*i*.21,w*.32,.023,d*.084,iron);
+   }
+  }
+  k.group(0,.018,-d*.5,-1.08,0,0,()=>{
+   k.box(0,0,d*.5,w+.02,.077,d,color,lod?0:.034);
+   if(lod<2){
+    k.box(0,-.04,d*.5,w*.81,.033,d*.76,iron);
+    for(const s of sides)k.box(w*s*.31,-.063,d*.5,w*.065,.042,d*.73,steel);
+   }
+  });
+  if(!lod)k.rod([w*.44,.036,d*.34],[w*.44,d*.7,-d*.137],.022,brass,5);
+ });
+}
+function tools(k,lod,v,damage){
  const close=!lod,mid=lod<2,worn=v===3;
  const b=(x,y,z,w,t,d,c,r=0,rx=0)=>k.box(x,y,z,w,t,d,c,close?r:0,rx);
  const axle=(x,y,z,r,w,c)=>k.cyl(x,y,z,r,w,c,close?16:8,0,0,h);
@@ -22,8 +45,16 @@ function tools(k,lod,v){
   k.cyl(x+r*.59,y+.01,z+r*.32,r*.71,.015,rust,5);
   if(close)k.cyl(x-r*.87,y,z+r*1.4,r*.28,.018,rust,5);
  }
- function tires(x,z,r,w,hub=steel,traction=false){
+ function tires(x,z,r,w,hub=steel,traction=false,failed=false){
   for(const s of sides){
+   if(failed&&s===(v%2?1:-1)){
+    // Bare rim with the last strip of rubber folded under it.
+    b(x*s,.085,z,w+.035,.17,1.78*r,rubber,.064);
+    axle(x*s,r*.82,z,r*.68,w*.93,iron);
+    if(mid)axle((x+w*.47)*s,r*.82,z,r*.5,.073,steel);
+    if(close)axle((x+w*.52)*s,r*.82,z,r*.21,.075,black);
+    continue;
+   }
    axle(x*s,r,z,r,w,black);
    const edge=x+w*.5;
    if(mid)axle(edge*s,r,z,r*.58,.035,hub);
@@ -39,7 +70,7 @@ function tools(k,lod,v){
   }
  }
  function glass(x,y,z,w,t,d,paint,cap=paint){
-  const tint=worn?'#283e42':'#2c5363';
+  const tint=damage?'#21343d':worn?'#283e42':'#2c5363';
   b(x,y,z,w,t,d,tint,.093);
   b(x,y+t/2,z,w+.17,.17,d+.19,cap,.076);
   chip(x-.21*w,y+t/2+.087,z-.07,.17);
@@ -52,7 +83,7 @@ function tools(k,lod,v){
   if(close){
    b(x,y,z+d/2,.037,t,.046,iron);
    b(x,y+.27*t,z+d/2,w-.18,.083,.013,glint);
-   if(worn){
+   if(worn||damage){
     const p=[x+.19*w,y+.1,z+d/2+.016];
     for(const [a,c] of [[.4,.32],[.31,-.26],[-.18,.1],[-.16,-.21]])
      k.rod(p,[x+a*w,y+c*t,p[2]],.012,steel,4);
@@ -91,8 +122,8 @@ function tools(k,lod,v){
  return {b,axle,roll,chip,tires,glass,pipe,radiator,tracks,mid,close};
 }
 
-function excavator(k,lod,v){
- const {b,axle,chip,glass,pipe,tracks,close,mid}=tools(k,lod,v),c=works[v];
+function excavator(k,lod,v,damage){
+ const {b,axle,chip,glass,pipe,tracks,close,mid}=tools(k,lod,v,damage),c=works[v];
  tracks(-1.48,3.87,1);
  k.cyl(0,1,-1.48,1.15,.31,black,mid?14:8);
  b(0,1.32,-1.62,2.72,.52,3.77,c,.19);
@@ -117,9 +148,10 @@ function excavator(k,lod,v){
    k.rod([.5,4.3,.8],[.5,4.72,2.13],.09,c);
    k.rod([.5,4.7,2.08],[.5,4.66,2.25],.062,steel);
    k.beam([.5,4.68,2.25],t,.24,.18,c);
-   for(let j=0;j<5;j++)b(-.48,2.241,-3.16+j*.167,.82,.022,.086,iron);
+   if(!damage)for(let j=0;j<5;j++)b(-.48,2.241,-3.16+j*.167,.82,.022,.086,iron);
   }
  }
+ if(damage)openPanel(k,lod,-.39,2.232,-2.801,1.27,.95,c);
  // Curled bucket and its replaceable teeth
  b(.5,.63,3.19,1.17,1.07,.53,iron,.19,.33);
  b(.5,.24,2.81,1.19,.28,.85,iron,.08);
@@ -127,15 +159,16 @@ function excavator(k,lod,v){
  if(mid)for(let j=-2;j<=2;j++)b(.5+j*.255,.14,2.35,.14,.12,.35,steel,0,-.21);
 }
 
-function bulldozer(k,lod,v){
- const {b,glass,tracks,pipe,chip,radiator,mid,close}=tools(k,lod,v),c=works[v];
+function bulldozer(k,lod,v,damage){
+ const {b,glass,tracks,pipe,chip,radiator,mid,close}=tools(k,lod,v,damage),c=works[v];
  tracks(-.65,3.99,1.01);
  b(0,1.27,-.63,2.24,.68,3.85,c,.2);
  glass(0,2.27,-1.21,1.86,1.41,1.81,iron,c);
  b(0,1.74,.72,1.78,.96,1.53,c,.14);
  radiator(1.79,1.494,1.09,.65);
  pipe(.66,2.14,.46,.73);
- chip(-.39,2.221,.68,.16);
+ if(damage)openPanel(k,lod,-.103,2.222,.72,1.15,1.105,c);
+ else chip(-.39,2.221,.68,.16);
  for(const s of sides){
   k.beam([s*1.47,.51,-.81],[s*1.47,.52,2.33],.2,.22,c);
   if(mid){
@@ -150,8 +183,8 @@ function bulldozer(k,lod,v){
  if(close)for(let j=-4;j<=4;j++)k.cyl(j*.344,.92,2.394,.046,.036,iron,6,h);
 }
 
-function farmTractor(k,lod,v){
- const {b,tires,pipe,chip,radiator,glass,mid}=tools(k,lod,v),c=field[v];
+function farmTractor(k,lod,v,damage){
+ const {b,tires,pipe,chip,radiator,glass,mid}=tools(k,lod,v,damage),c=field[v];
  b(0,.78,0,1.38,.65,3.61,iron,.17);
  tires(.88,-1.02,.89,.52,brass,true);
  tires(.84,1.26,.56,.42,brass,true);
@@ -161,7 +194,8 @@ function farmTractor(k,lod,v){
  b(0,1.29,.95,1.22,1.04,1.91,c,.195);
  radiator(1.38,1.91,.64,.59);
  pipe(.47,1.72,.47,.89);
- chip(-.11,1.815,1.06,.21);
+ if(damage)openPanel(k,lod,-.093,1.811,1.015,.856,1.225,c);
+ else chip(-.11,1.815,1.06,.21);
  // Rear drawbar meets the implement exactly at the back of the envelope.
  b(0,.55,-1.87,.34,.20,.46,iron,.04);
  if(mid)k.cyl(0,.69,-1.99,.088,.12,brass,8);
@@ -172,8 +206,8 @@ function farmTractor(k,lod,v){
  }
 }
 
-function harvester(k,lod,v){
- const {b,axle,glass,pipe,tires,chip,mid,close}=tools(k,lod,v),c=field[v];
+function harvester(k,lod,v,damage){
+ const {b,axle,glass,pipe,tires,chip,mid,close}=tools(k,lod,v,damage),c=field[v];
  tires(1.22,.31,.89,.59,brass,true);
  tires(1,-2.52,.55,.47,brass);
  b(0,1.25,-1.27,2.1,.93,4.62,iron,.17);
@@ -183,7 +217,8 @@ function harvester(k,lod,v){
  b(0,3.26,-1.69,2.11,.04,1.61,soil);
  glass(0,2.58,.53,2.08,1.44,1.83,iron,cream);
  pipe(.92,2.84,-3.09,.68);
- chip(-.32,3.015,-3.03,.19);
+ if(damage)openPanel(k,lod,-.24,3.007,-3.07,1.403,.651,c);
+ else chip(-.32,3.015,-3.03,.19);
  k.rod([-1.37,2.66,-.47],[-1.8,2.86,-3.22],.17,c,mid?10:6);
  k.rod([-1.8,2.86,-3.22],[-1.8,2.43,-3.37],.19,black,mid?10:6);
  k.beam([0,1.37,1],[0,.51,2.55],1.42,.62,c);
@@ -205,12 +240,13 @@ function harvester(k,lod,v){
  }else axle(0,.97,2.88,.43,5.27,black);
 }
 
-function forklift(k,lod,v){
+function forklift(k,lod,v,damage){
  const {b,tires,mid,close}=tools(k,lod,v),c=works[v];
- tires(.58,-1.27,.324,.27);
+ tires(.58,-1.27,.324,.27,steel,false,damage);
  tires(.59,.16,.386,.3);
  b(0,.57,-.63,1.18,.57,2.43,c,.198);
  b(0,1,-1.45,1.33,.71,.86,c,.22);
+ if(damage)openPanel(k,lod,0,1.355,-1.494,.837,.541,c);
  b(0,.87,-.67,.61,.19,.56,black,.077);
  b(0,1.18,-.91,.57,.52,.16,black,.07,-.15);
  b(0,2.23,-.52,1.43,.16,1.44,c,.057);
@@ -230,21 +266,69 @@ function forklift(k,lod,v){
  }
 }
 
-function truck(k,lod,v,type){
- const {b,roll,tires,glass,pipe,radiator,chip,mid,close}=tools(k,lod,v);
+// The cab folds on the struck side, leaving a high corner on the other
+// side. Driver's seat, windscreen remnants and twisted frame are separate.
+function crushedCab(k,lod,z,s,c){
+ const dark='#1c252a',glass='#386471',rim='#bfcbbb';
+ k.group(0,0,z,0,0,0,()=>{
+  k.box(0,1.34,-1.295,2.21,.92,1.85,c,lod?0:.132);
+  k.box(0,1.79,-1.276,2.115,.092,1.712,iron);
+  k.box(0,2.108,-1.977,2.063,.683,.238,dark);
+  k.box(-s*.569,2.201,-1.217,.931,.868,1.511,glass,lod?0:.052);
+  k.box(-s*.561,2.694,-1.23,1.171,.188,1.846,cream,lod?0:.067,.08,0,-s*.18);
+  k.box(s*.486,2.312,-1.351,1.273,.14,1.656,'#baaf94',lod?0:.06,.219,.173*s,-s*.493);
+  k.box(0,1.284,-.366,2.271,.62,.316,c,lod?0:.102,.24,.151*s,-s*.136);
+  k.box(0,1.271,-.179,1.093,.49,.145,dark,0,.24,.151*s,-s*.154);
+  k.box(0,.686,-.238,2.424,.244,.264,steel,lod?0:.075,0,.174*s,-s*.235);
+  if(lod===2)return;
+  for(const x of [-1.015*s,-.111*s])k.beam([x,1.754,-.388],[x,2.55-s*x*.155,-.438],.097,.085,c);
+  k.beam([s*1.049,1.678,-.391],[s*.691,2.216,-.846],.111,.094,iron);
+  k.box(s*.459,1.938,-1.481,.596,.472,.186,black,.053,-.158);
+  k.box(-s*.87,1.428,-.065,.217,.179,.093,cream);
+  k.box(s*.841,1.217,-.313,.252,.221,.116,iron);
+  k.box(0,2.639,-1.303,.203,.087,1.763,iron,0,.116,.049*s,-s*.51);
+  k.box(.454*s,2.441,-1.262,.415,.057,1.269,steel,0,.219,.173*s,-s*.493);
+  if(lod)return;
+  for(const i of [-1,0,1])k.box(0,1.25+i*.119,-.091+i*.027,.988,.04,.033,steel,0,.24,.151*s,-s*.154);
+  for(const [x,y] of [[-.941,2.514],[-.82,1.829],[-.191,2.414],[-.175,1.917]]){
+   k.rod([-s*.511,2.193,-.45],[x*s,y,-.45],.015,rim,4);
+  }
+  k.rod([s*.142,2.439,-.485],[s*.711,2.016,-.562],.049,steel);
+  k.rod([s*.711,2.016,-.562],[s*1.096,1.545,-.24],.049,iron);
+ });
+}
+
+function truck(k,lod,v,damage,type){
+ const {b,roll,tires,glass,pipe,radiator,chip,mid,close}=tools(k,lod,v,damage);
  const c=type==='dumpTruck'?works[v]:haul[v],length=machineSizes[type][1],front=length/2-.13;
  const rear=.99-front,midZ=-1.17,span=length-2.78;
- b(0,.79,0,2.09,.49,length-.31,iron,.15);
- for(const z of [front-1.02,rear,rear+1.25])tires(1.041,z,.56,.406);
- b(0,1.39,front-1.14,2.29,1.02,2.16,c,.168);
- glass(0,2.317,front-1.14,2.125,1.01,1.74,c,cream);
- b(0,1.85,front-1.14,2.24,.112,2.11,cream,.044);
- radiator(1.41,front-.045,1.36,.613);
- b(0,.753,front-.073,2.41,.277,.331,steel,.08);
+ const crushed=damage===1;
+ b(0,.79,crushed?-.154:0,2.09,.49,length-(crushed?.618:.31),iron,.15);
+ tires(1.041,front-1.02,.56,.406,steel,false,damage);
+ for(const z of [rear,rear+1.25])tires(1.041,z,.56,.406);
+ if(crushed)crushedCab(k,lod,front,v%2?1:-1,c);
+ else{
+  b(0,1.39,front-1.14,2.29,1.02,2.16,c,.168);
+  glass(0,2.317,front-1.14,2.125,1.01,1.74,c,cream);
+  b(0,1.85,front-1.14,2.24,.112,2.11,cream,.044);
+  radiator(1.41,front-.045,1.36,.613);
+  b(0,.753,front-.073,2.41,.277,.331,steel,.08);
+  if(damage){
+   // Tilted roof escape hatch and a shattered side pane.
+   openPanel(k,lod,0,2.909,front-1.127,1.243,1.024,c,true);
+   if(mid)for(const s of sides){
+    b(s*1.063,2.318,front-.815,.039,.819,.711,'#131b20');
+    if(close)for(const [dz,dy] of [[-.326,.4],[-.348,-.21],[.332,.252],[.162,-.408]])
+     k.rod([s*1.091,2.33,front-.76],[s*1.091,2.33+dy,front-.815+dz],.019,glint,4);
+   }
+  }
+ }
  pipe(-.93,.9,front-2.329,2.012);
  if(mid)for(const s of sides){
-  b(1.174*s,1.448,front-1.43,.102,.11,.27,steel);
-  b(1.19*s,2.196,front-.33,.178,.31,.16,iron,.038);
+  if(!crushed){
+   b(1.174*s,1.448,front-1.43,.102,.11,.27,steel);
+   b(1.19*s,2.196,front-.33,.178,.31,.16,iron,.038);
+  }
   b(s*.875,.857,-front,.34,.17,.092,red);
   b(s*1.022,.664,.294,.331,.59,1.19,steel,.118);
  }
@@ -312,5 +396,5 @@ function truck(k,lod,v,type){
 export const machineModels={};
 for(const [type,builder] of Object.entries({excavator,bulldozer,farmTractor,harvester,
  fuelTruck:truck,dumpTruck:truck,boxTruck:truck,forklift,logTruck:truck})){
- machineModels[type]=(k,lod=0,variant=0)=>{builder(k,lod,variant%4,type)};
+ machineModels[type]=(k,lod=0,variant=0)=>builder(k,lod,variant%4,variant>>2,type);
 }

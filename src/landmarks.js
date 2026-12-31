@@ -1,5 +1,6 @@
 // One address drives the map pin, the ground plan, the vegetation boundary
 // and all the buildings, in both renderers. Local +Z faces the highway.
+import {busStop} from './port-queue.js';
 import {houseHill,turbine} from './headwaters.js';
 import {groundsModels,groundsShadows,groundsPlan,paintGrounds,powerhousePlan} from './grounds.js';
 import {cabins,paintApproaches,hillDrive} from './mirror-shore.js';
@@ -155,12 +156,13 @@ const northernSites=[
  {id:'turnoff',name:'Estate Turnoff',x:hillDrive[0][0],z:hillDrive[0][1]-10,width:90,depth:86,menuOnly:true}
 ];
 const cottages=plots.filter(p=>p.kind==='cabin').map((p,i)=>({...p,name:'Cottage '+(i+1),short:String(i+1),width:86,depth:91}));
-export const temporarySites=[...southernSites,...northernSites,...cottages];
+const portCrash={id:'port-crash',name:'Port Crash',kind:'port',...busStop,width:39,depth:30,menuOnly:true};
+export const temporarySites=[...southernSites,...northernSites,...cottages,portCrash];
 
 // A fixed list makes closely spaced sites reachable even on a phone when
 // map labels would collide. Selecting the same destination twice re-centres it.
 export function populateSites(select){
- const options=[...nearCamp,...landmarks];
+ const options=[...nearCamp,...landmarks,portCrash];
  const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Industry',['lumber','works','dam']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
  const sections=groups.map(([title,kinds])=>[title,options.filter(p=>kinds.includes(p.kind))]);

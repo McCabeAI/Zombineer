@@ -126,7 +126,7 @@ export function world(canvas){
     }
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:level;
-    const asset=model(type,lod,variant);
+    const asset=model(type,lod,p.visual??variant);
     const t=transform(x,0,z,yaw,s);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));

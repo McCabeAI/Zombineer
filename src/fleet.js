@@ -1,5 +1,7 @@
 // Vehicles are scenery. Store one pose per vehicle, shared by the mesh,
 // software renderer, contact shadows and the vegetation clearance check.
+import {busModels,busSizes} from './rammed-bus.js';
+import {evacuate} from './port-queue.js';
 import {implementModels,implementSizes} from './implements.js';
 import {workScene} from './worksites.js';
 import {motorModels,motorSizes} from './motorpool.js';
@@ -14,24 +16,57 @@ import {box,intersects} from './districts.js';
 import {waterline} from './region.js';
 import {TILE,rng} from './valley.js';
 
-export const vehicleModels={...implementModels,...motorModels,...machineModels,...serviceModels,...crashModels,...rolledModels,...wreckModels};
-export const vehicleSizes={...implementSizes,...motorSizes,...machineSizes,...serviceSizes,...crashSizes,...rolledSizes,...wreckSizes};
+export const vehicleModels={...busModels,...implementModels,...motorModels,...machineModels,...serviceModels,...crashModels,...rolledModels,...wreckModels};
+export const vehicleSizes={...busSizes,...implementSizes,...motorSizes,...machineSizes,...serviceSizes,...crashSizes,...rolledSizes,...wreckSizes};
 export const vehicleShadows=Object.fromEntries(Object.entries(vehicleSizes)
  .map(([type,[w,d]])=>[type,[w*.74,d*.61]]));
 
 // Keep the underlying vehicle and the face resting on the ground distinct
 // from its mesh. A roof-down car still occupies one independent footprint.
 const bodies={
+ rammedBus:['transitBus','upright'],crushedCar:['sedan','upright'],
  roofCar:['sedan','roof'],sideCar:['sedan','side'],smashedCar:['sedan','upright'],
  carShell:['sedan','upright'],fallenBike:['motorbike','side'],
  sideVan:['deliveryVan','side'],sideTanker:['fuelTruck','side'],sideTruck:['boxTruck','side'],
  tankWreck:['battleTank','upright'],humveeWreck:['humvee','upright'],thrownTurret:['turret','detached']
 };
-function appearance(type,variant){
+// A cold engine is no promise of a working vehicle. This describes what
+// the model shows, without simulating repairs, fuel or inventory.
+const work=new Set(['farmTractor','harvester','bulldozer','excavator','forklift','dumpTruck']);
+const tended=new Set(['junction','hill','outpost']);
+function appearance(type,variant,area,x,z,scene){
  const [body,pose]=bodies[type]||[type,'upright'];
  const charred=type==='carShell'||type in wreckSizes||variant===3&&(type in crashSizes||type in rolledSizes);
- const damage=charred?'burned':type in bodies?'impact':variant===3?'worn':'intact';
- return {body,pose,damage};
+ if(type in bodies)return {body,pose,damage:charred?'burned':'impact'};
+ const base={body,pose,damage:variant===3?'worn':'intact'};
+ if(tended.has(area)||type in implementSizes||type==='motorbike')return base;
+
+ // Use a separate stream per vehicle. A new collision cannot repaint a
+ // neighboring car, move a trailer or change the job it was doing.
+ const rand=rng(Math.imul(Math.round(x*10),83492791)^Math.imul(Math.round(z*10),2654435761));
+ const roll=rand(),civilian=type in motorSizes;
+ let style;
+ if(work.has(type)){
+  // Most operators simply walked away from an unfinished job.
+  if(roll<.73)return base;
+  style=2;
+ }else if(scene==='busCrash'||scene==='queue'){
+  // The strongest blows in the tail came from behind.
+  if(scene==='busCrash'||roll<.48)style=2;
+  else style=civilian&&roll>=.89?3:1;
+ }else{
+  const nearCamp=Math.hypot(x,z)<2500;
+  if(!nearCamp&&roll<(area==='base'?.03:.09))return base;
+  if(!civilian)style=area==='camp'||rand()<(area==='base'?.23:.47)?2:1;
+  else{
+   const r=rand();
+   style=r<.39?1:r<.72?2:3;
+  }
+ }
+ // Keep paint independent of damage. The model caches in both renderers
+ // use the same key, with four paints per damage shape.
+ const disabled=civilian?style===3:style===2;
+ return {body,pose,damage:disabled?'disabled':'dented',visual:variant+4*style};
 }
 
 // Rollovers belong along through roads. In a parking field we're more
@@ -41,9 +76,10 @@ function roadsideDamage(area,type,x,z){
  const open=area==='county'||area==='highway';
  const urban=['city','mill','ford','larch','bell','heath'].includes(area);
  const lot=area==='mall'||area==='port';
- if(!open&&!urban&&!lot&&area!=='gravel')return type;
+ if(tended.has(area))return type;
  const roll=rng(Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))();
- if(type==='motorbike'&&roll<(open?.68:.42))return 'fallenBike';
+ if(type==='motorbike')return Math.hypot(x,z)<2500||roll<(open?.86:.68)?'fallenBike':type;
+ if(!open&&!urban&&!lot&&area!=='gravel')return type;
  if(open){
   if(type==='boxTruck'&&roll<.42)return 'sideTruck';
   if(type==='fuelTruck'&&roll<.32)return 'sideTanker';
@@ -78,7 +114,7 @@ export function makeFleet(){
   if(waterline(x,z)<b.rad+1)return false;
   // At a collision bumpers can be just centimetres apart. Keep the
   // wider gap elsewhere, including around the emergency response.
-  const contact=scene==='pileup'&&['sideTruck','smashedCar','sideCar','roofCar','stationWagon'].includes(type);
+  const contact=scene==='busCrash'||scene==='pileup'&&['sideTruck','smashedCar','sideCar','roofCar','stationWagon'].includes(type);
   // Only the two halves of the same hitch may meet edge to edge.
   for(const a of inTile(tile(x),tile(z))){
    const gap=rig&&rig===a.rig ? 0 : contact&&a.contact ? .005 : .18;
@@ -86,7 +122,7 @@ export function makeFleet(){
   }
   if(rig)b.rig=rig;
   b.contact=contact;
-  const p={area,type,x,z,yaw,variant,...appearance(type,variant),scale:1,vehicle:true,unlisted:true};
+  const p={area,type,x,z,yaw,variant,...appearance(type,variant,area,x,z,scene),scale:1,vehicle:true,unlisted:true};
   if(scene)p.scene=scene;
   if(job)p.job=job;
   if(rig)p.rig=rig;
@@ -96,6 +132,7 @@ export function makeFleet(){
   return true;
  }
  parkAtSites(park);
+ evacuate(park,vehicleSizes);
  parkAlongRoads(park,vehicleSizes);
  const jobs=vehicles.filter(p=>p.job).map(workScene);
  for(const job of jobs)if(job.pad)reserve(job.pad);

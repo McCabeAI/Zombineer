@@ -102,7 +102,7 @@ export function canvasWorld(canvas){
     const size=type==='pebble'?.29*p.scale:p.scale;
     const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
     const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
-    const sprite=get(type,v,yaw,simple?2:!close);
+    const sprite=get(type,p.visual??v,yaw,simple?2:!close);
     if(!sprite)return;
     const shadowSize=sizes[type]??shadows[type];
     if(p.vehicle&&s>1.25){

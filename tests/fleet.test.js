@@ -9,7 +9,7 @@ import {fieldLanes} from '../src/field-lanes.js';
 import {TILE} from '../src/valley.js';
 import {regionChunk} from '../src/wilds.js';
 import {box,intersects} from '../src/districts.js';
-import {waterline,settlements,sites,eachLink,groundRoads,villagePoint} from '../src/region.js';
+import {waterline,settlements,sites,crossing,eachLink,groundRoads,villagePoint} from '../src/region.js';
 import {byways} from '../src/landmarks.js';
 import {orchard} from '../src/orchard.mjs';
 import {paddock} from '../src/paddock.mjs';
@@ -34,7 +34,9 @@ test('vehicle bodies fit declared parking envelopes and retain ground contact at
  assert.deepEqual(Object.keys(vehicleModels).sort(),Object.keys(vehicleSizes).sort());
  for(const [type,[w,d]] of Object.entries(vehicleSizes)){
   assert(vehicles.some(p=>p.type===type),type);
-  for(let v=0;v<4;v++){
+  const variants=new Set([0,1,2,3]);
+  for(const p of vehicles)if(p.type===type&&p.visual!==undefined)variants.add(p.visual);
+  for(const v of variants){
    let budget=Infinity;
    for(let lod=0;lod<3;lod++){
     const g=mesh(type,v,lod),key=[type,v,lod].join('/');
@@ -95,7 +97,7 @@ test('both lost and intact vehicles survive across the region with damage approp
   assert.equal(nearby.length,1);
  }
  assert(posts.some(p=>p.type==='tankWreck')&&posts.some(p=>p.type==='battleTank'));
- assert(vehicles.filter(p=>['outpost','junction','hill','camp'].includes(p.area)).every(p=>p.damage==='intact'));
+ assert(vehicles.filter(p=>['outpost','junction','hill'].includes(p.area)).every(p=>p.damage==='intact'));
  for(const area of ['highway','county','city']){
   const here=vehicles.filter(p=>p.area===area);
   assert(here.some(p=>p.pose==='roof')&&here.some(p=>p.damage==='intact'),area);
@@ -105,6 +107,56 @@ test('both lost and intact vehicles survive across the region with damage approp
  for(const type of ['boxTruck','deliveryVan','fuelTruck'])assert(vehicles.some(p=>p.body===type&&p.pose==='side'));
 });
 
+const damaged=p=>['dented','disabled','impact','burned'].includes(p.damage);
+test('ordinary transport shows recent damage even away from the evacuation',()=>{
+ const equipment=['farmTractor','harvester','bulldozer','excavator','dumpTruck','forklift'];
+ const machines=vehicles.filter(p=>equipment.includes(p.type));
+ assert(machines.filter(damaged).length<machines.length/2);
+ assert(machines.some(p=>p.damage==='disabled'));
+ const daily=vehicles.filter(p=>!p.scene&&!equipment.includes(p.type)&&
+  !['junction','hill','outpost'].includes(p.area)&&!['flatbed','cultivator','thrownTurret'].includes(p.type));
+ assert(daily.filter(damaged).length>daily.length*.85);
+ assert(daily.filter(p=>p.damage==='burned').length<daily.length*.15);
+ for(const area of ['city','mill','ford','mall','highway','county','base','camp']){
+  const here=daily.filter(p=>p.area===area);
+  assert(here.filter(damaged).length>here.length*.7,area);
+ }
+ assert(daily.filter(p=>hypot(p.x,p.z)<2500).every(damaged));
+ for(const p of vehicles.filter(p=>p.damage==='disabled'||p.damage==='dented')){
+  assert(p.visual>=4&&p.visual%4===p.variant,p.type);
+ }
+ // An asset marked as damaged must actually have different geometry.
+ for(const type of ['sedan','deliveryVan','pickup','transitBus','boxTruck','jeep','battleTank','farmTractor']){
+  const p=vehicles.find(p=>p.type===type&&p.visual!==undefined);
+  assert(p,type);
+  const a=mesh(type,p.variant),b=mesh(type,p.visual);
+  assert(!a.attributes.position.array.every((v,i)=>v===b.attributes.position.array[i])||
+    a.attributes.position.count!==b.attributes.position.count,type);
+  a.dispose();b.dispose();
+ }
+});
+
+test('the bus plowed east through the tail of a continuous queue to the port',()=>{
+ const [end,z]=crossing.at(-1);
+ const tail=vehicles.filter(p=>p.scene==='busCrash');
+ const queue=vehicles.filter(p=>p.scene==='queue').sort((a,b)=>a.x-b.x);
+ const bus=tail.find(p=>p.type==='rammedBus'),pinned=tail.find(p=>p.type==='crushedCar');
+ assert(bus&&pinned&&pinned.x>bus.x&&Math.sin(bus.yaw)>.94);
+ assert(abs(Math.cos(bus.yaw-pinned.yaw))<.15);
+ const hull=p=>box(p.x,p.z,p.yaw,...vehicleSizes[p.type].map(n=>n/2));
+ assert(intersects(hull(bus),hull(pinned),.06));
+ const behind=tail.filter(p=>p.x<bus.x);
+ assert(behind.length>=12&&Math.min(...behind.map(p=>p.x))<bus.x-38);
+ for(const side of [-1,1]){
+  const verge=behind.filter(p=>(p.z-z)*side>2);
+  assert(verge.length>=5&&verge.some(p=>p.pose==='roof')&&verge.some(p=>p.pose==='side'));
+ }
+ assert(queue.length>=150&&queue.at(-1).x>end-25&&queue.at(-1).x-bus.x>750);
+ assert(queue.filter(p=>Math.sin(p.yaw)>.88).length>queue.length*.88);
+ assert(queue.every((p,i)=>p.x-(i?queue[i-1]:bus).x<25&&abs(p.z-z)<7));
+ assert([...queue,...tail].every(p=>p.area==='port'&&damaged(p)));
+});
+
 test('the whole parked footprint is dry, separate from other vehicles and clear of generated growth',()=>{
  const occupied=[],tiles=new Map();
  for(const p of vehicles){
@@ -112,9 +164,9 @@ test('the whole parked footprint is dry, separate from other vehicles and clear 
   for(const u of [-w/2,w/2])for(const v of [-d/2,d/2]){
    assert(waterline(p.x+u*b.c+v*b.s,p.z-u*b.s+v*b.c)>0,p.area);
   }
-  // Only the authored collision can close the usual 15 cm parking gap.
+  // Only authored collisions can close the usual 15 cm parking gap.
   // Never permit a body to intersect, even there.
-  b.pileup=p.scene==='pileup';
+  b.pileup=p.scene==='pileup'||p.scene==='busCrash';
   b.rig=p.rig;
   assert(occupied.every(q=>{
    const gap=b.rig&&b.rig===q.rig ? 0 : b.pileup&&q.pileup ? .005 : .15;
@@ -140,8 +192,8 @@ test('vehicle envelopes clear solid geometry at authored locations',()=>{
  const cache=new Map(),tri=new Triangle(),obstacles=scenery.filter(p=>!p.vehicle);
  const conflicts=[];
  function cached(p){
-  const key=p.type+':'+p.variant;
-  if(!cache.has(key))cache.set(key,mesh(p.type,p.variant));
+  const v=p.visual??p.variant,key=p.type+':'+v;
+  if(!cache.has(key))cache.set(key,mesh(p.type,v));
   return cache.get(key);
  }
  for(const p of vehicles){
@@ -198,7 +250,7 @@ test('tractor drawbars meet separate implements at matching height and heading',
   const d=(vehicleSizes[t.type][1]+vehicleSizes[i.type][1])*.5;
   assert(hypot(i.x-t.x+d*Math.sin(t.yaw),i.z-t.z+d*Math.cos(t.yaw))<.001);
   for(const p of pair)for(let lod=0;lod<3;lod++){
-   const g=mesh(p.type,p.variant,lod),a=g.attributes.position;
+   const g=mesh(p.type,p.visual??p.variant,lod),a=g.attributes.position;
    const tip=(p===t?-1:1)*vehicleSizes[p.type][1]/2;
    let closest=Infinity;
    for(let n=0;n<a.count;n++){

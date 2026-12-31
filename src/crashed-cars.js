@@ -1,11 +1,11 @@
 // Each wreck is one car. Build it in chassis coordinates (+Z forward),
 // then rest it on the roof, right flank or wheels before applying road yaw.
-export const crashSizes={roofCar:[1.94,4.32],sideCar:[1.66,4.32],smashedCar:[1.94,4.32]};
+export const crashSizes={roofCar:[1.94,4.32],sideCar:[1.66,4.32],smashedCar:[1.94,4.32],crushedCar:[1.94,4.32]};
 const H=Math.PI/2,pair=[-1,1],rubber='#26242a',cavity='#211d22',iron='#3d4143',rust='#a05232';
 const paints=['#cc4937','#3d9197','#e29b38','#624338'];
 
 function wreck(k,lod,v,pose){
- const close=lod===0,mid=lod<2,burnt=v===3,impact=pose==='nose',inverted=pose==='roof';
+ const close=lod===0,mid=lod<2,burnt=v===3,impact=pose==='nose'||pose==='broadside',inverted=pose==='roof';
  const body=paints[v],trim=burnt?'#705e51':'#b7bfaf',glass=burnt?cavity:'#284253',frame=burnt?'#403031':iron;
  const box=(x,y,z,w,h,d,c,r=0,...a)=>k.box(x,y,z,w,h,d,c,close?r:0,...a);
  const n=close?16:8;
@@ -58,6 +58,30 @@ function wreck(k,lod,v,pose){
     for(const x of [-.584,.584])k.cyl(x,.11,z,.04,.023,trim,6);
    for(const s of pair)k.rod([s*.22,.187,-.58],[s*.52,.131,-1.32],.035,iron,6);
   }
+ }
+
+ // The side of the car caught across the bus folds down past the
+ // passenger seats. Leave torn steel around the hole in the roof.
+ function collapsed(){
+  box(0,.956,-.23,1.55,.076,2.25,cavity);
+  const a=[-.77,.94,-1.46],b=[-.64,1.54,-.96],c=[-.59,1.47,.49],d=[-.73,.93,.91];
+  const e=[.71,1.29,-.91],f=[.05,1.03,-.2],h=[.56,1.24,.55];
+  k.quad(a,b,c,d,glass);
+  k.tri(b,e,f,body);k.tri(b,f,c,body);k.tri(c,f,h,body);
+  k.quad(a,[.77,.94,-1.46],e,b,glass);
+  k.tri(d,c,[.1,1.02,.76],glass);
+  k.beam(a,b,.09,.11,body);k.beam(c,d,.09,.11,body);
+  k.beam([.81,.9,-1.45],e,.1,.13,body);
+  k.beam([.79,.91,.9],h,.09,.13,body);
+  k.beam(b,c,.11,.12,body);
+  k.beam(e,f,.09,.08,trim);k.beam(f,h,.09,.08,trim);
+  box(.615,1.088,-.27,.53,.12,.87,body,.034,.19,.21,.51);
+  if(!mid)return;
+  k.tri([-.62,1.57,-.87],[-.19,1.32,-.42],[-.39,1.44,-.53],frame);
+  k.beam([.74,.9,-.25],f,.092,.134,frame);
+  k.beam([-.73,.99,-.25],[-.61,1.49,-.21],.07,.063,body);
+  k.beam([.87,1.26,-.6],[.89,1.05,.26],.052,.04,trim);
+  if(close)k.beam([-.65,1.56,-.82],[-.081,1.19,-.19],.042,.048,trim);
  }
 
  function cabin(){
@@ -159,7 +183,7 @@ function wreck(k,lod,v,pose){
    if(!impact)box(s*.588,.741,2.021,.276,.152,.103,burnt||s<0?cavity:'#ffedc5',.032);
    if(close)box(s*.801,.389,-.14,.077,.092,1.638,frame,.017);
   }
-  cabin();
+  if(pose==='broadside')collapsed();else cabin();
   wheels();
  }
  if(inverted)k.group(0,1.422,0,0,0,Math.PI,build);
@@ -171,5 +195,6 @@ function wreck(k,lod,v,pose){
 export const crashModels={
  roofCar:(k,lod,v)=>wreck(k,lod,v,'roof'),
  sideCar:(k,lod,v)=>wreck(k,lod,v,'side'),
+ crushedCar:(k,lod,v)=>wreck(k,lod,v,'broadside'),
  smashedCar:(k,lod,v)=>wreck(k,lod,v,'nose')
 };

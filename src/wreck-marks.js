@@ -4,6 +4,7 @@ import {rng,TAU} from './valley.js';
 import {fleet,vehicleSizes} from './fleet.js';
 
 const wrecks=fleet.vehicles.filter(p=>p.damage==='burned'||p.damage==='impact');
+const bus=wrecks.find(p=>p.type==='rammedBus');
 const pileup=wrecks.find(p=>p.scene==='pileup'&&p.type==='sideTruck');
 
 function smear(g,x,z,w,d,core,edge){
@@ -65,10 +66,39 @@ function collision(g,s){
  g.restore();
 }
 
+// A single bus-width braking trail runs through the empty channel. Short
+// scrapes fan away from it, ending under the cars thrown to either side.
+function runout(g,s){
+ const rand=rng(8875);
+ g.save();g.translate(bus.x,bus.z);
+ tracks(g,-67,1.3,-49,.74,-33,.09,.94,.24);
+ tracks(g,-36,.12,-27,-.44,-14,-.98,.94,.24);
+ tracks(g,-19,-.78,-7,-1.65,-2,-.58,.94,.27);
+ for(const [x,z,dx] of [[-35,-8,8],[-31,5,6],[-23,-5,5],[-15,6,7],[-12,-7,6],[-5,4,6],[1,-3,5],[6,2,8]]){
+  tracks(g,x-dx,.2,x-2,.45*z,x,z,.71,.145);
+ }
+ for(const [x,z] of [[-34,.4],[-24,-.7],[-15,-.4],[-8,-.9],[-1,.31],[4.8,1.3]]){
+  smear(g,x,z,3.1,1.7,'#28202478','#43342b3a');
+  if(s<3)continue;
+  flecks(g,rand,x,z,2.3,44,false);
+  // Scraps of glass and paint stand out against the dark rubber.
+  for(let i=0;i<11;i++){
+   const y=z+rand()*3-1.3,l=x-3+rand()*5;
+   g.lineWidth=.024+rand()*.055;
+   g.strokeStyle=i%4?'#291c1db0':'#f6d9a38a';
+   g.beginPath();g.moveTo(l,y);g.lineTo(l+rand()*3,y+rand()*.5-.25);g.stroke();
+   g.fillStyle=['#f38024','#26252c','#ffe7b1','#a5ced3','#b33e26'][i%5];
+   g.beginPath();g.moveTo(l,y);g.lineTo(l+.08+rand()*.26,y-.1);g.lineTo(l+.12,y+.08);g.fill();
+  }
+ }
+ g.restore();
+}
+
 export function paintWrecks(g,box,s){
  if(s<.85)return;
  const {x0,x1,z0,z1}=box;
  const visible=(p,r)=>p.x>x0-r&&p.x<x1+r&&p.z>z0-r&&p.z<z1+r;
+ if(bus&&visible(bus,70))runout(g,s);
  if(pileup&&visible(pileup,24))collision(g,s);
  for(const p of wrecks){
   if(!visible(p,16))continue;
