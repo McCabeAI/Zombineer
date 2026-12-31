@@ -44,8 +44,10 @@ export function groundsPlan(){
  }
  surround(wall,'rampart');surround(fence,'estateFence');
  put('estateGate',0,78);put('estateGate',-82,26,-PI/2);
+ // Offset the rear towers from the wind rotors in the three-quarter view.
  for(const [x,z,yaw] of [[-13,78,-.62],[13,78,.62],[-67,66,-.98],[78,50,.86],
-  [-82,-18,-1.36],[-63,-78,-2.29],[75,-73,2.33],[91,-6,1.46]])
+  [-82,-18,-1.36],[-63,-78,-2.29],[-37,-82.67,-2.69],[-5,-85,-2.91],
+  [29,-85,2.87],[60,-78,2.66],[75,-73,2.33],[91,-6,1.46]])
   put('sentry',x,z,yaw);
  for(const [i,[x,z]] of turbines.entries())put('windTurbine',x,z,.19+sin(i)*.24,i%2);
  for(const [i,[x,z]] of collectors.entries())put('solarMast',x,z,.15-.04*i);

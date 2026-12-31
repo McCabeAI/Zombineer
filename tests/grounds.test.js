@@ -17,7 +17,7 @@ function extent(type,v,l){
  return bounds.get(key);
 }
 test('the gate, perimeter and paired towers keep the avenue clear up to the roundabout',()=>{
- assert.equal(site.filter(p=>p.type==='sentry').length,8);
+ assert.equal(site.filter(p=>p.type==='sentry').length,12);
  assert.equal(site.filter(p=>p.type==='estateGate').length,2);
  for(const type of ['estateFence','rampart'])assert(site.filter(p=>p.type===type).length>=60);
  for(const p of site){
@@ -32,6 +32,18 @@ test('the gate, perimeter and paired towers keep the avenue clear up to the roun
   const c=Math.abs(Math.cos(p.yaw)),s=Math.abs(Math.sin(p.yaw));
   const dx=Math.max(-min.x,max.x)*p.scale,dz=Math.max(-min.z,max.z)*p.scale;
   if(z+c*dz+s*dx>26)assert(Math.abs(x)-c*dx-s*dz>3,p.type+' in the avenue');
+ }
+});
+test('six rear towers follow the wall and stay visible between the wind turbines',()=>{
+ const rear=site.filter(p=>p.type==='sentry'&&p.z<houseHill.z-70).sort((a,b)=>a.x-b.x);
+ const wall=site.filter(p=>p.type==='rampart');
+ const wind=site.filter(p=>p.type==='windTurbine');
+ assert.equal(rear.length,6);
+ for(const [i,p] of rear.entries()){
+  assert(Math.cos(p.yaw)<0,'rear turret faces into the garden');
+  assert(wall.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<=4.1),'tower off the wall');
+  assert(wind.every(q=>Math.abs(p.x-q.x)>=10),'tower behind a rotor hub');
+  if(i)assert(p.x-rear[i-1].x>=8&&p.x-rear[i-1].x<=35,'overlap or gap in rear row');
  }
 });
 test('the mansion keeps its power sources with one moving assembly for each turbine',()=>{
