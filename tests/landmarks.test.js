@@ -106,7 +106,7 @@ test('landmark meshes render at every detail level inside their reserved sites',
  for(const geo of below.values())geo.dispose();
 });
 
-test('the rendered map has no loose props and building damage persists at each address',()=>{
+test('legacy props stay out of the new fleet and building damage persists at each address',()=>{
  assert(!scenery.some(p=>['car','tractor','logs','cargo','litter','lamp','bench','sign'].includes(p.type)));
  for(const id of ['town','mill','city','ford']){
   const homes=scenery.filter(p=>['residence','townhouse','highrise','cottage'].includes(p.type)&&

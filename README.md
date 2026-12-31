@@ -22,7 +22,9 @@ Select **Region → Sites** to jump to the outlet mall, Briar outpost, overrun b
 
 The outpost and ruined installation each have a long, narrowing approach with towers. The occupied site uses Briar as its size reference. The ruined site uses Millbank. The outlet mall has separate parking fields, angled shopfronts and a glass rotunda. Near the port, follow the old residential streets past a pub, a burnt dealership and an empty tow yard to the fish market, cold store and piers.
 
-Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Occupants, scavenging, combat, loose supplies and vehicles are outside this scenery review.
+Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Vehicles are parked, abandoned or wrecked. Occupants, scavenging, combat and driving are outside this scenery pass.
+
+Zoom in at **City** for taxis, buses and emergency vehicles. Follow the road east toward the military base and port. At **Town**, look between the barns and the fields for farm equipment. **Region → Sites** leads to the lumber mill, factories, fuel stops and outpost. The position and condition of each vehicle stay fixed across reloads.
 
 ## Play offline
 

@@ -1,3 +1,4 @@
+import {vehicleShadows} from './fleet.js';
 import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
@@ -100,11 +101,17 @@ export function canvasWorld(canvas){
     if(wild&&s<5&&x<x0-3)return;
     const size=type==='pebble'?.29*p.scale:p.scale;
     const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
-    const simple=s<2.6||moving||(urbanTypes.has(type)&&s<4.3);
+    const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
     const sprite=get(type,v,yaw,simple?2:!close);
     if(!sprite)return;
     const shadowSize=sizes[type]??shadows[type];
-    if(shadowSize&&s>1.25){
+    if(p.vehicle&&s>1.25){
+      const [u,d]=vehicleShadows[type];
+      g.save();g.translate(x,z);g.rotate(-yaw);
+      g.drawImage(shadow,-u,-d,u*2,d*2);
+      if(s>5)g.drawImage(shadow,-u,-d,u*2,d*2);
+      g.restore();
+    }else if(shadowSize&&s>1.25){
       const [u,d]=shadowSize, r=u*size,b=d*size;
       g.drawImage(shadow,x-r*.68,z-b*1.4,r*2.26,b*2.31);
       if(s>7){g.globalAlpha=.56;g.drawImage(shadow,x-r,z-b,r*2,b*2);g.globalAlpha=1;}

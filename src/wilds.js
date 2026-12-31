@@ -1,3 +1,4 @@
+import {fleet,nearVehicle} from './fleet.js';
 import {roadIndex} from './backroads.js';
 import {parkClearance} from './campground.js';
 // Scatter uses world coordinates. A tile owns every centre in its half-open
@@ -56,6 +57,7 @@ export function regionChunk(cx,cz){
   // local changes of shore slope and the boundaries of the river definition.
   if(waterline(midX,midZ)<-185)return [];
   const nearby=plots.filter(p=>abs(midX-p.x)<p.width/2+39 && abs(midZ-p.z)<p.depth/2+39);
+  const vehicles=fleet.inTile(cx,cz);
   const near=reserved.get(key(cx,cz));
   const links=roads.at(midX,midZ).filter(([a,b,c,d])=>
     !(a<x0-20&&c<x0-20||a>x1+20&&c>x1+20||b<z0-20&&d<z0-20||b>z1+20&&d>z1+20));
@@ -87,6 +89,7 @@ export function regionChunk(cx,cz){
   function add(type,x,z,scale=1,variant=0,yaw=rand()*TAU,authored=false){
     const r=footprint[type]*scale;
     if(x<x0||z<z0||x>=x1||z>=z1||(!authored&&planned(x,z)))return;
+    if(vehicles.length&&nearVehicle(vehicles,x,z,r))return;
     if(parkClearance(x,z,r))return;
     if(nearby.some(site=>builtGround(site,x,z,r+1)))return;
     if(city&&!district(city.id).clearForNature(x-city.x,z-city.z,r))return;

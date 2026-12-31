@@ -77,7 +77,7 @@ export function along(path,metres){
  return path[path.length-1];
 }
 const lane=({x,z})=>tradeWay.map(([a,b])=>[a+x-91,b+z+60]);
-function villagePoint(p,x,z){
+export function villagePoint(p,x,z){
  if(!p.yaw)return [x+(p.x-91),z+(p.z+60)];
  const c=cos(p.yaw),s=sin(p.yaw);
  return [p.x+(x-91)*c+(z+60)*s,p.z-(x-91)*s+(z+60)*c];

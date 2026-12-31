@@ -26,7 +26,7 @@ const paths=[
 ];
 const links=[...drives,...paths].flatMap((path,i)=>path.slice(1).map(([x,z],j)=>[...path[j],x,z,i<3?4:6]));
 const plazas=[[-5,64,31],[0,103,23],[0,-34,20],[-92,-49,17],[92,-35,18],[135,62,14],[-129,66,15]];
-const parking=[[-124,144,.2,5],[-74,145,-.15,5],[-22,147,.03,6],[28,148,-.04,5],[80,146,.15,5],[130,141,-.09,5]];
+export const parking=[[-124,144,.2,5],[-74,145,-.15,5],[-22,147,.03,6],[28,148,-.04,5],[80,146,.15,5],[130,141,-.09,5]];
 export const fairShadows={
  orbitWheel:[22,6],fairGrove:[4.2,2.9],icePalace:[51,31],clockKeep:[37,21],pavilion:[30,30],
  skyTower:[13,13],fairGate:[37,10],arcadeRow:[15,8.6],gearPool:[11,11],whirler:[21,21]

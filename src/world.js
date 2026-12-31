@@ -1,3 +1,4 @@
+import {vehicleShadows} from './fleet.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
 import {market} from './rural-store.mjs';
@@ -138,11 +139,12 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      rotors.push({mesh,rx,rz,yaw});scene.add(mesh);
     }
-    const span=radius[type]??shadows[type]?.[0];
+    const footprint=vehicleShadows[type]??shadows[type];
+    const span=radius[type]??footprint?.[0];
     if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
       const r=s*span;
       const contact=transform(x+.17*s,.016,z-.07*s,yaw,r);
-      if(shadows[type])contact.scale(scale.set(1,1,shadows[type][1]/span));
+      if(footprint)contact.scale(scale.set(1,1,footprint[1]/span));
       if(type==='garden'||type==='logs'||type==='orchard'||type==='paddock')contact.scale(scale.set(1,1,.68));
       ao.setMatrixAt(ao.count++,contact);
     }

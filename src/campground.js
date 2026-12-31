@@ -47,7 +47,8 @@ path('trail',1.42,[-23,10],[-21,15],[-22,21],[-15,26],[-12,34],[-18,41],
 path('trail',1.1,[-43,10],[-40,18],[-34,22],[-29,21],[-22,21]);
 path('trail',1.08,[-34,22],[-36,28],[-32,38]);
 
-const pads=[],rails=[];
+export const pads=[];
+const rails=[];
 function fence(x,z,u,v){
  const length=hypot(u-x,v-z),n=Math.round(length/1.6);
  place('fence',(x+u)/2,(z+v)/2,-atan2(v-z,u-x),n,length/(n*1.6));
