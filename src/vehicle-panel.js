@@ -1,6 +1,7 @@
 import {fleet} from './fleet.js';
 import {RISE} from './camera.js';
 import {adjust,assignConditions,categories,counts,runningLimit,settings,share,states} from './vehicle-mix.js';
+import {vehicleNames,vehicleSpeeds} from './vehicle-speeds.js';
 
 const key='zombineer.vehicle-mix.v1';
 const legend=[
@@ -9,6 +10,21 @@ const legend=[
  ['Already functioning','✓','#66e1ad']
 ];
 const el=id=>document.getElementById(id);
+
+// List each design once, even when the group also has overturned examples.
+function showSpeeds(group){
+ const note=el('class-note'),heading=document.createElement('strong');
+ heading.textContent='Top speeds by model (km/h)';
+ note.replaceChildren(heading);
+ const models=[...new Set(group.map(p=>p.body))].sort((a,b)=>vehicleSpeeds[b]-vehicleSpeeds[a]);
+ for(const body of models){
+  const entry=document.createElement('span'),value=document.createElement('b');
+  value.textContent=vehicleSpeeds[body];
+  entry.append(vehicleNames[body].replaceAll(' ','\u00a0')+'\u00a0',value);
+  note.append(entry);
+  if(body!==models.at(-1))note.append(' · ');
+ }
+}
 
 // The optional condition key uses the same projection for both renderers.
 // Only redraw on a camera or settings change, never on each animation frame.
@@ -87,7 +103,6 @@ export function vehiclePanel(redraw){
   const amounts=counts(n,values);
   const limit=limits[id];
   el('running-limit').textContent='Max '+limit.percent+'% · '+limit.count+' of '+n+' could run';
-  el('class-note').textContent=categories[id].includes;
   el('eligible').textContent=n+' vehicles';
   show.checked=draft.markers;
   rows.forEach(({slider,count,percent},i)=>{
@@ -100,10 +115,14 @@ export function vehiclePanel(redraw){
    count.textContent=amounts[i];percent.textContent=width;
   });
  }
+ function selectGroup(){
+  showSpeeds(fleet.groups[picker.value]);
+  render();
+ }
  el('vehicles').onclick=()=>{
-  draft=settings(current,limits);render();panel.showModal();panel.scrollTop=0;
+  draft=settings(current,limits);selectGroup();panel.showModal();panel.scrollTop=0;
  };
- picker.onchange=render;
+ picker.onchange=selectGroup;
  show.onchange=()=>{draft.markers=show.checked};
  el('close-mix').onclick=()=>panel.close();
  el('reset-mix').onclick=()=>{draft=settings(null,limits);render()};

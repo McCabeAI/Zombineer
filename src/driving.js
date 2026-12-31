@@ -3,13 +3,14 @@ import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
 import {actors} from './driver.js';
 import {driveBounds,planTrip} from './drive-route.js';
-import {journey} from './drive-motion.js';
+import {journey,speedSteps} from './drive-motion.js';
+import {vehicleNames} from './vehicle-speeds.js';
 
 const {west,east,north,south}=driveBounds;
 const within=p=>p.x>=west&&p.x<=east&&p.z>=north&&p.z<=south;
 const pose=p=>actors.moved.get(p)??p;
-const ready=p=>canRun(p)&&p.condition==='functioning';
-const labels={taxi:'Taxi',sedan:'Sedan',stationWagon:'Wagon'};
+const ready=p=>canRun(p)&&p.condition==='functioning'&&!pose(p).crashed;
+const labels=vehicleNames;
 const el=id=>document.getElementById(id);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const door=(p,side)=>({x:p.x+side*1.8*Math.cos(p.yaw),z:p.z-side*1.8*Math.sin(p.yaw)});
@@ -41,6 +42,8 @@ export function drivingTest(view,camera,invalidate){
  const section=el('drive-test'),hud=el('drive-hud'),center=el('center-drive');
  const field=el('drive-field');
  const pick=el('pick-survivor');
+ const pace=el('drive-pace'),faster=el('faster'),slower=el('slower');
+ const speed=el('target-speed'),risk=el('crash-risk'),road=el('road-state');
  const overlay=document.createElement('canvas');
  overlay.setAttribute('aria-hidden','true');
  field.append(overlay);
@@ -48,6 +51,7 @@ export function drivingTest(view,camera,invalidate){
  const cars=fleet.groups.cars.filter(within);
  const taxi=cars.find(p=>p.type==='taxi'&&canRun(p));
  let saved,phase,chosen,walk,ride,following=false,goal,notice,dirty=false;
+ let level=0,steps=[];
  // Each visible actor has its own native control. Its identity survives a
  // touch without having to infer what was tapped from the camera on release.
  function target(label,activate){
@@ -81,19 +85,54 @@ export function drivingTest(view,camera,invalidate){
    if(node.textContent!==text)node.textContent=text;
   }
  }
+ function speedPanel(){
+  const driving=phase==='driving',segment=ride?.segment;
+  const terrain=[];
+  if(driving||phase==='crashed'){
+   if(segment.offroad)terrain.push('Off road');
+   if(segment.turn)terrain.push('Turn');
+   if(segment.avoiding)terrain.push('Dodging');
+  }
+  const situation=terrain.join(' · ');
+  if(road.textContent!==situation)road.textContent=situation;
+  const show=phase==='destination'||phase==='arrived'||driving&&!ride.reverse;
+  if(pace.hidden===show){
+   pace.hidden=!show;hud.classList.toggle('has-pace',show);
+  }
+  if(!show)return;
+  const target=(level?'Target ':'Cruise ')+steps[level]+' km/h';
+  const severity=!driving?Math.min(3,level):!ride.risk?0:
+   ride.risk>.12?4:ride.risk>.035?3:ride.risk>.009?2:1;
+  const warning=['No crash risk','Low crash risk','Moderate risk','High crash risk','Severe risk'][severity];
+  if(speed.textContent!==target)speed.textContent=target;
+  if(risk.textContent!==warning){risk.textContent=warning;pace.dataset.risk=severity}
+  if(slower.disabled!==(level===0))slower.disabled=level===0;
+  if(faster.disabled!==(level===steps.length-1))faster.disabled=level===steps.length-1;
+ }
+ function changeSpeed(delta){
+  if(phase!=='destination'&&phase!=='arrived'&&phase!=='driving'||ride?.reverse&&phase==='driving')return;
+  level=clamp(level+delta,0,steps.length-1);
+  if(phase==='driving')ride.setLevel(level);
+  status();
+ }
+ faster.onclick=()=>changeSpeed(1);
+ slower.onclick=()=>changeSpeed(-1);
  function status(){
   const name=labels[chosen?.type];
   const title='Eastport  ·  ';
+  const vehicle=chosen&&name+'  ·  Top '+chosen.topKph+' km/h';
   hud.dataset.phase=phase;
   pick.hidden=phase!=='person';
   center.setAttribute('aria-pressed',String(following));
   if(phase==='person')message(title+'1 / 3','Tap the survivor',notice||'Look for the yellow hard hat');
   if(phase==='car')message(title+'2 / 3','Tap a working car',notice||(!cars.some(ready)?'No working cars. Exit and adjust Vehicles.':ready(taxi)?'Choose a car with a green check':'Find a green check in City view'));
-  if(phase==='destination')message(title+'3 / 3','Tap a destination',notice||(walk?'Walking to the '+name.toLowerCase()+' · Choose a stop now':'Try City view for a longer trip'));
-  if(phase==='driving')message(title+name,ride.reverse?'Reversing':'Driving',
+  if(phase==='destination')message(vehicle+'  ·  3 / 3','Tap a destination',notice||(walk?'Walking to the '+name.toLowerCase()+' · Choose a stop now':'Try City view for a longer trip'));
+  if(phase==='driving')message(vehicle,ride.reverse?'Reversing':'Driving',
    Math.round(ride.speed*3.6)+' km/h  ·  '+Math.ceil(ride.remaining)+' m left  ·  '+Math.ceil(ride.seconds)+' s');
-  if(phase==='arrived')message(title+name,goal?.near?'Parked nearby':'Arrived',notice||'Tap another stop or get out');
-  el('get-out').hidden=phase!=='arrived'&&!(phase==='destination'&&!walk);
+  if(phase==='arrived')message(vehicle,goal?.near?'Parked nearby':'Arrived',notice||'Tap another stop or get out');
+  if(phase==='crashed')message(vehicle,'Crashed',notice||name+' disabled · Get out or reset');
+  el('get-out').hidden=phase!=='crashed'&&phase!=='arrived'&&!(phase==='destination'&&!walk);
+  speedPanel();
  }
  function set(next,note=''){
   phase=next;notice=note;dirty=true;status();placeTargets(view());
@@ -155,7 +194,7 @@ export function drivingTest(view,camera,invalidate){
   }
   if(!car)return set('car','Tap a car with a green check');
   if(!cars.includes(car)||!ready(car)){
-   return set('car',car.condition==='fixable'?'This vehicle needs repairs':'This vehicle is unavailable');
+   return set('car',pose(car).crashed?'Disabled in the crash':car.condition==='fixable'?'This vehicle needs repairs':'This vehicle is unavailable');
   }
   board(car);
  }
@@ -169,7 +208,7 @@ export function drivingTest(view,camera,invalidate){
    if(!paths.length)return set('car','No clear path to that car');
    walk=journey(paths[0],actors.person,true);
   }else actors.person=null;
-  chosen=car;
+  chosen=car;level=0;steps=speedSteps(car.topKph);
   set('destination');
  }
  function drive(){
@@ -178,7 +217,7 @@ export function drivingTest(view,camera,invalidate){
   goal.near=dist(route.points.at(-1),goal)>.6;
   const start={x:car.x,z:car.z,yaw:car.yaw};
   actors.moved.set(chosen,start);invalidate();
-  ride=journey(route,start);following=true;set('driving');
+  ride=journey(route,start,false,{topKph:chosen.topKph,level});following=true;set('driving');
   const {cam,w,h}=view();
   if(cam.zoom<4||Math.hypot(cam.x-start.x,cam.z-start.z)*cam.zoom>w*.55)
    camera().frame({x:start.x,z:start.z,zoom:Math.min(12,w/43,h/34)});
@@ -210,7 +249,11 @@ export function drivingTest(view,camera,invalidate){
     if(goal)drive();
    }
   }else if(phase==='driving'){
-   if(ride.advance(dt))set('arrived');
+   if(ride.advance(dt)){
+    level=0;
+    if(ride.crashed){goal=null;set('crashed')}
+    else set('arrived');
+   }
    else status();
   }
   if(following&&changed){
@@ -278,7 +321,7 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='car')for(const p of cars)if(ready(p)){
    ring(pose(p),mint,Math.max(10,2.5*s));pin(pose(p),mint,'check',1.8);
   }
-  if(chosen)ring(pose(chosen),mint,Math.max(8,s*2.5));
+  if(chosen)ring(pose(chosen),phase==='crashed'?'#ff7459':mint,Math.max(8,s*2.5));
   if(goal&&phase!=='arrived')pin(phase==='driving'?ride.end:goal,gold,'flag',0);
  }
  return {field,get active(){return !section.hidden},bound,tap,tick,draw,detach(){following=false;status()}};

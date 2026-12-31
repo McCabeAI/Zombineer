@@ -3,7 +3,8 @@
 export const actors={person:null,moved:new Map()};
 
 export function eachActor(draw){
- for(const [car,pose] of actors.moved)draw(pose,car.type,car.visual??car.variant);
+ for(const [car,pose] of actors.moved)
+  draw(pose,car.type,pose.crashed?car.variant%4+12:car.visual??car.variant);
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.
  if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));

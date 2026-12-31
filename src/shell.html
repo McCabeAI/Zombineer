@@ -28,8 +28,13 @@
   <div id="drive-hud">
    <div class="drive-info">
     <span id="drive-stage"></span>
-    <strong id="drive-instruction" aria-live="polite"></strong>
+    <div class="drive-heading"><strong id="drive-instruction" aria-live="polite"></strong><span id="road-state"></span></div>
     <span id="drive-detail"></span>
+   </div>
+   <div id="drive-pace" hidden>
+    <button id="slower" type="button">Slower</button>
+    <div><strong id="target-speed"></strong><span id="crash-risk"></span></div>
+    <button id="faster" type="button">Faster</button>
    </div>
    <div class="drive-actions">
     <button id="pick-survivor" type="button" hidden>Select survivor</button>

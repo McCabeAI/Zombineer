@@ -243,3 +243,52 @@ main:has(#route:not([hidden])) #test-drive,.testing :is(nav,#vehicles,#test-driv
 }
 
 #drive-test [hidden]{display:none}
+
+/* Speed orders stay separate from navigation and camera gestures. */
+#class-note strong{display:block;color:#ffcf63;margin-bottom:2px}
+#class-note b{color:#fff3d2}
+.drive-heading{display:flex;gap:10px;align-items:center}
+#road-state{color:#ffcc79;font-size:12px}
+#drive-hud[data-phase=crashed] #drive-instruction{color:#ff9578}
+#drive-pace{
+ display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:5px;align-items:center;
+ background:#102d2e;border-radius:13px;border:1px solid #0b2121;
+ padding:3px;margin-bottom:7px;box-shadow:0 1px #568078
+}
+#drive-pace>div{text-align:center;display:grid;gap:2px;line-height:1.16}
+#drive-pace button{min-height:42px;font-size:15px;border-radius:10px}
+#faster{background:linear-gradient(#ffe580,#ffac2d);color:#422717;text-shadow:0 1px #fff6;box-shadow:inset 0 1px #fff4bd,inset 0 -3px #c9771b}
+#target-speed{font-size:14px;letter-spacing:-.2px;font-variant-numeric:tabular-nums}
+#crash-risk{font-size:12px;color:#7aebbd}
+#drive-pace[data-risk="2"] #crash-risk{color:#ffda78}
+#drive-pace:is([data-risk="3"],[data-risk="4"]) #crash-risk{color:#ff9479}
+@media(max-width:599px){
+ #drive-hud.has-pace{padding:8px 10px}
+ .has-pace .drive-info{gap:2px;padding-bottom:7px}
+ .testing:has(.has-pace) :is(#zoom,#ruler){bottom:calc(var(--bot) + 190px)}
+}
+@media(max-width:365px),(max-height:610px) and (max-width:599px){
+ #drive-hud.has-pace{padding:5px 8px}
+ .has-pace .drive-actions button{min-height:38px}
+ #drive-pace{grid-template-columns:1fr 1.68fr 1fr;gap:3px;margin-bottom:5px}
+ #drive-pace button{font-size:13px;min-height:38px}
+ #target-speed{font-size:12px}
+ #crash-risk,#road-state{font-size:11px}
+ .has-pace .drive-info{gap:1px;padding-bottom:5px}
+}
+@media(min-width:600px){
+ #drive-hud.has-pace{width:min(880px,100% - 175px);gap:8px}
+ .has-pace .drive-info{flex:1;min-width:0}
+ #drive-pace{flex:1.1;margin:0;min-width:239px}
+ #drive-pace button{font-size:13px;padding:0 5px}
+ #target-speed{font-size:12px}
+ #crash-risk{font-size:11px}
+ .has-pace .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+ .has-pace .drive-actions button{font-size:12px;min-height:36px;padding:0 6px}
+ .has-pace #get-out[hidden]+#reset-drive{grid-column:1/-1}
+}
+@media(min-width:600px) and (max-width:760px){
+ #drive-hud.has-pace{display:grid;grid-template-columns:1fr auto;width:calc(100% - 140px)}
+ .has-pace .drive-actions{grid-column:1/-1;display:flex}
+ .has-pace .drive-info{gap:1px}
+}

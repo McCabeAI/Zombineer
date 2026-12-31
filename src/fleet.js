@@ -1,5 +1,5 @@
-// Vehicles are scenery. Store one pose per vehicle, shared by the mesh,
-// software renderer, contact shadows and the vegetation clearance check.
+// The baseline pose is shared by the renderers, shadows and clearance checks.
+import {vehicleSpeeds} from './vehicle-speeds.js';
 import {quadModels,quadSizes} from './quad.js';
 import {maintained,settings,roster,assignConditions} from './vehicle-mix.js';
 import {busModels,busSizes} from './rammed-bus.js';
@@ -131,6 +131,7 @@ export function makeFleet(){
   if(rig)b.rig=rig;
   b.contact=contact;
   const p={area,type,x,z,yaw,variant,...appearance(type,variant,area,x,z,scene),scale:1,vehicle:true,unlisted:true};
+  p.topKph=vehicleSpeeds[p.body];
   if(scene)p.scene=scene;
   if(job)p.job=job;
   if(rig)p.rig=rig;

@@ -25,6 +25,8 @@ function terrain(walking){
  const step=walking?.5:1,w=1+(east-west)/step,h=1+(south-north)/step;
  const radius=walking?.48:2.68;
  const base=new Float32Array(w*h).fill(1/(walking?1.6:2.1));
+ // Blocking a cell with a wreck changes its travel cost, not its surface.
+ const paved=walking?null:new Uint8Array(w*h);
  const obstacles=[];
  const index=p=>round((p.z-north)/step)*w+round((p.x-west)/step);
  const point=k=>({x:west+(k%w)*step,z:north+floor(k/w)*step});
@@ -34,7 +36,9 @@ function terrain(walking){
   const x0=max(0,ceil((b.x-r-west)/step)),x1=min(w-1,floor((b.x+r-west)/step));
   const z0=max(0,ceil((b.z-r-north)/step)),z1=min(h-1,floor((b.z+r-north)/step));
   for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
-   if(distanceSquared({x:west+i*step,z:north+j*step},b)<=pad*pad)grid[j*w+i]=min(grid[j*w+i],cost);
+   if(distanceSquared({x:west+i*step,z:north+j*step},b)>pad*pad)continue;
+   grid[j*w+i]=min(grid[j*w+i],cost);
+   if(cost)paved[j*w+i]=1;
   }
  }
  const city=district('city');
@@ -52,13 +56,13 @@ function terrain(walking){
   stamp(base,box(cx,cz+202,0,2,9),0,1/6.4);
  }
  for(const b of city.lots)stamp(base,{...b,x:b.x+cx,z:b.z+cz},radius);
- const block=(x,z,r)=>stamp(base,box(x,z,0,0,0),radius+r);
+ const block=(x,z,r)=>stamp(base,{...box(x,z,0,0,0),terrain:true},radius+r);
  block(cx+city.common.x,cz+city.common.z,5.3);
  for(const p of city.items)if(['tree','fir','pine'].includes(p.type))block(cx+p.x,cz+p.z,.48*p.scale);
  for(let i=floor((west-5)/TILE);i<=floor((east+5)/TILE);i++)
   for(let j=floor((north-5)/TILE);j<=floor((south+5)/TILE);j++)
    for(const p of regionChunk(i,j))if(['tree','fir','pine','rock'].includes(p.type))block(p.x,p.z,(p.type==='rock'?1:.48)*p.scale);
- const map={base,index,point,w,h,step,stamp,radius,obstacles};
+ const map={base,paved,index,point,w,h,step,stamp,radius,obstacles};
  cache.set(walking,map);
  return map;
 }
@@ -133,7 +137,7 @@ export function planTrip(car,target,moved=new Map(),walking=false){
   const {x,z,yaw}=moved.get(p)??p;
   if(x<west-12||x>east+12||z<north-12||z>south+12)continue;
   const [width,length]=vehicleSizes[p.type];
-  map.stamp(grid,box(x,z,yaw,width*.5,length*.5),map.radius,0,obstacles);
+  map.stamp(grid,{...box(x,z,yaw,width*.5,length*.5),vehicle:true},map.radius,0,obstacles);
  }
  const start=index(origin);
  if(!grid[start])return null;
@@ -164,19 +168,36 @@ export function planTrip(car,target,moved=new Map(),walking=false){
   // Grid centres are safe, but a shortcut can shave the corner of a
   // parked car. Check the swept line against nearby rotated footprints.
   const x=(a.x+b.x)/2,z=(a.z+b.z)/2,dx=abs(a.x-b.x)/2,dz=abs(a.z-b.z)/2;
-  const near=obstacles.filter(q=>abs(q.x-x)<=dx+q.rad+q.pad&&abs(q.z-z)<=dz+q.rad+q.pad);
-  let time=0,previous;
+  // Only the final vehicle path needs the extra 0.9 m around each swept
+  // footprint. Ordinary buildings and roadside planting do not count.
+  const margin=emit&&!walking ? .9 : 0;
+  const near=obstacles.filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
+  let time=0,previous,passing,dirt;
+  function append(p){
+   const segment={x:p.x,z:p.z,speed:1/previous};
+   if(!walking){
+    segment.offroad=dirt;
+    segment.avoiding=passing;
+   }
+   points.push(segment);
+  }
   for(let i=0;i<samples;i++){
    // The nearest cell centre can be blocked even when this part of
    // the cell is clear. Use the footprint for clearance at its edge.
-   const p=lerp(a,b,(i+.5)/samples),cost=grid[index(p)]||1/(walking?1.6:2.1);
-   if(near.some(q=>distanceSquared(p,q)<(q.pad-.11)**2))return Infinity;
-   if(emit&&i&&cost!==previous)points.push({...lerp(a,b,i/samples),speed:1/previous});
+   const p=lerp(a,b,(i+.5)/samples),k=index(p),cost=grid[k]||1/(walking?1.6:2.1);
+   const offroad=emit&&!walking&&!map.paved[k];
+   let avoiding=false;
+   for(const q of near){
+    const d2=distanceSquared(p,q);
+    if(d2<(q.pad-.11)**2)return Infinity;
+    if(margin&&(q.vehicle||q.terrain&&offroad)&&d2<(q.pad+margin)**2)avoiding=true;
+   }
+   if(emit&&i&&(cost!==previous||avoiding!==passing||offroad!==dirt))append(lerp(a,b,i/samples));
    time+=cost*length/samples;
-   previous=cost;
+   previous=cost;passing=avoiding;dirt=offroad;
   }
   if(emit){
-   points.push({x:b.x,z:b.z,speed:1/previous});
+   append(b);
    seconds+=time;metres+=length;
   }
   return time;
