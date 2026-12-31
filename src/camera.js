@@ -66,14 +66,14 @@ export function fingers(coords){
  if(!b)return {...a,span:1};
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};
 }
-export function controller(canvas,update,hit=()=>null){
+export function controller(canvas,update,hit=()=>null,trial=null){
  let w=innerWidth,h=innerHeight;
  let place='camp',cam=preset(place,w,h),base,animation,lastTap,travel=0;
  const held=new Map(),keys=new Set();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const position=()=>fingers([...held.values()]);
  function apply(next,travel=false){
-   cam=inside(next,w,h);update(cam,place,w,h,travel);
+   cam=inside(trial?.active?trial.bound(next,w,h):next,w,h);update(cam,place,w,h,travel);
  }
  function cancel(){place=null;animation=null;}
  function reset(){
@@ -91,6 +91,7 @@ export function controller(canvas,update,hit=()=>null){
    fly(preset(key,w,h),920,true);
  }
  function zoom(f,x=w/2,y=h/2){
+   if(trial?.active)trial.detach();
    const target=(animation?.wheel?animation.next:cam).zoom*f;
    cancel();
    fly(moveCamera(cam,{x,y,span:cam.zoom},{x,y,span:target},w,h),165);
@@ -109,6 +110,7 @@ export function controller(canvas,update,hit=()=>null){
    const pt=position();
    travel=Math.max(travel,Math.hypot(pt.x-base.at.x,pt.y-base.at.y));
    if(travel>2){
+    if(trial?.active)trial.detach();
     cancel();apply(moveCamera(base.cam,base.at,pt,w,h));
    }
  });
@@ -118,7 +120,8 @@ export function controller(canvas,update,hit=()=>null){
    held.delete(e.pointerId);
    if(canTap){
     const dest=hit(point.x,point.y);
-    if(dest){go(dest);lastTap=null;}else if(lastTap&&e.timeStamp-lastTap.t<310&&Math.hypot(point.x-lastTap.x,point.y-lastTap.y)<26){
+    if(dest===true)lastTap=null;
+    else if(dest){go(dest);lastTap=null;}else if(lastTap&&e.timeStamp-lastTap.t<310&&Math.hypot(point.x-lastTap.x,point.y-lastTap.y)<26){
       if(cam.zoom<.6){
        const target=worldAt(cam,point.x,point.y,w,h);
        cancel();fly({...target,zoom:Math.min(w/145,h/100)},720,true);
@@ -145,6 +148,7 @@ export function controller(canvas,update,hit=()=>null){
    if(e.key.startsWith('Arrow')){keys.add(e.key);e.preventDefault()}
    if(e.key==='+'||e.key==='=')zoom(1.55);
    if(e.key==='-')zoom(1/1.55);
+   if(trial?.active)return;
    if(['1','2','3','4'].includes(e.key))go(['camp','valley','town','city'][+e.key-1]);
    if(e.key==='Home')go('camp');
  });
@@ -165,9 +169,10 @@ export function controller(canvas,update,hit=()=>null){
    if(id)go(id);
  };
  apply(cam);
- return (now,dt)=>{
+ function cycle(now,dt){
   if(keys.size&&document.querySelector('dialog[open]'))keys.clear();
   if(keys.size){
+   if(trial?.active)trial.detach();
    cancel();const s=dt*390/cam.zoom;
    apply({...cam,x:cam.x+s*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
     z:cam.z+s*(Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp')))/pitchAt(cam.zoom)});
@@ -184,5 +189,11 @@ export function controller(canvas,update,hit=()=>null){
   const pz=via||start.zoom===next.zoom?p:(yScale(zoom)-yScale(start.zoom))/(yScale(next.zoom)-yScale(start.zoom));
   apply({zoom,x:start.x+(next.x-start.x)*p,z:start.z+(next.z-start.z)*pz},!!via&&u<1);
   if(u>=1)animation=null;
+ }
+ cycle.frame=(next,where=null)=>{
+   cancel();place=where;held.clear();keys.clear();lastTap=null;
+   apply(next);
  };
+ cycle.follow=next=>{if(!held.size&&!animation&&!keys.size)apply(next)};
+ return cycle;
 }

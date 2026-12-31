@@ -4,7 +4,15 @@
 
 Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the curved shopping street and residential lanes in **Millbank**, and the skyline in **Eastport**. Zoom out to see the edges of the neighborhoods. Public roads connect to other roads, including at the edge of each settlement. Short private paths still lead to individual homes and farm buildings. Ordinary towns have no guard towers.
 
-This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. There are no simulated trips, residents, animals, enemies, defenses or saved games yet.
+This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. Regional trips remain estimates.
+
+## Eastport drive test
+
+Open this branch’s standalone `index.html` and choose **Drive test** at Camp. Tap the survivor in the gold ring, tap a car with a green check, then tap a destination. You can choose the destination while the survivor walks to the car. The default settings give you a taxi beside the survivor and a sedan farther north. Changing the car mix can leave Eastport without a working car.
+
+**City view** shows the test area. Try the highway on the far right to see how the driver handles the pileup. The route planner compares estimated travel time on roads and open ground and avoids obstacles. A blocked tap can move the stop up to 10 m. Turns, acceleration and braking affect the trip time.
+
+Drag to look around, then tap **Focus** to follow again. After stopping, tap another destination or **Get out**. **Reset** starts over. **Exit test** restores your view and all vehicle positions. This test covers one survivor and cars within a 600 × 420 m section of Eastport. It has no fuel, repairs, pushing or saved trips.
 
 ## Vehicle condition
 
@@ -12,7 +20,7 @@ Tap **Vehicles** and choose a type. Adjust **Destroyed**, **Fixable** and **Alre
 
 **Already functioning** stops at the number of upright vehicles with intact or lightly worn bodies in that group. Each step moves one vehicle. The panel shows the maximum count and the percentage rounded to two decimals. Older settings above the limit put the excess in **Fixable**. A slider cannot stand a bike up or remove visible damage.
 
-Turn on **Show condition on map** and zoom in to see red crosses for destroyed vehicles, yellow plus signs for repairable ones and green checks for working ones. Use **Region → Sites → Northpine Mart** to see a disabled quad. The sliders set mechanical condition for review. An intact-looking machine may still need repairs. The percentages are provisional and there is no driving or repair mechanic in this build.
+Turn on **Show condition on map** and zoom in to see red crosses for destroyed vehicles, yellow plus signs for repairable ones and green checks for working ones. Use **Region → Sites → Northpine Mart** to see a disabled quad. The sliders set mechanical condition for review. An intact-looking machine may still need repairs. The percentages are provisional.
 
 The mix covers ordinary vehicles, including military vehicles outside maintained sites. Trucks include pickups, vans, freight, buses and emergency vehicles. Dump trucks count as construction equipment. Existing crash scenes, permanent wrecks and maintained fleets stay fixed. Trailer and cultivator attachments have no engine and are excluded. A change leaves vehicle locations, loads, hitches and work sites in place.
 
@@ -32,11 +40,11 @@ Select **Region → Sites** to jump to the outlet mall, Briar outpost, overrun b
 
 The outpost and ruined installation each have a long, narrowing approach with towers. The occupied site uses Briar as its size reference. The ruined site uses Millbank. The outlet mall has separate parking fields, angled shopfronts and a glass rotunda. Near the port, follow the old residential streets past a pub, a burnt dealership and a tow yard to the fish market, cold store and piers.
 
-Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Vehicles are parked, abandoned or wrecked. Occupants, scavenging, combat and driving are outside this scenery pass.
+Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Vehicles are parked, abandoned or wrecked. The rest of the world stays still during the driving test.
 
 Choose **Region → Sites → Port Crash** to start at the back of the evacuation line. The bus has torn through both lanes. Follow the skid marks west to see where it first hit the line, or pan east along the queue to the port office. **Region → Sites → Port** takes you to the other end.
 
-Most abandoned cars show fresh damage, from a caved-in trunk or a buckled hood to a blown tire and an exposed engine. The vehicles at Camp also need attention. Many farm and construction machines still have their loads. These are visual clues only. Driving, repairs and salvage come later.
+Most abandoned cars show fresh damage, from a caved-in trunk or a buckled hood to a blown tire and an exposed engine. The vehicles at Camp also need attention. Many farm and construction machines still have their loads. These are visual clues only. Repairs and salvage come later.
 
 From **City**, follow the main road about 270 m east. An overturned box truck lies across both lanes. At **Region → Sites → Overrun Base**, look for the blown turret by the northwest hangar and a tanker on its side near the approach road. Each wreck is a separate stationary object. Overturned cars have their own footprint and undercarriage. A burned body and a car with a dented nose show different kinds of damage.
 

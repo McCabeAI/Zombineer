@@ -1,4 +1,5 @@
 import {vehicleShadows} from './fleet.js';
+import {actors,driver,eachActor} from './driver.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
 import {market} from './rural-store.mjs';
@@ -18,7 +19,7 @@ import {scenery,extras} from './scenery.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={driver,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
@@ -149,7 +150,7 @@ export function world(canvas){
       ao.setMatrixAt(ao.count++,contact);
     }
    }
-   for(const place of scenery)add(place,false);
+   for(const place of scenery)if(!place.vehicle||!actors.moved.has(place))add(place,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))add(item,true);
@@ -182,7 +183,31 @@ export function world(canvas){
    m.paint(ground,cx,cz,viewWidth,viewDepth,zoom,renderer);
    refresh();
  }
+ // Movable meshes share the scenery geometry but keep their own transforms.
+ // A soft footprint follows them without rebaking the static shadow map.
+ const mobile=[];
+ function drawActors(){
+   let count=0;
+   eachActor(({x,z,yaw},type,variant)=>{
+     if(Math.abs(x-cx)>viewWidth/2+6||Math.abs(z-cz)>viewDepth/2+7)return;
+     const geo=model(type,0,variant).geo;
+     if(!mobile[count]){
+       const mesh=new T.Mesh(geo,m.solid),contact=new T.Mesh(ao.geometry,ao.material);
+       mesh.receiveShadow=true;
+       contact.renderOrder=1;
+       mesh.add(contact);scene.add(mesh);
+       mobile.push(mesh);
+     }
+     const mesh=mobile[count++],contact=mesh.children[0];
+     mesh.visible=true;mesh.geometry=geo;
+     mesh.position.set(x,0,z);mesh.rotation.y=yaw;
+     const [w,d]=vehicleShadows[type]??[.61,.57];
+     contact.position.y=.016;contact.scale.set(w,1,d);
+   });
+   for(let i=count;i<mobile.length;i++)mobile[i].visible=false;
+ }
  function paint(t){
+   drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
     mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');
    }

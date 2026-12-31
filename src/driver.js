@@ -1,0 +1,65 @@
+// A temporary driving session overlays the original fleet. Vehicle identity
+// is the key, so leaving the test restores the exact original arrangement.
+export const actors={person:null,moved:new Map()};
+
+export function eachActor(draw){
+ for(const [car,pose] of actors.moved)draw(pose,car.type,car.visual??car.variant);
+ const p=actors.person;
+ // Nine shared poses keep geometry bounded even on a long walk.
+ if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));
+}
+
+// Local +Z is forward. Swing arms opposite the stride, rolling each
+// boot flat at contact. The hard hat and pack read at street zoom.
+export function driver(k,lod,frame=0){
+ const stride=frame/4,bob=.035*Math.abs(stride),sides=[-1,1];
+ const boot='#72472d',sole='#372825',bib='#33586b',denim='#446d81',shirt='#cc4b27',skin='#edaa72';
+ const hair='#452a20',band='#b96a1b',gold='#ffba2d',strap='#51342b',pack='#226260';
+ const box=(...args)=>k.box(...args),ball=(...args)=>k.ball(...args);
+ for(const side of sides){
+  const x=side*.148,z=side*stride*.25,y=Math.abs(stride)*(z<0?.091:.006);
+  k.rod([x,.65+bob,0],[x,.18+y,z],.136,bib,9);
+  box(x,.125+y,z+.038,.263,.205,.39,boot,.072);
+  box(x,.034+y,z+.042,.272,.068,.4,sole,.03);
+  k.cyl(x,y+.205,z,.148,.09,boot,9);
+ }
+ k.group(0,bob,0,.046,0,0,()=>{
+  box(0,.818,0,.629,.65,.51,shirt,.168);
+  box(0,.651,.01,.642,.336,.535,bib,.119);
+  box(0,.923,.214,.38,.32,.118,denim,.046);
+  box(0,.895,.28,.227,.127,.03,bib,.014);
+  box(0,.683,.002,.642,.083,.553,strap,.04);
+  box(0,.684,.29,.111,.075,.032,gold,.01);
+  box(0,.919,-.308,.55,.54,.248,pack,.103);
+  box(0,1.039,-.392,.555,.232,.145,'#438880',.068);
+  for(const side of sides){
+   const x=.19*side;
+   box(x,1.074,.108,.086,.202,.294,denim,.032);
+   ball(x,1.026,.265,.032,.032,.019,gold);
+   box(x,.972,-.459,.052,.22,.036,strap,.012);
+   box(x,.942,-.482,.061,.057,.019,gold);
+   k.group(.359*side,1.018,0,side*stride*.49-.18,0,.118*side,()=>{
+    ball(0,-.082,0,.144,.187,.148,shirt);
+    k.cyl(0,-.191,.002,.14,.061,'#ee7837');
+    k.rod([0,-.208,0],[0,-.368,.07],.11,skin);
+    ball(0,-.387,.079,.117,.138,.129,skin);
+   });
+  }
+  // Oval face, ears, moustache and a ridged helmet with a flared lip.
+  ball(0,1.349,.001,.349,.327,.325,skin,14);
+  ball(0,1.424,-.1,.357,.291,.289,hair,12);
+  for(const side of sides){
+   ball(.335*side,1.341,.009,.071,.091,.062,skin);
+   ball(.313*side,1.421,.097,.048,.119,.077,hair);
+   ball(.119*side,1.398,.302,.034,.049,.023,'#241d1a');
+   ball(.089*side,1.256,.326,.108,.056,.061,hair);
+  }
+  ball(0,1.33,.335,.072,.065,.069,skin);
+  ball(0,1.534,-.007,.404,.279,.393,gold,14);
+  ball(0,1.552,0,.075,.288,.401,'#ffd059',12);
+  k.cyl(0,1.538,.006,.413,.062,band,16);
+  ball(0,1.512,.055,.443,.052,.482,gold,16);
+  box(0,1.633,.372,.143,.131,.042,band,.015);
+  ball(0,1.633,.407,.05,.05,.021,'#ffedab');
+ });
+}

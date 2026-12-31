@@ -1,4 +1,5 @@
 import {vehiclePanel} from './vehicle-panel.js';
+import {drivingTest} from './driving.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
@@ -31,23 +32,28 @@ function start(){
  let detailed=null,map=region;
  let cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const markConditions=vehiclePanel(()=>{
+ function invalidate(){
    region.invalidate();detailed?.invalidate();dirty=true;
- });
+ }
+ const markConditions=vehiclePanel(invalidate);
+ const trial=drivingTest(()=>dims,()=>cycle,invalidate);
  const cycle=controller(canvas,(cam,name,w,h,travel=false)=>{
-   dims={cam,w,h,travel};dirty=true;
+   dims={cam,name,w,h,travel};dirty=true;
    route.hidden=cam.zoom>.023||travel;
    for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.place===name));
    const {min,max}=limits(w,h);
    plus.disabled=cam.zoom>=max-.001;minus.disabled=cam.zoom<=min+1e-7;
    const size=[20000,10000,5000,2000,1000,500,200,50,20,10,5,2,1,.5,.25].find(n=>n*cam.zoom<Math.min(w*.21,94))||.25;
    ruler.textContent=size>=1000?size/1000+' km':size+' m';ruler.style.width=Math.round(size*cam.zoom)+'px';
- },(x,y)=>map===region?region.hit(x,y):null);
+ },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
+ let simulationTime=0;
  function loop(now){
    if(document.hidden)return;
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
    cycle(now,dt);
-   if(dirty||(!reduced.matches&&now-previous>=31.5)){
+   const moving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000));
+   simulationTime=now;
+   if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
      if(dirty){
        // Regional scale draws the relief atlas, never kilometres of 3D meshes.
@@ -56,8 +62,9 @@ function start(){
        map=near?detailed:region;
        layer.style.display=near?'none':'block';
        map.view(cam,w,h,travel);
-       markConditions(dims);
+       if(!trial.active)markConditions(dims);
      }
+     if(trial.active)trial.draw();
      if(!reduced.matches)t+=Math.min(.5,(now-previous)/1000);
      if(map===detailed&&previous>0&&!options.has('gpu')&&!reduced.matches){
        slow=now-previous>210?slow+1:0;
@@ -79,7 +86,7 @@ function start(){
  }
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
-   if(!document.hidden){dirty=true;frame=requestAnimationFrame(loop)}
+   if(!document.hidden){dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
  canvas.addEventListener('webglcontextrestored',()=>{dirty=true});
  loop(performance.now());status.remove();
