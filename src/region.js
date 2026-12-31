@@ -1,3 +1,4 @@
+import {fieldLanes} from './field-lanes.js';
 import {upperRiver,upperBank,mirrorRoads} from './headwaters.js';
 import {southernRoutes,riverSpans,bend} from './southern.js';
 import {streets} from './streets.js';
@@ -146,6 +147,13 @@ export const groundRoads=roads.slice(0,campRoadCount);
 export const buildings=[...camp];
 for(const p of settlements)if(p.kind==='village'){
  for(const [x,z,x2,z2,w] of localRoads)groundRoads.push([...villagePoint(p,x,z),...villagePoint(p,x2,z2),w]);
+ const field=fieldLanes[p.id];
+ if(field){
+  const drive=[[49,-83],[39,-82],[30,-80],field.gate];
+  for(let i=1;i<drive.length;i++){
+   groundRoads.push([...villagePoint(p,...drive[i-1]),...villagePoint(p,...drive[i]),1.61]);
+  }
+ }
  // Keep Briar intact. Reuse its lane widths and setbacks in the outlying
  // villages, varying the occupied lots without closing their approaches.
  const rand=rng(p.x+43541);

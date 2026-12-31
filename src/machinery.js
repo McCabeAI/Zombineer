@@ -162,9 +162,12 @@ function farmTractor(k,lod,v){
  radiator(1.38,1.91,.64,.59);
  pipe(.47,1.72,.47,.89);
  chip(-.11,1.815,1.06,.21);
+ // Rear drawbar meets the implement exactly at the back of the envelope.
+ b(0,.55,-1.87,.34,.20,.46,iron,.04);
+ if(mid)k.cyl(0,.69,-1.99,.088,.12,brass,8);
  if(mid){
   b(0,.57,1.87,1.22,.27,.35,iron,.08);
-  b(0,.38,-1.88,.32,.15,.33,black);
+
   for(let j=0;j<4;j++)b(0,1.37,.95+j*.135,1.235,.38,.066,iron);
  }
 }

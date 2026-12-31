@@ -11,7 +11,7 @@ const {sin,cos,PI,floor,abs}=Math,across=PI/2;
 const personal=['sedan','stationWagon','sedan','jeep','pickup','motorbike','sedan','stationWagon'];
 function frame(put,x,z,a){
  const c=cos(a),s=sin(a);
- return (type,u,v,yaw=0,variant=0)=>put(type,x+u*c+v*s,z-u*s+v*c,yaw+a,variant);
+ return (type,u,v,yaw=0,variant=0,opt)=>put(type,x+u*c+v*s,z-u*s+v*c,yaw+a,variant,opt);
 }
 
 function retail(site,put){
@@ -78,7 +78,7 @@ function lots(mall,fair,port){
  quay('policeCar',-142,29,.12,3);
  quay('fireEngine',-212,20,1.73,3);
  quay('forklift',-55,33,-.26,0);quay('boxTruck',-66,38,-1.37,3);
- quay('forklift',13,-68,1.28,1);quay('pickup',10,24,.12,1);
+ quay('forklift',13,-68,1.28,1,{job:'forkLoad'});quay('pickup',10,24,.12,1);
  quay('armyTruck',-99,6,1.62,3);quay('sideVan',-51,-45,1.81,0);
  quay('roofCar',-184,-41,1.93,3);quay('taxi',-17,-5,across,1);
  quay('boxTruck',57,-91,-1.68,1);quay('forklift',39,-87,-.2,2);
@@ -143,29 +143,30 @@ function garrisons(base,post){
 function industries(works,mill,dam,mine){
  for(const row of [
   ['excavator',19,15,-1.38,0],['bulldozer',-2.21,13.65,.15,3],
-  ['forklift',4,13,-.16,1],['dumpTruck',-29,11,1.36,1],
+  ['forklift',4,13,-.37,1,{job:'forkLoad'}],['dumpTruck',-29,11,1.36,1,{job:'gravelLoad'}],
   ['sideTruck',-42,14.1,-1.02,2],['forklift',-24,9,.42,3],
   ['sideVan',27,-28,1.27,3],['fuelTruck',54,-27,-1.4,1],
-  ['dumpTruck',-10,-38,1.23,3],['excavator',-49,-21,.45,2],
-  ['forklift',71,9,.41,0],['fireEngine',100,23,.16,3],
+  ['dumpTruck',-10,-38,1.23,3],['excavator',-59.5,-28.5,-1.94,2,{job:'digSite'}],
+  ['forklift',71,9,.41,0,{job:'forkLoad'}],['fireEngine',100,23,.16,3],
   ['boxTruck',49,27,-1.37,2],['pickup',63,23,.1,1],
-  ['bulldozer',-37,43,-.14,0],['dumpTruck',-23,57,1.7,3],
-  ['forklift',15,57,.12,2],['boxTruck',26,59,-1.52,0],
+  ['bulldozer',-37,42,-.17,0,{job:'bladeHeap'}],['dumpTruck',-23,57,1.7,3],
+  ['forklift',15,57,.12,2,{job:'forkLoad'}],['boxTruck',26,59,-1.52,0],
   ['armyTruck',75,58,-1.35,3],['smashedCar',-53,74,.18,3],
   ['fallenBike',-67,67,.5,0],['pickup',-58,67,-.15,2]
  ])works(...row);
  for(const row of [
   ['logTruck',-30,-3.5,1.48,0],['logTruck',31,-27.5,-1.26,3],
-  ['forklift',-12,-.6,.31,2],['forklift',3,5,-1.2,0],
+  ['forklift',-12,-.6,.31,2,{job:'forkLoad'}],['forklift',3,5,-1.2,0],
   ['pickup',-2,33,-.4,3],['boxTruck',-31,24,1.43,1],
-  ['excavator',-55,-12,-.12,2],['bulldozer',-48,-37,.6,0],
+  ['excavator',-55,-12,-.12,2],['bulldozer',-48,-37,-.82,0,{job:'bladeHeap'}],
   ['logTruck',59,9,-1.06,1],['pickup',38,39,.51,0],
-  ['forklift',18,-4,1.62,3]
+  ['forklift',18,-4,1.62,3,{job:'forkLoad'}]
  ])mill(...row);
  dam('pickup',87,32,-.12,3);dam('deliveryVan',71,55,1.72,0);
- dam('excavator',90,19,.27,3);dam('dumpTruck',-111,7,-1.46,1);
- mine('excavator',12,10.6,-.39,1);mine('bulldozer',-12.6,15.2,1.32,0);
- mine('dumpTruck',5.6,22.5,1.37,3);mine('dumpTruck',-17.6,25,-.73,1);
+ dam('excavator',90,19,.27,3);dam('dumpTruck',-111,7,-1.46,1,{job:'gravelLoad'});
+ mine('excavator',15.5,7.4,.99,1,{job:'digSite'});
+ mine('bulldozer',-14.6,13.7,1.23,0,{job:'bladeHeap'});
+ mine('dumpTruck',19.6,-1,1.36,3,{job:'gravelLoad'});mine('dumpTruck',-17.6,25,-.73,1);
  mine('pickup',-12.6,4.6,-.2,2);
 }
 

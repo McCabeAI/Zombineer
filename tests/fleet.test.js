@@ -4,10 +4,12 @@ import {Box3,Matrix4,Triangle,Vector3} from 'three';
 import {createKit} from '../src/kit.js';
 import {scenery,extras} from '../src/scenery.js';
 import {fleet,vehicleSizes,vehicleModels,nearVehicle,makeFleet} from '../src/fleet.js';
+import {machineryDistance} from '../src/roadside.js';
+import {fieldLanes} from '../src/field-lanes.js';
 import {TILE} from '../src/valley.js';
 import {regionChunk} from '../src/wilds.js';
 import {box,intersects} from '../src/districts.js';
-import {waterline,settlements,sites} from '../src/region.js';
+import {waterline,settlements,sites,eachLink,groundRoads,villagePoint} from '../src/region.js';
 import {byways} from '../src/landmarks.js';
 import {orchard} from '../src/orchard.mjs';
 import {paddock} from '../src/paddock.mjs';
@@ -55,7 +57,7 @@ test('parking is deterministic and follows the uses of the sites',()=>{
  const types=area=>vehicles.filter(p=>p.area===area).map(p=>p.type);
  for(const p of settlements){
   assert(types(p.id).length>4,p.name);
-  if(p.kind==='village')assert(types(p.id).includes('farmTractor'),p.name);
+  if(p.kind==='village')assert.equal(types(p.id).includes('farmTractor'),hypot(p.x,p.z)>machineryDistance,p.name);
   if(p.kind==='town')assert(types(p.id).includes('policeCar'),p.name);
  }
  for(const [area,list] of Object.entries({
@@ -113,7 +115,11 @@ test('the whole parked footprint is dry, separate from other vehicles and clear 
   // Only the authored collision can close the usual 15 cm parking gap.
   // Never permit a body to intersect, even there.
   b.pileup=p.scene==='pileup';
-  assert(occupied.every(q=>!intersects(b,q,b.pileup&&q.pileup ? .005 : .15)),p.area+' '+p.type);
+  b.rig=p.rig;
+  assert(occupied.every(q=>{
+   const gap=b.rig&&b.rig===q.rig ? 0 : b.pileup&&q.pileup ? .005 : .15;
+   return !intersects(b,q,gap);
+  }),p.area+' '+p.type);
   occupied.push(b);
   for(let i=floor((p.x-b.rad-5)/TILE);i<=floor((p.x+b.rad+5)/TILE);i++)
    for(let j=floor((p.z-b.rad-5)/TILE);j<=floor((p.z+b.rad+5)/TILE);j++)
@@ -143,6 +149,9 @@ test('vehicle envelopes clear solid geometry at authored locations',()=>{
   const bounds=new Box3(new Vector3(-w/2,.15,-d/2),new Vector3(w/2,h,d/2));
   const inv=new Matrix4().makeRotationY(-p.yaw);
   for(const q of obstacles){
+   // The trailer shares its tractor's field. Only the machine doing this
+   // job can touch its material, such as the load resting on its forks.
+   if(q.machine===p||p.rig&&q.machine?.rig===p.rig)continue;
    const dx=q.x-p.x,dz=q.z-p.z;
    if(abs(dx)>(q.site?96:22)||abs(dz)>(q.site?96:22))continue;
    const g=cached(q),r=g.boundingSphere.radius*q.scale+hypot(w,d)/2;
@@ -164,4 +173,60 @@ test('vehicle envelopes clear solid geometry at authored locations',()=>{
  }
  for(const g of cache.values())g.dispose();
  assert.deepEqual(conflicts,[]);
+});
+
+test('valuable machinery takes a journey from Camp and some crews left work unfinished',()=>{
+ const types=['farmTractor','harvester','dumpTruck','excavator','bulldozer','forklift','flatbed','cultivator'];
+ const equipment=vehicles.filter(p=>types.includes(p.type));
+ for(const p of equipment)assert(hypot(p.x-sites.camp.x,p.z-sites.camp.z)>=24000,p.area+' '+p.type);
+ for(const type of types){
+  const group=equipment.filter(p=>p.type===type);
+  assert(group.some(p=>p.job||p.rig)&&group.some(p=>!p.job&&!p.rig),type);
+ }
+ assert(equipment.filter(p=>p.job||p.rig).length>equipment.length/2);
+ for(const id of ['brook','fern'])assert(vehicles.some(p=>p.area===id&&p.type==='pickup'));
+});
+
+test('tractor drawbars meet separate implements at matching height and heading',()=>{
+ const rigs=Object.groupBy(vehicles.filter(p=>p.rig),p=>p.rig);
+ for(const pair of Object.values(rigs)){
+  assert.equal(pair.length,2);
+  const [t,i]=pair;
+  assert.equal(t.type,'farmTractor');
+  assert(['flatbed','cultivator'].includes(i.type));
+  assert.equal(t.yaw,i.yaw);
+  const d=(vehicleSizes[t.type][1]+vehicleSizes[i.type][1])*.5;
+  assert(hypot(i.x-t.x+d*Math.sin(t.yaw),i.z-t.z+d*Math.cos(t.yaw))<.001);
+  for(const p of pair)for(let lod=0;lod<3;lod++){
+   const g=mesh(p.type,p.variant,lod),a=g.attributes.position;
+   const tip=(p===t?-1:1)*vehicleSizes[p.type][1]/2;
+   let closest=Infinity;
+   for(let n=0;n<a.count;n++){
+    if(abs(a.getX(n))<.2&&abs(a.getY(n)-.55)<.11)
+     closest=Math.min(closest,abs(a.getZ(n)-tip));
+   }
+   assert(closest<.002,p.type);
+   g.dispose();
+  }
+ }
+});
+
+test('worked plots have farm access, stay off regional roads and leave other vehicles clear',()=>{
+ for(const [id,field] of Object.entries(fieldLanes)){
+  const [gx,gz]=villagePoint(sites[id],...field.gate);
+  const job=fleet.jobs.find(p=>p.machine.area===id&&p.type===field.crop);
+  assert(job&&hypot(gx-job.x,gz-job.z)<15,id);
+  assert(groundRoads.some(([,,x,z])=>x===gx&&z===gz));
+ }
+ for(const {pad,machine} of fleet.jobs){
+  if(!pad)continue;
+  for(const u of [-pad.w,pad.w])for(const v of [-pad.d,pad.d])
+   assert(waterline(pad.x+u*pad.c+v*pad.s,pad.z-u*pad.s+v*pad.c)>0);
+  for(const [x,z,u,v,w] of eachLink)
+   assert(!intersects(pad,box((x+u)/2,(z+v)/2,Math.atan2(u-x,v-z),w,hypot(u-x,v-z)/2)),machine.area);
+  for(const p of vehicles){
+   if(p===machine||p.rig&&p.rig===machine.rig)continue;
+   assert(!intersects(pad,box(p.x,p.z,p.yaw,...vehicleSizes[p.type].map(n=>n/2))),machine.area);
+  }
+ }
 });

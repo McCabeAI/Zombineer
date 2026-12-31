@@ -118,7 +118,9 @@ export function canvasWorld(canvas){
     }
     // The lantern is built on the angled deck. Composite it after that
     // deck even when the last pier segment's center is closer to the camera.
-    const depth=type==='light'?z+7:type==='bridge'?z-1:z;
+    // Draw the worked soil below both halves of a tractor rig. Draw loads
+    // after their carrier even when both have the same anchor.
+    const depth=p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z;
     items.push({x,y:z*RISE,depth,sprite,size});
     const offset=([a,b,c])=>[x+(a*Math.cos(yaw)+c*Math.sin(yaw))*size,b*size,z+(c*Math.cos(yaw)-a*Math.sin(yaw))*size];
     if(s>2.5&&(type==='mill'||type==='windmill')){

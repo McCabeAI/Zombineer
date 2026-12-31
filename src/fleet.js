@@ -1,5 +1,7 @@
 // Vehicles are scenery. Store one pose per vehicle, shared by the mesh,
 // software renderer, contact shadows and the vegetation clearance check.
+import {implementModels,implementSizes} from './implements.js';
+import {workScene} from './worksites.js';
 import {motorModels,motorSizes} from './motorpool.js';
 import {machineModels,machineSizes} from './machinery.js';
 import {serviceModels,serviceSizes} from './service-fleet.js';
@@ -12,8 +14,8 @@ import {box,intersects} from './districts.js';
 import {waterline} from './region.js';
 import {TILE,rng} from './valley.js';
 
-export const vehicleModels={...motorModels,...machineModels,...serviceModels,...crashModels,...rolledModels,...wreckModels};
-export const vehicleSizes={...motorSizes,...machineSizes,...serviceSizes,...crashSizes,...rolledSizes,...wreckSizes};
+export const vehicleModels={...implementModels,...motorModels,...machineModels,...serviceModels,...crashModels,...rolledModels,...wreckModels};
+export const vehicleSizes={...implementSizes,...motorSizes,...machineSizes,...serviceSizes,...crashSizes,...rolledSizes,...wreckSizes};
 export const vehicleShadows=Object.fromEntries(Object.entries(vehicleSizes)
  .map(([type,[w,d]])=>[type,[w*.74,d*.61]]));
 
@@ -61,31 +63,43 @@ const empty=[];
 export function makeFleet(){
  const vehicles=[],tiles=new Map();
  const inTile=(i,j)=>tiles.get(key(i,j))||empty;
- function park(area,type,x,z,yaw,variant,{scene,heading,shoulder}={}){
+ function reserve(b){
+  // Include the margins of neighbouring tiles and the largest natural rocks.
+  const {x,z}=b,r=b.rad+20;
+  for(let i=tile(x-r);i<=tile(x+r);i++)for(let j=tile(z-r);j<=tile(z+r);j++){
+   const id=key(i,j);
+   if(!tiles.has(id))tiles.set(id,[]);
+   tiles.get(id).push(b);
+  }
+ }
+ function park(area,type,x,z,yaw,variant,{scene,heading,shoulder,job,rig}={}){
   if(!scene)type=roadsideDamage(area,type,x,z);
   const [w,d]=vehicleSizes[type],b=box(x,z,yaw,w/2,d/2);
   if(waterline(x,z)<b.rad+1)return false;
   // At a collision bumpers can be just centimetres apart. Keep the
   // wider gap elsewhere, including around the emergency response.
   const contact=scene==='pileup'&&['sideTruck','smashedCar','sideCar','roofCar','stationWagon'].includes(type);
-  if(inTile(tile(x),tile(z)).some(a=>intersects(a,b,contact&&a.contact ? .005 : .18)))return false;
+  // Only the two halves of the same hitch may meet edge to edge.
+  for(const a of inTile(tile(x),tile(z))){
+   const gap=rig&&rig===a.rig ? 0 : contact&&a.contact ? .005 : .18;
+   if(intersects(a,b,gap))return false;
+  }
+  if(rig)b.rig=rig;
   b.contact=contact;
   const p={area,type,x,z,yaw,variant,...appearance(type,variant),scale:1,vehicle:true,unlisted:true};
   if(scene)p.scene=scene;
+  if(job)p.job=job;
+  if(rig)p.rig=rig;
   if(heading!==undefined&&p.pose!=='upright')p.approach={heading,shoulder};
   vehicles.push(p);
-  // Cover neighbouring vehicle centres and even the largest natural rocks.
-  const r=b.rad+20;
-  for(let i=tile(x-r);i<=tile(x+r);i++)for(let j=tile(z-r);j<=tile(z+r);j++){
-   const id=key(i,j);
-   if(!tiles.has(id))tiles.set(id,[]);
-   tiles.get(id).push(b);
-  }
+  reserve(b);
   return true;
  }
  parkAtSites(park);
  parkAlongRoads(park,vehicleSizes);
- return {vehicles,inTile};
+ const jobs=vehicles.filter(p=>p.job).map(workScene);
+ for(const job of jobs)if(job.pad)reserve(job.pad);
+ return {vehicles,inTile,jobs};
 }
 export const fleet=makeFleet();
 export function nearVehicle(boxes,x,z,r){

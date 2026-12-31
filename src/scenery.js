@@ -1,3 +1,4 @@
+import {workModels} from './worksites.js';
 import {parkPlaces} from './campground.js';
 import {buildings,settlements} from './region.js';
 import {terrainModels} from './geology.js';
@@ -7,7 +8,7 @@ import {weather} from './decay.js';
 
 import {fleet,vehicleModels} from './fleet.js';
 
-export const extras={...vehicleModels,...terrainModels,...urbanModels,...landmarkModels};
+export const extras={...workModels,...vehicleModels,...terrainModels,...urbanModels,...landmarkModels};
 // The original plans still consume the same seeds and reserve all their
 // footprints. The fleet supplies complete vehicles in place of placeholder props.
 const props=new Set(['car','tractor','cargo','logs','sign','litter','bench','lamp']);
@@ -18,4 +19,4 @@ for(const site of settlements){
   if(!props.has(p.type))scenery.push(weather({...p,x:p.x+site.x,z:p.z+site.z}));
  }
 }
-scenery.push(...landmarkBuildings,...parkPlaces,...byways.buildings,...fleet.vehicles);
+scenery.push(...landmarkBuildings,...parkPlaces,...byways.buildings,...fleet.jobs,...fleet.vehicles);

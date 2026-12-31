@@ -28,6 +28,12 @@ From **City**, follow the main road about 270 m east. An overturned box truck li
 
 Zoom in at **City** for taxis, buses and emergency vehicles. Follow the road east toward the military base and port. At **Town**, look between the barns and the fields for farm equipment. **Region → Sites** leads to the lumber mill, factories, fuel stops and outpost. The position and condition of each vehicle stay fixed across reloads.
 
+### Jobs left unfinished
+
+At **Town**, follow the farm lane west from Briar’s larger barnyard. A tractor has a flatbed loaded with hay. The lane bends toward a combine stopped between standing grain and stubble. At **Region → Sites → Oak Hollow**, look west of the barns for a tractor with its cultivator in the soil. **Slate** has an unhitched trailer. These are separate stationary models. Towing and harvesting are outside this pass.
+
+At **Region → Mine**, look on either side of the entrance for the bulldozer, excavation and dump trucks. In **Lowford Works**, follow the loop west past the crane to see the foundation cut near the houses. The nearer farms in **Alder Brook** and **Fernwick** still have ordinary vehicles. Tractors, combines, implements, excavators, bulldozers, dump trucks and forklifts all sit at least 24 km from Camp in this layout.
+
 ## Play offline
 
 Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js, its license, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.

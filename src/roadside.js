@@ -1,3 +1,4 @@
+import {fieldLanes} from './field-lanes.js';
 import {rng} from './valley.js';
 import {along,byLink,crossing,distance,eachLink,settlements,sites,tracks,villagePoint,waterline} from './region.js';
 import {district,box,intersects} from './districts.js';
@@ -43,13 +44,36 @@ function curbs(p,park,sizes){
  }
 }
 
-function village(p,park){
+// The nearer farms still have pickups, but the first heavy equipment is
+// beyond a half-day walk. Keep the same traffic seed at the later stops.
+export const machineryDistance=24000;
+
+function village(p,park,sizes){
  const random=rng(p.x+371*p.z),farm=['town','croft','hollow','brook','reed','fern'].includes(p.id);
- const put=(type,x,z,yaw,v=finish(random))=>park(p.id,type,...villagePoint(p,x,z),yaw+(p.yaw||0),v);
- // Machinery occupies the old tractor clearings beside the two barn aprons.
- put('farmTractor',55.88,-86.67,-.63);
- if(farm)put('harvester',109.55,-85.45,.135);
- if(random()<.74)put(farm?'farmTractor':'pickup',123.04,-74.42,-.77);
+ const put=(type,x,z,yaw,v=finish(random),opt)=>park(p.id,type,...villagePoint(p,x,z),yaw+(p.yaw||0),v,opt);
+ const pull=(x,z,a,v,implement,paint,job)=>{
+  const rig=p.id+'-'+implement;
+  // Leave only numerical clearance at the pin. No shared collision box.
+  const reach=(sizes.farmTractor[1]+sizes[implement][1])*.5+.00001;
+  put('farmTractor',x,z,a,v,{job,rig});
+  put(implement,x-sin(a)*reach,z-cos(a)*reach,a,paint,{rig});
+ };
+ const tractor=finish(random),combine=farm?finish(random):null;
+ const near=hypot(p.x,p.z)<machineryDistance;
+ const field=fieldLanes[p.id];
+ if(near)put('pickup',55.88,-86.67,-.63,tractor);
+ else{
+  if(field?.crop==='halfPlowed')pull(field.x,field.z,field.yaw,tractor,'cultivator',p.id==='pine'?2:0,field.crop);
+  else if(p.id==='town')pull(60.2,-82.36,1.66,0,'flatbed',2);
+  else if(p.id==='croft')pull(34,-81.0,-1.57,1,'flatbed',0);
+  else if(p.id==='aspen')pull(118.44,-71.5,-.07,2,'flatbed',1);
+  else put('farmTractor',55.88,-86.67,-.63,tractor);
+  if(field?.crop==='halfReaped')put('harvester',field.x,field.z,field.yaw,combine,{job:field.crop});
+  else if(farm)put('harvester',109.55,-85.45,.135,combine);
+  if(p.id==='slate')put('flatbed',54,-81.95,1.61,3);
+  if(p.id==='reed')put('cultivator',110.1,-86.12,-.27,2);
+ }
+ if(random()<.74)put(farm&&!near?'farmTractor':'pickup',123.04,-74.42,-.77);
  if(random()<.66)put('pickup',118.4,-87.1,.25);
  const runabout=choose(random,rural),v=finish(random);
  if(p.id==='pine')put('roofCar',97.4,-62.7,1.89,3);
@@ -88,9 +112,12 @@ function verges(park){
    for(const [i,type] of line.entries()){
     const t=i*11.8,j=side*((trunk?3.56:2.86)+random()*1.8-.12);
     const yaw=angle+(side<0?PI:0)+(random()-.5)*(line.length===1?.63:.34);
-    park(trunk?'highway':'county',type,x+t*sin(angle)+j*cos(angle),
-      z+t*cos(angle)-j*sin(angle),yaw,i===1&&line.length===3?3:finish(random),
-      {heading:angle+(side<0?PI:0),shoulder:abs(j)-(trunk?1.75:1.4)});
+    const u=x+t*sin(angle)+j*cos(angle),v=z+t*cos(angle)-j*sin(angle);
+   const body=type==='dumpTruck'&&hypot(u,v)<machineryDistance?'deliveryVan':type;
+   const paint=i===1&&line.length===3?3:finish(random);
+   const job=body==='dumpTruck'&&paint!==3?'gravelLoad':undefined;
+   park(trunk?'highway':'county',body,u,v,yaw,paint,
+      {job,heading:angle+(side<0?PI:0),shoulder:abs(j)-(trunk?1.75:1.4)});
    }
   }
  }
@@ -106,7 +133,7 @@ function verges(park){
 
 export function parkAlongRoads(park,sizes){
  for(const p of settlements){
-  if(p.kind==='village')village(p,park);
+  if(p.kind==='village')village(p,park,sizes);
   else curbs(p,park,sizes);
  }
  // A westbound box truck rolled across both lanes outside Eastport.
