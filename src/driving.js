@@ -14,9 +14,21 @@ const el=id=>document.getElementById(id);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const door=(p,side)=>({x:p.x+side*1.8*Math.cos(p.yaw),z:p.z-side*1.8*Math.sin(p.yaw)});
 const screen=(p,{cam,w,h},height=0)=>[w/2+(p.x-cam.x)*cam.zoom,h/2+((p.z-cam.z)*RISE-height*RUN)*cam.zoom];
+const goldRadius=s=>Math.max(12,s*.83);
+const pinOffset=13;
+
+// Use one continuous target from the number above the helmet to the near
+// edge of the ring. Keep it finger-sized even in the city overview.
+export function hitsSurvivor(person,dims,x,y){
+ const [cx,feet]=screen(person,dims);
+ const [,top]=screen(person,dims,1.9);
+ const r=goldRadius(dims.cam.zoom);
+ return Math.abs(x-cx)<=Math.max(32,r+9)&&y>=top-pinOffset-24&&y<=feet+Math.max(22,r*.67+10);
+}
 
 export function drivingTest(view,camera,invalidate){
  const section=el('drive-test'),hud=el('drive-hud'),center=el('center-drive');
+ const pick=el('pick-survivor');
  const overlay=document.createElement('canvas');
  overlay.setAttribute('aria-hidden','true');
  const vehicles=fleet.vehicles.filter(within);
@@ -33,6 +45,7 @@ export function drivingTest(view,camera,invalidate){
   const name=labels[chosen?.type];
   const title='Eastport  ·  ';
   hud.dataset.phase=phase;
+  pick.hidden=phase!=='person';
   center.setAttribute('aria-pressed',String(following));
   if(phase==='person')message(title+'1 / 3','Tap the survivor',notice||'Look for the yellow hard hat');
   if(phase==='car')message(title+'2 / 3','Tap a working car',notice||(!cars.some(ready)?'No working cars. Exit and adjust Vehicles.':ready(taxi)?'Choose a car with a green check':'Find a green check in City view'));
@@ -45,6 +58,10 @@ export function drivingTest(view,camera,invalidate){
  function set(next,note=''){
   phase=next;notice=note;dirty=true;status();
  }
+ function selectSurvivor(){
+  if(phase==='person'&&actors.person)set('car');
+ }
+ pick.onclick=selectSurvivor;
  const home=()=>({x:taxi.x,z:taxi.z+1,zoom:Math.min(26,view().w/18,view().h/19)});
  function reset(){
   actors.moved.clear();walk=ride=chosen=goal=null;
@@ -93,7 +110,7 @@ export function drivingTest(view,camera,invalidate){
    const dv=Math.max(0,Math.abs(dx*sn+dz*c)-d*.5);
    const miss=Math.hypot(du,dv)*s;
    const [mx,my]=screen(q,dims,1.8);
-   const score=Math.min(miss+.03*Math.hypot(x-u,y-v),ready(p)&&cars.includes(p)?Math.hypot(x-mx,y-my+12):Infinity);
+   const score=Math.min(miss+.03*Math.hypot(x-u,y-v),ready(p)&&cars.includes(p)?Math.hypot(x-mx,y-my+pinOffset):Infinity);
    if(score<best&&score<Math.max(19,s*.6)){best=score;car=p}
   }
   if(!car)return set('car','Tap a car with a green check');
@@ -126,10 +143,8 @@ export function drivingTest(view,camera,invalidate){
  function tap(x,y){
   const dims=view(),{w,h,cam}=dims;
   if(phase==='person'){
-   const [u,v]=screen(actors.person,dims,.85);
-   const [a,b]=screen(actors.person,dims,1.9);
-   if(Math.hypot(u-x,v-y)<=Math.max(26,cam.zoom)||Math.hypot(a-x,b-14-y)<24)set('car');
-   else set('person','Tap the survivor inside the gold ring');
+   if(hitsSurvivor(actors.person,dims,x,y))selectSurvivor();
+   else set('person','Tap the gold ring or use Select survivor');
   }else if(phase==='car')selectCar(x,y);
   else if(phase==='destination'||phase==='arrived'){
    const p=worldAt(cam,x,y,w,h);
@@ -184,7 +199,7 @@ export function drivingTest(view,camera,invalidate){
    g.lineWidth=5;g.strokeStyle=ink;g.stroke();g.lineWidth=2.5;g.strokeStyle=color;g.stroke();
   }
   function pin(p,color,icon,height){
-   const [x,v]=screen(p,dims,height),y=v-13;
+   const [x,v]=screen(p,dims,height),y=v-pinOffset;
    g.beginPath();g.arc(x,y,11,0,Math.PI*2);g.fillStyle=color;g.fill();
    g.strokeStyle=ink;g.lineWidth=2;g.stroke();
    g.fillStyle=ink;
@@ -213,7 +228,7 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='driving')line(ride,mint,false);
   if(walk)line(walk,gold,true);
   if(actors.person){
-   ring(actors.person,gold,Math.max(12,s*.83));
+   ring(actors.person,gold,goldRadius(s));
    if(phase==='person')pin(actors.person,gold,'1',1.9);
   }
   if(phase==='car')for(const p of cars)if(ready(p)){

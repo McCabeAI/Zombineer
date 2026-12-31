@@ -8,7 +8,7 @@ This build tests scenery, scale and camera controls. The proposed 120 km road ta
 
 ## Eastport drive test
 
-Open this branch’s standalone `index.html` and choose **Drive test** at Camp. Tap the survivor in the gold ring, tap a car with a green check, then tap a destination. You can choose the destination while the survivor walks to the car. The default settings give you a taxi beside the survivor and a sedan farther north. Changing the car mix can leave Eastport without a working car.
+Choose **Drive test** at Camp. Tap the survivor, the gold ring or the number above the hard hat. You can also use **Select survivor** at the bottom. Tap a car with a green check, then a destination. You can choose the destination while the survivor walks to the car. The default settings give you a taxi beside the survivor and a sedan farther north. Changing the car mix can leave Eastport without a working car.
 
 **City view** shows the test area. Try the highway on the far right to see how the driver handles the pileup. The route planner compares estimated travel time on roads and open ground and avoids obstacles. A blocked tap can move the stop up to 10 m. Turns, acceleration and braking affect the trip time.
 

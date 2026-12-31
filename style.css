@@ -188,7 +188,8 @@ aside button{font-size:14px;padding:0 17px;min-height:40px}
  position:absolute;right:var(--right);top:max(14px,env(safe-area-inset-top));min-width:116px;
  z-index:1;border-radius:14px;font-size:14px;padding:0 12px;border:2px solid #172e30
 }
-#test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 56px);color:#432b1c;text-shadow:0 1px #fff3;
+#test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 56px)}
+#test-drive,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728}
 #test-drive svg{width:23px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
 main:has(#route:not([hidden])) #test-drive,.testing :is(nav,#vehicles,#test-drive,#condition-marks,#route){display:none}
@@ -208,12 +209,14 @@ main:has(#route:not([hidden])) #test-drive,.testing :is(nav,#vehicles,#test-driv
 #drive-detail{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
 .drive-actions{display:flex;gap:6px}
 .drive-actions button{flex:1;font-size:14px;border-radius:10px;min-height:42px}
-.drive-actions button:first-child{flex:1.25}
+#overview-drive{flex:1.25}
+#pick-survivor{flex:1.45;line-height:1.05}
 .testing #zoom,.testing #ruler{bottom:calc(var(--bot) + 158px)}
 @media(min-width:600px){
  #drive-hud{width:min(554px,100% - 200px);display:flex;align-items:center;justify-content:space-between;gap:9px}
  .drive-info{padding-bottom:0}
  .drive-actions button{white-space:nowrap;min-width:56px;padding:0 10px}
+ #pick-survivor{white-space:normal;min-width:78px;max-width:96px}
  .testing #zoom,.testing #ruler{bottom:var(--bot)}
 }
 @media(max-height:540px){

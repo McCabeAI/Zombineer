@@ -72,6 +72,9 @@ export function controller(canvas,update,hit=()=>null,trial=null){
  const held=new Map(),keys=new Set();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const position=()=>fingers([...held.values()]);
+ // Keep a driving tap anchored at first contact until it becomes a drag.
+ // The ordinary camera still uses its original mouse and map thresholds.
+ const driveTouch=e=>trial?.active&&e.pointerType==='touch';
  function apply(next,travel=false){
    cam=inside(trial?.active?trial.bound(next,w,h):next,w,h);update(cam,place,w,h,travel);
  }
@@ -99,7 +102,7 @@ export function controller(canvas,update,hit=()=>null,trial=null){
  }
  canvas.addEventListener('pointerdown',e=>{
    if(e.button!==0||held.size>=2)return;
-   canvas.setPointerCapture(e.pointerId);
+   if(!canvas.hasPointerCapture(e.pointerId))canvas.setPointerCapture(e.pointerId);
    held.set(e.pointerId,{x:e.clientX,y:e.clientY});
    if(held.size>1)lastTap=null;
    animation=null;reset();
@@ -109,14 +112,16 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    held.set(e.pointerId,{x:e.clientX,y:e.clientY});
    const pt=position();
    travel=Math.max(travel,Math.hypot(pt.x-base.at.x,pt.y-base.at.y));
-   if(travel>2){
+   if(driveTouch(e)?travel>=14:travel>2){
     if(trial?.active)trial.detach();
     cancel();apply(moveCamera(base.cam,base.at,pt,w,h));
    }
  });
  function end(e){
    if(!held.has(e.pointerId))return;
-   const point=held.get(e.pointerId),canTap=held.size===1&&travel<5&&e.type==='pointerup';
+   const touch=driveTouch(e),point=touch?base.at:held.get(e.pointerId);
+   const canTap=held.size===1&&e.type==='pointerup'&&
+     (touch?Math.max(travel,Math.hypot(e.clientX-point.x,e.clientY-point.y))<14:travel<5);
    held.delete(e.pointerId);
    if(canTap){
     const dest=hit(point.x,point.y);
