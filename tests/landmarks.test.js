@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {nearCamp} from '../src/region.js';
 import {landmarks,plots,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
-import {sites,waterline,eachLink,byLink,crossing} from '../src/region.js';
+import {sites,waterline,eachLink,byLink,crossing,hydro} from '../src/region.js';
 import {TILE} from '../src/valley.js';
 import {weather} from '../src/decay.js';
 import {scenery} from '../src/scenery.js';
@@ -46,8 +46,35 @@ test('trees return outside the irregular footprints but never grow on the lots o
  }
 });
 
+// The dam is the one place where the road passes above other meshes.
+// Clip each triangle to the two kerbs. Along an edge the ramp height is
+// piecewise linear and concave, so only the clipped endpoints can be worst.
+function belowCrest(p,geo){
+ const s=Math.sin(p.yaw)*p.scale,c=Math.cos(p.yaw)*p.scale;
+ const pos=geo.attributes.position.array,index=geo.index.array;
+ const half=5.85/2;
+ function check(x,y){
+  const deck=16.459-Math.max(0,Math.abs(x)-56)*16.4/56;
+  assert(Math.abs(x)<=112&&y<deck,p.type+' protrudes through crest at '+x);
+ }
+ const points=[];
+ for(let i=0;i<pos.length;i+=3){
+  const x=p.x-hydro.x+c*pos[i]+s*pos[i+2],y=p.scale*pos[i+1];
+  const z=p.z-hydro.z+6-s*pos[i]+c*pos[i+2];
+  points.push([x,y,z]);
+  if(Math.abs(z)<=half)check(x,y);
+ }
+ for(let i=0;i<index.length;i+=3)for(let j=0;j<3;j++){
+  const [x,y,z]=points[index[i+j]],[a,b,d]=points[index[i+(j+1)%3]];
+  for(const edge of [-half,half]){
+   const t=(edge-z)/(d-z);
+   if(t>0&&t<1)check(x+t*(a-x),y+t*(b-y));
+  }
+ }
+}
+
 test('landmark meshes render at every detail level inside their reserved sites',()=>{
- const bounds=new Map();
+ const bounds=new Map(),below=new Map();
  for(const p of landmarkBuildings){
   const site=plots.find(q=>p.site===q.id);
   for(let l=0;l<3;l++){
@@ -57,17 +84,26 @@ test('landmark meshes render at every detail level inside their reserved sites',
     const geo=k.finish();geo.computeBoundingBox();
     assert(geo.index.count>0&&geo.index.count%3===0,key);
     for(const a of Object.values(geo.attributes))assert(a.array.every(Number.isFinite),key);
-    bounds.set(key,geo.boundingBox);geo.dispose();
+    bounds.set(key,geo.boundingBox);
+    if(p.site==='dam'&&['rockBank','penstock'].includes(p.type))below.set(key,geo);
+    else geo.dispose();
    }
    const {min,max}=bounds.get(key);
+   const buried=p.site==='dam'&&below.has(key);
+   if(buried)belowCrest(p,below.get(key));
    const s=Math.sin(p.yaw)*p.scale,c=Math.cos(p.yaw)*p.scale;
    for(const x of [min.x,max.x])for(const z of [min.z,max.z]){
     const X=p.x+c*x+s*z,Z=p.z-s*x+c*z;
     assert(inLot(site,X,Z,.01),key+' outside '+p.site);
+    if(buried&&Math.abs(X-hydro.x)<=112&&Math.abs(Z-hydro.z+6)<=2.925)continue;
+    // The right ramp's outer kerb meets the bend onto the apron.
+    if(p.site==='dam'&&p.type==='crestRamp'&&p.variant===1&&
+       Math.abs(X-hydro.x-112)<1&&Math.abs(Z-hydro.z+6)<3.61)continue;
     assert(!byLink(X,Z,eachLink,0),key+' on the road at '+p.site);
    }
   }
  }
+ for(const geo of below.values())geo.dispose();
 });
 
 test('the rendered map has no loose props and building damage persists at each address',()=>{

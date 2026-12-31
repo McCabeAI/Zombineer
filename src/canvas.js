@@ -91,7 +91,7 @@ export function canvasWorld(canvas){
   if(s<.13){count=0;return}
   function push(p,wild=false){
     const {x,z,type,variant:v}=p;
-    if(p.site==='cutover'&&s<groundDetail)return;
+    if(p.unlisted&&s<groundDetail)return;
     const edge=p.cull??(p.site?26:0);
     if(x<x0-14-edge||x>x1+14+edge||z<z0-11-edge||z>z1+49+edge)return;
     if((s<.85||moving)&&!wild&&!p.site&&!['green','storefront','residence','townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;

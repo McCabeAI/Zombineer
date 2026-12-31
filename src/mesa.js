@@ -6,15 +6,16 @@ const {PI,sin,cos}=Math, both=[-1,1];
 const cream='#f3dfad', buff='#c8b690', sand='#e0cea5', cement='#a4937b',
  iron='#39494d', steel='#708284', blue='#467789', brass='#dd9938', rust='#995132',
  olive='#74814e', dark='#21252c', glass='#274559', soot='#594333';
-const w=184,d=146;
+const w=580,d=440;
 const roads=[
  [[67,5],[57,5],[47,10],[31,10],[18,8],[-7,8],[-23,12],[-40,9],[-55,2],[-61,2]],
  [[-7,8],[-7,-9]], [[-40,9],[-40,-1],[-55,-1],[-61,2],[-66,3]],
  [[-40,9],[-27,30],[-13,35],[20,33],[39,30],[49,21],[47,10]],
  [[-12,35],[-12,27]],[[46,13],[56,21],[61,21]],[[23,9],[23,1]]
 ];
-const path=[[w/2,0],[83,.3],[74,4],[67,5]];
-const paths=[...roads,path,[[67,5],[61,10],[64,15],[71,15],[75,11],[74,4]]];
+export const approach=[[w/2,0],[255,0],[235,9],[217,31],[200,43],[182,45],
+ [168,37],[146,10],[133,1],[115,-5],[98,-4],[83,.3],[74,4],[67,5]];
+const paths=[...roads,approach,[[67,5],[61,10],[64,15],[71,15],[75,11],[74,4]]];
 const links=paths.flatMap(l=>l.slice(1).map(([x,z],i)=>{
  const [u,v]=l[i],a=x-u,b=z-v;
  return [u,v,a,b,a*a+b*b];
@@ -52,7 +53,38 @@ for(const [x,z,a,n] of [[-72,29,.12,4],[-51,24,.12,3],[-26,43,-.11,4],[-5,44,-.1
   add('solarRack',x+8.1*i*sin(a),z+8.1*i*cos(a),broken?2:i%2,a);
  }
 }
+// A tilted seam splits into two ridges. The inside bends overlap in
+// profile so that the road disappears twice before it reaches the gate.
+const ridges=[
+ [-230,-54,1.9,.4,2],[-206,-73,2.6,.37,1],[-168,-88,3.45,.1,2],
+ [-131,-104,4.3,.68,0],[-86,-129,4.1,.33,1],[-49,-142,4.6,.27,0],
+ [-3,-137,4.95,-.23,1],[39,-124,4.22,.2,0],[92,-106,4.54,-.65,1],
+ [124,-92,4.15,-.24,0],[158,-74,3.1,-.56,1],[198,-58,2.8,.2,2],
+ [235,-46,1.9,-.18,0],[259,-37,1.07,.43,2],
+ [-98,-72,3.6,.54,2],[-48,-91,3.28,-.18,0],[-4,-85,3.3,.06,2],
+ [34,-82,3.2,-.05,1],[75,-68,3.24,-.53,0],[109,-46,2.28,.21,2],
+ [144,-37,2.66,-.58,1],[181,-18,3.64,-.52,0],[202,-4,2.09,-.19,1],[188,4,2.59,-.18,1],
+ [-181,-46,2.75,-.29,1],[-147,-32,3.97,-.76,0],[-131,3,3.02,-.9,1],
+ [-121,29,2.28,-1.07,2],[-125,58,2.61,.19,0],[-142,85,1.52,.59,2],
+ [-114,85,1.81,-.77,1],[-91,103,1.32,-.42,2],[-61,115,1.94,-.09,1],
+ [-32,122,1.58,.22,2],[-11,123,1.25,.21,1],[9,139,2.21,-.16,2],
+ [39,146,2.9,-.23,0],[66,141,2.44,.24,1],[87,119,2.5,.8,0],
+ [108,94,3.1,.6,2],[133,67,3.36,.73,1],[114,39,2.88,.07,0],[144,58,2.05,.2,1],[132,28,1.88,.04,0],[195,22,1.38,.1,1],
+ [94,28,1.36,-.62,1],[106,71,1.74,.2,2],[170,103,2.62,.06,0],
+ [202,96,1.78,.6,2],[228,86,1.3,-.13,0],[248,57,1.75,.28,2],
+ [129,149,1.36,.26,0],[-210,-5,.98,.27,2],[-162,41,1.47,.24,1]
+];
+function ridge([x,z,scale,yaw,variant]){
+ return {type:'mesaWall',x,z,scale,yaw,variant,cull:24*scale};
+}
+items.push(...ridges.map(ridge));
+// Occasional exposed beds along the same seam elsewhere in the dunes.
+export function outcropPlan(){
+ const items=[[-37,9,1.8,.5,1],[-9,-4,2.7,.3,0],[23,-12,2.23,.23,2],[55,-15,1.38,.46,1]].map(ridge);
+ return {w:170,d:115,items,clear:(x,z,r)=>items.some(p=>Math.hypot(p.x-x,p.z-z)<12*p.scale+r)};
+}
 export const mesaShadows={
+ mesaWall:[11,9],
  rockPortal:[23,16],caprock:[20,15],redSpur:[7,6],ventCap:[3.7,3.5],airPlant:[14,8],
  gridYard:[10,7],powerShed:[8,5],rangeHall:[10,6],motorHall:[13,7],passage:[4,2.6],
  watchHut:[3.6,3.1],solarRack:[11,3]
@@ -100,7 +132,14 @@ export function paintMesa(g){
   for(const p of roads){trace(p);line(width,color)}
  }
  trace(paths.at(-1));line(4.2,'#a98864');line(3.6,'#c1a788');
- trace(path);line(3.3,'#af896448');line(2.4,'#e7be8655');
+ trace(approach);line(3.3,'#af896448');line(2.4,'#e7be8655');
+ for(const side of both){
+  trace(approach.map(([x,z],i)=>{
+   const [a,b]=approach[Math.max(0,i-1)],[u,v]=approach[Math.min(i+1,approach.length-1)];
+   const r=.82*side/Math.hypot(u-a,v-b);return [x+(v-b)*r,z-(u-a)*r];
+  }));
+  line(.4,'#85482a61');
+ }
  g.setLineDash([2.4,2.2]);trace(roads[0]);line(.17,'#f8ce73bd');g.setLineDash([]);
  for(const side of both){
   trace([[-7+side*2.4,5],[-7+side*2.4,-7]]);line(.22,'#eed49d');
@@ -138,6 +177,12 @@ function bluff(k,x,z,a,b,h,seed){
   prev=ring;
  }
  for(let i=0;i<n;i++)k.tri([x,h,z],prev[i],prev[(i+1)%n],'#ffb96f');
+}
+function mesaWall(k,l,v){
+ const h=[14,11,8][v];
+ bluff(k,0,0,11,9,h,.59+v*.72);
+ bluff(k,-7.3,2,5.5,6.1,h*.7,1.8+v);
+ bluff(k,7.6,2.8,5,5.5,h*.51,.96+v);
 }
 function grille(k,l,x,y,z,r){
  const n=l===2?10:18;
@@ -418,5 +463,5 @@ function solarRack(k,l,v){
   for(const z of [-2.25,0,2.25])k.box(0,.218,z,19.2,.1,.08,'#b7cecd');
  });
 }
-export const mesaModels={rockPortal,caprock,redSpur:terrainModels.mesa,airPlant,ventCap,
+export const mesaModels={mesaWall,rockPortal,caprock,redSpur:terrainModels.mesa,airPlant,ventCap,
  gridYard,powerShed,rangeHall,passage,motorHall,watchHut,solarRack};

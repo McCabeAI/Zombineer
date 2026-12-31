@@ -1,3 +1,4 @@
+import {southernRoutes,riverSpans,bend} from './southern.js';
 import {streets} from './streets.js';
 // World space is metres. A village has an authored origin at local (91,-60).
 import {rng,TOWN,river as stream,width as span,tradeWay,places,roads,campPlaceCount,campRoadCount} from './valley.js';
@@ -84,6 +85,8 @@ const highway=[[-59709.72,11000],[-49200,10060],[-45100,6960],[-38700,7040],[-34
 export const crossing=highway;
 export const walkingDay=5*1000*8;
 export const trip={length:distance(crossing),days:distance(crossing)/walkingDay,hours:distance(crossing)/30000};
+export const south=southernRoutes(lakes[1],lakeEdge,hydro);
+export const spans=riverSpans(south.lakeRoad,waterline);
 export const tracks=[
  crossing,
  [[-59709.72,11000],[-55140,-2370],[-47300,-6400],[-38500,-8400],[-35500,-17000],[-38500,-23800],[-34000,-28988]],
@@ -98,10 +101,10 @@ export const tracks=[
  [...pass('mill',null,'e'),[25600,-25900],[32200,-20330],[39100,-13900],...pass('city',null,'n').reverse()],
  [...pass('city',null,'s'),[39100,3250],[42900,8910],[37500,21300],...pass('ford','n','s'),[37500,33100],[34000,42700],[42000,47600],
   [42130,48080],[41850,48550],[41250,48710],[40620,48800],
-  [hydro.x+134,49500],[hydro.x+134,50500],[40700,50680],[41430,50500],[43200,48950],[45100,46800],[47800,42200],[48600,36600],[47000,33700]],
+  [hydro.x+134,49500],south.east,[hydro.x+134,50500],[40700,50680],[41430,50500],[43200,48950],[45100,46800],[47800,42200],[48600,36600],[47000,33700]],
  [[8700,5300],[9700,12100],[12300,17300],[19900,22900],[29600,27400],[34900,30000],...pass('ford','w','e'),[40600,30000],[47000,33700],[49400,29500],[48800,21600],[46600,17100],[42900,8910]],
- [[-14300,10700],[-8900,26000],[-13300,36500],[-3950,56300],
-   [-9400,60700],[-17100,58500],[-23600,51000],[-26200,40300],[-24900,27500]],
+ [bend,[-23600,51000],[-26200,40300],[-24900,27500]],
+ south.road,south.crest,south.lakeRoad,south.feeder,
  [[29100,-3600],[29300,-10100],[32000,-13500],[39100,-13900],[44400,-12100],[46200,-7000]],
  // The trade route ends where the coast road turns inland to the bypass.
  [[dock,-7000],[dock,-7040],[dock-32,-7170],[49810,-8610],[48000,-10400],[44400,-12100]]

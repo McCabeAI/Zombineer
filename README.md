@@ -12,7 +12,7 @@ Open the standalone build on this branch for the latest changes. From camp, foll
 
 Under **Region → Sites → Near camp**, choose **Riverbend Campground**, **Alder Brook** or **Iron Ledge**. The eastern road runs through the nearby village, past the general store. The western road passes the exposed ore. Briar and Iron Ridge stay in their original locations.
 
-Choose **Region → Sites → Industry** to inspect Northwood Lumber in the forest northeast of Millbank. Southeast of Lowford, follow the factory road from Lowford Works to Lowford Dam. The spillway still carries the river past the idle powerhouse.
+Choose **Region → Sites → Industry** to inspect Northwood Lumber in the forest northeast of Millbank. Southeast of Lowford, follow the factory road from Lowford Works to Lowford Dam. The spillway still carries the river past the idle powerhouse. Cross the dam westbound to reach the lake road. It follows the shoreline over two bridges and connects to the road through Salt Dunes.
 
 Select **Region → Sites** to jump to the outlet mall, Briar outpost, overrun base, port or any of the twelve highway stops. Zoom in from Region for smaller map labels. The outpost is west of Briar. Follow the road from Millbank toward Eastport to reach the mall, then take the coastal highway from the city past the ruined base to the docks.
 

@@ -2,6 +2,7 @@ import {parkClearance} from './campground.js';
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
+import {drives} from './lakeshore.js';
 import {builtGround,plots,wheelRuts} from './landmarks.js';
 import {district} from './districts.js';
 import {biome} from './relief.js';
@@ -52,10 +53,16 @@ export function regionChunk(cx,cz){
   // A wholly submerged tile contributes no objects. The broad margin covers
   // local changes of shore slope and the boundaries of the river definition.
   if(waterline(midX,midZ)<-185)return [];
-  const site=plots.find(p=>abs(midX-p.x)<p.width/2+39 && abs(midZ-p.z)<p.depth/2+39);
+  const nearby=plots.filter(p=>abs(midX-p.x)<p.width/2+39 && abs(midZ-p.z)<p.depth/2+39);
   const near=reserved.get(key(cx,cz));
   const links=roads.filter(([a,b,c,d])=>
     !(a<x0-20&&c<x0-20||a>x1+20&&c>x1+20||b<z0-20&&d<z0-20||b>z1+20&&d>z1+20));
+  if(midX>15000&&midX<30000&&midZ>28000&&midZ<42000){
+    for(const link of drives){
+      const [a,b,c,d]=link;
+      if(Math.max(a,c)>=x0-20&&Math.min(a,c)<=x1+20&&Math.max(b,d)>=z0-20&&Math.min(b,d)<=z1+20)links.push(link);
+    }
+  }
   if(midX< -20800&&midX> -42900&&midZ>50600&&midZ<54600){
     for(let i=wheelRuts.first(x1+20);i<wheelRuts.segments.length;i++){
       const link=wheelRuts.segments[i];
@@ -74,7 +81,7 @@ export function regionChunk(cx,cz){
     const r=footprint[type]*scale;
     if(x<x0||z<z0||x>=x1||z>=z1||(!authored&&planned(x,z)))return;
     if(parkClearance(x,z,r))return;
-    if(site&&builtGround(site,x,z,r+1))return;
+    if(nearby.some(site=>builtGround(site,x,z,r+1)))return;
     if(city&&!district(city.id).clearForNature(x-city.x,z-city.z,r))return;
     if(abs(x-mine.x)<5.5+r&&z>=mine.z&&z<mine.z+25+r)return;
     if(links.length&&byLink(x,z,links,r+.18))return;
@@ -135,7 +142,7 @@ export function regionChunk(cx,cz){
     const mass=.28*cos(.162*x+.042*z)+.23*sin(.073*z-.086*x)+.19*cos(.052*z+.027*x);
     const dice=rand(),s=.62+.67*rand(),v=floor(rand()*3);
     if(ocean&&coast(z)-x<57){
-      if(dice<.117+.091*mass)add(site?.kind==='port'?'pine':'palm',x,z,s,v);
+      if(dice<.117+.091*mass)add(nearby.some(p=>p.kind==='port')?'pine':'palm',x,z,s,v);
       else if(dice<.25)add('rock',x,z,s*.71,v%2);
       else if(dice<.33)add('drybrush',x,z,s*.69,v);
     }else if(band==='mountain'){

@@ -4,7 +4,7 @@ import {paintScars} from './decay.js';
 import {sheet,swatch} from './landscape.js';
 import {biome,reliefCanvas} from './relief.js';
 import {paintPortCrossings} from './dockside.js';
-import {tracks,crossing,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
+import {south as southern,tracks,crossing,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
 import {rng,TAU,tradeTracks} from './valley.js';
 import {paintStreets} from './urban.js';
 import {paintLandmarks} from './landmarks.js';
@@ -42,8 +42,10 @@ function water(g,box,s,fill){
    for(let z=from;z<=to;z+=step)g.lineTo(coast(z),z);
    g.lineTo(east+500,to);g.closePath();edge(max(12,3.2*f),'#f4d998','#66beac',true);
  }
+ const visible=[];
  for(const l of lakes){
    if(!overlap(l.x-l.w*1.34,l.z-l.h*1.34,l.x+l.w*1.34,l.z+l.h*1.34,box,52))continue;
+   visible.push(l);
    g.beginPath();const n=max(310,min(4096,ceil(s*1200)));
    for(let i=0;i<n;i++)g.lineTo(...lakeEdge(l,i*TAU/n));
    g.closePath();edge(max(3.5,2.6*f),'#d4c97a','#75cba6',true);
@@ -51,6 +53,18 @@ function water(g,box,s,fill){
  if(z1<-27600||x1< -3000||x0>max(4300,(z1-5000)*.78+2700+max(0,z1-40000)*.6))return;
  const start=max(from,-27700),end=min(to,76200);
  if(end<=start)return;
+ // A river entering a lake cuts through the beach. Clip the two banks
+ // outside open water, then join the water surfaces with an unbroken fill.
+ if(visible.length){
+  g.save();g.beginPath();g.rect(x0-5,z0-5,x1-x0+10,z1-z0+10);
+  for(const l of visible){
+   const n=max(310,min(4096,ceil(s*1200)));
+   g.moveTo(...lakeEdge(l,0));
+   for(let i=1;i<n;i++)g.lineTo(...lakeEdge(l,i*TAU/n));
+   g.closePath();
+  }
+  g.clip('evenodd');
+ }
  const n=ceil((end-start)/step);
  g.beginPath();
  for(const dir of [1,-1])for(let i=0;i<=n;i++){
@@ -58,6 +72,7 @@ function water(g,box,s,fill){
    g.lineTo(channel(z)+dir*(max(bank(z),1.65*f)+.086*sin(z*3.21)+.042*sin(z*23)),z);
  }
  g.closePath();edge(max(.37,1.4*f),'#ab9357','#6bc2a1');
+ if(visible.length){g.restore();g.fillStyle=fill;g.fill()}
  if(s>4){
   g.lineWidth=.06;g.strokeStyle='#caffff87';g.beginPath();
   for(let j=floor(start);j<end;j++){
@@ -75,6 +90,7 @@ function highways(g,box,s){
  g.lineCap='round';g.lineJoin='round';
  for(let i=tracks.length-1;i>=0;i--){
   const road=tracks[i],trunk=i===0,trail=i===5||i===6;
+  if(road===southern.crest&&s>=.13)continue; // elevated deck and apron already rendered
   g.beginPath();let valid=false,pen=false;
   for(let j=1;j<road.length;j++){
    const [x,z]=road[j-1],[u,v]=road[j];

@@ -2,7 +2,12 @@
 // and all the buildings, in both renderers. Local +Z faces the highway.
 import {lodge} from './lodge.js';
 import {fireLookout,picnicTable} from './lookout.js';
-import {eachLink,crossing,nearCamp,hydro} from './region.js';
+import {estatePlan,paintEstate,estateModels,estateShadows} from './estate.js';
+import {neighborhoodModels,neighborhoodShadows,neighborhoodPlan,paintNeighborhood} from './junction.js';
+import {fairModels,fairPlan,fairShadows,paintFair} from './fair.js';
+import {estates,bridgePlan,marinaPlan,paintLanding,lakeModels,lakeShadows,driveways,landing} from './lakeshore.js';
+import {bend,mainStreet} from './southern.js';
+import {eachLink,crossing,nearCamp,hydro,spans} from './region.js';
 import {retailPlan,paintRetail,retailModels} from './retail.js';
 import {fortPlan,paintFort,fortModels} from './forts.js';
 import {portPlan,paintPort,portModels} from './harbor.js';
@@ -10,10 +15,10 @@ import {portPlan,paintPort,portModels} from './harbor.js';
 import {lumberModels,lumberPlan,lumberShadows,paintLumber} from './lumber.js';
 import {worksModels,worksPlan,worksShadows,paintWorks} from './works.js';
 import {damModels,damPlan,damShadows,paintDam} from './hydro.js';
-import {mesaModels,mesaPlan,mesaShadows,paintMesa} from './mesa.js';
+import {mesaModels,outcropPlan,mesaPlan,mesaShadows,paintMesa} from './mesa.js';
 import {cutover,sandTrack,paintTrack,groundDetail} from './sand-track.js';
 
-export const landmarkModels={...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
+export const landmarkModels={...neighborhoodModels,...estateModels,...fairModels,...lakeModels,...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
 export const landmarks=[],plots=[];
 export const landmarkBuildings=[];
 
@@ -24,7 +29,7 @@ function place(id,name,kind,x,z,yaw,plan,paint){
  plots.push(site);
  if(name)landmarks.push(site);
  for(const p of items){
-  landmarkBuildings.push({...p,site:id,x:x+p.x*c+p.z*s,z:z-p.x*s+p.z*c,yaw:yaw+p.yaw});
+  landmarkBuildings.push({...p,site:id,unlisted:!name,x:x+p.x*c+p.z*s,z:z-p.x*s+p.z*c,yaw:yaw+p.yaw});
  }
  return site;
 }
@@ -58,7 +63,7 @@ roadside('north-rest','North Loop Rest Area','rest',27000,-41900,.49);
 roadside('south-fuel','Lowford Gas','fuel',19900,22900,.61);
 roadside('south-rest','South Loop Rest Area','rest',34000,42700,.53);
 roadside('dust-fuel','Red Wells Gas','fuel',-24900,27500,.46);
-roadside('dunes-store','Dunes Mart','store',-17100,58500,.58);
+roadside('dunes-store','Dunes Mart','store',...bend,6/13);
 
 const [dock,shore]=crossing.at(-1);
 const harbor=portPlan();
@@ -67,6 +72,19 @@ place('port','Port','port',dock+harbor.cx,shore+harbor.cz,0,harbor,paintPort);
 roadside('northwood','Northwood Lumber','lumber',27000,-41900,.975);
 roadside('works','Lowford Works','works',41850,48550,.5);
 place('dam','Lowford Dam','dam',hydro.x,hydro.z,0,damPlan(),paintDam);
+for(const [i,p] of spans.entries()){
+ place('span-'+i,null,'span',p.x,p.z,p.yaw,bridgePlan(p),()=>{});
+}
+place('landing',null,'landing',landing.x,landing.z,landing.yaw,marinaPlan,paintLanding);
+for(const [i,p] of estates.entries()){
+ place('shore-'+i,null,'estate',p.x,p.z,p.yaw,estatePlan(p.v),g=>paintEstate(g,p.v));
+}
+place('junction',null,'junction',mainStreet.x,mainStreet.z,0,neighborhoodPlan(),paintNeighborhood);
+const fair=fairPlan();
+place('midway',null,'fair',mainStreet.x+570,mainStreet.z-fair.d/2-4,0,fair,paintFair);
+for(const [i,[x,z,angle]] of [[-44190,51530,.23],[-43290,50640,.4],[-41790,51460,.84],
+ [-39950,51060,.63],[-35200,52550,.78],[-30280,53120,.4],[-50330,46700,.31]].entries())
+ place('seam-'+i,null,'desert',x,z,angle,outcropPlan(),()=>{});
 const mesa=place('cutover',null,'desert',cutover.x,cutover.z,0,mesaPlan(),paintMesa);
 export const wheelRuts=sandTrack(landmarks.find(p=>p.id==='dunes-store'),mesa.w/2);
 export function inLot(p,x,z,r=0){
@@ -84,6 +102,7 @@ export function builtGround(p,x,z,r=0){
 export function paintLandmarks(g,box,s){
  if(s<.065)return;
  paintTrack(g,box,s,wheelRuts);
+ if(s>=groundDetail&&box.x1>15000&&box.x0<30000&&box.z1>28000&&box.z0<42000)driveways(g,box);
  for(const p of s<groundDetail?landmarks:plots){
   if(p.x+p.width/2+12<box.x0||p.x-p.width/2-12>box.x1||
      p.z+p.depth/2+12<box.z0||p.z-p.depth/2-12>box.z1)continue;
@@ -105,6 +124,7 @@ export function populateSites(select){
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
 export const shadows={
+ ...neighborhoodShadows,...estateShadows,...fairShadows,...lakeShadows,
  ...lumberShadows,...worksShadows,...damShadows,...mesaShadows,
  lodge:[9,7],fireLookout:[3.8,3.8],picnicTable:[1.45,1.03],
  outletDome:[12,12],outletAnchor:[18,13],outletTree:[3,3],

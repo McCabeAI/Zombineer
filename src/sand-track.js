@@ -10,7 +10,7 @@ export function sandTrack(shop,edge){
   [-28430,52850],[-29730,53040],[-30840,52770],[-32080,53005],
   [-33650,52510],[-34250,51940],[-35330,51870],[-36180,51430],
   [-37400,51590],[-38350,51300],[-39900,51520],[-40920,51060],
-  [-41760,50990],[-42250,51110],[-42550,51010],[cutover.x+edge+45,cutover.z],[cutover.x+edge,cutover.z]];
+  [-41760,50990],[-42250,51110],[-42405,51025],[cutover.x+edge+45,cutover.z],[cutover.x+edge,cutover.z]];
  // Interpolate the old bends. The first and last few metres sit flush with their joins.
  const points=[start],segments=[];
  for(let i=1;i<controls.length;i++){
