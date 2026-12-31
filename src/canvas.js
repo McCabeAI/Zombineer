@@ -102,7 +102,8 @@ export function canvasWorld(canvas){
     const size=type==='pebble'?.29*p.scale:p.scale;
     const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
     const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
-    const sprite=get(type,p.visual??v,yaw,simple?2:!close);
+    const runs=p.condition==='functioning';
+    const sprite=get(runs?p.body:type,runs?v:p.visual??v,yaw,simple?2:!close);
     if(!sprite)return;
     const shadowSize=sizes[type]??shadows[type];
     if(p.vehicle&&s>1.25){
@@ -175,5 +176,5 @@ export function canvasWorld(canvas){
     }
   }
  }
- return {view,paint,hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
+ return {view,paint,invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
 }

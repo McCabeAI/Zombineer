@@ -141,7 +141,7 @@ export function controller(canvas,update,hit=()=>null){
    apply(place?preset(place,w,h):{...cam,zoom:clamp(ratio*home,min,max)});
  });
  window.addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('dialog,select,input'))return;
    if(e.key.startsWith('Arrow')){keys.add(e.key);e.preventDefault()}
    if(e.key==='+'||e.key==='=')zoom(1.55);
    if(e.key==='-')zoom(1/1.55);
@@ -166,6 +166,7 @@ export function controller(canvas,update,hit=()=>null){
  };
  apply(cam);
  return (now,dt)=>{
+  if(keys.size&&document.querySelector('dialog[open]'))keys.clear();
   if(keys.size){
    cancel();const s=dt*390/cam.zoom;
    apply({...cam,x:cam.x+s*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),

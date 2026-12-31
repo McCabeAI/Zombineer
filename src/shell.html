@@ -11,6 +11,42 @@
 <main>
  <canvas aria-label="River valley. Drag to pan and pinch or scroll to zoom. Tap a place on the region map or double-tap open ground. Use arrow keys to pan, plus and minus to zoom."></canvas>
  <header><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#f8ac32" stroke="#4b2f26" stroke-width="2.6" stroke-linejoin="round"><path d="M25 2h14l2 8 4 2 8-4 7 11-5 6 1 5 7 4-4 13-9-1-4 4-1 8-13 4-4-7-6-1-7 4-9-9 4-8-2-5-7-3 1-13 9-2 3-5-1-7z"/><circle fill="#2b5050" cx="32" cy="31" r="20"/></g><path fill="#fff0bd" d="M22 19h23l-1 5-16 15h13l-1 5H18l1-6 16-14H21z"/></svg><h1>Zombineer</h1></header>
+ <canvas id="condition-marks" hidden aria-hidden="true"></canvas>
+ <button id="vehicles" aria-haspopup="dialog" aria-controls="conditions">
+  <svg viewBox="0 0 36 29" aria-hidden="true">
+   <path fill="#e68e32" d="M2 6h17v16H2z"/><path fill="#ffce62" d="M19 3h9l6 10v9H19z"/>
+   <path fill="#529398" d="M22 6h5l4 7h-9z"/><path d="M4 11h12m-12 5h12" stroke="#9c5123"/>
+   <path d="M1 20h34v3H1z" fill="#ffedb4"/>
+   <g fill="#303938"><circle cx="9" cy="22" r="4.6"/><circle cx="27" cy="22" r="4.6"/></g>
+   <g fill="#fff5cb"><circle cx="9" cy="22" r="2"/><circle cx="27" cy="22" r="2"/></g>
+  </svg>Vehicles
+ </button>
+ <dialog id="conditions" aria-labelledby="condition-title">
+  <div class="mix-title">
+   <h2 id="condition-title">Vehicle condition</h2>
+   <button id="close-mix" aria-label="Cancel changes">×</button>
+  </div>
+  <div class="mix-content">
+   <div class="mix-group">
+    <label class="mix-select">
+     <select id="vehicle-class" aria-label="Vehicle type"></select>
+    </label>
+    <div id="class-note"></div>
+    <div class="mix-total"><span id="eligible"></span><span>100%</span></div>
+    <div class="mix-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+   </div>
+   <div id="condition-sliders"></div>
+   <div class="mix-option">
+    <label for="show-marks">Show condition on map <input type="checkbox" id="show-marks"></label>
+    <p>Only adjustable vehicles count. Crash scenes, permanent wrecks and maintained fleets stay fixed.</p>
+    <p id="mix-storage" hidden>Changes will last until you close or reload this page.</p>
+   </div>
+   <div class="mix-actions">
+    <button id="reset-mix">Reset all</button>
+    <button id="apply-mix">Apply</button>
+   </div>
+  </div>
+ </dialog>
  <div id="shade"></div>
  <div id="status">Opening River Valley…</div>
  <nav aria-label="Camera destinations">

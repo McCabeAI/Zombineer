@@ -86,3 +86,97 @@ aside button{font-size:14px;padding:0 17px;min-height:40px}
  #trip{display:none}
  #route:not([hidden]) ~ #zoom,#route:not([hidden]) ~ #ruler{bottom:var(--bot)}
 }
+
+/* Vehicle settings use the same enamel controls as the map. */
+#vehicles{
+ position:absolute;right:var(--right);top:max(14px,env(safe-area-inset-top));z-index:1;
+ padding:0 12px;gap:7px;font-size:14px;border:2px solid #162f30;border-radius:14px;
+ box-shadow:inset 0 1px #b1c8a8,inset 0 -3px #193e41,0 3px #163030,0 5px 9px #192d2577
+}
+#vehicles svg{width:29px;filter:drop-shadow(0 1px #233433)}
+#condition-marks{position:absolute;inset:0;pointer-events:none}
+#condition-marks[hidden]{display:none}
+@media(min-width:751px) and (min-height:541px){#trip{right:calc(var(--right) + 133px)}}
+@media(max-width:365px){#vehicles{font-size:12px;padding:0 7px;gap:4px}#vehicles svg{width:24px}}
+@media(max-height:540px){#vehicles{top:max(8px,env(safe-area-inset-top))}}
+#conditions{
+ --red:#ff8567;--amber:#ffce57;--green:#66e1ad;
+ width:min(394px,100% - 22px);max-width:none;margin:auto;
+ max-height:calc(100% - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+ padding:0;color:#fff3d2;background:linear-gradient(124deg,#254b4a,#163636 80%);
+ border:3px solid #142c2c;border-radius:23px;overscroll-behavior:contain;
+ box-shadow:0 4px #102626,0 14px 42px #071a18a8,inset 0 0 0 1px #739489;
+ font-size:15px;font-variant-numeric:tabular-nums
+}
+#conditions::backdrop{background:#0e2427a3}
+.mix-title,.mix-total,.mix-row label,.mix-option label,.mix-actions{display:flex;align-items:center;justify-content:space-between}
+.mix-title{padding:10px 12px 8px 19px;border-bottom:1px solid #0f2d2d;background:linear-gradient(#477471a3,#18343622)}
+.mix-title h2{font-size:22px;font-weight:900;letter-spacing:-.7px;text-shadow:0 2px #0f292a;margin:0}
+#close-mix{min-width:42px;min-height:42px;font-size:25px;border-radius:12px}
+.mix-content{display:grid;gap:14px;padding:16px 19px 19px}
+.mix-select{display:block;position:relative}
+.mix-select::after{content:'';pointer-events:none;position:absolute;right:18px;top:18px;border:6px solid transparent;border-top:8px solid #ffe49d}
+#vehicle-class{
+ appearance:none;-webkit-appearance:none;display:block;width:100%;height:46px;padding:0 36px 0 13px;
+ border-radius:12px;border:1px solid #102626;box-shadow:inset 0 1px #a5c5ae,inset 0 -3px #20494a;
+ background:linear-gradient(#4c807a,#2b5959);color:#fff4cf;font:inherit;font-size:17px;font-weight:850;
+ text-shadow:0 2px #143431;cursor:pointer
+}
+#vehicle-class option{color:#fef4de;background:#20403f}
+#class-note,.mix-option p{font-size:13px;color:#c3dbcd;line-height:1.36;font-weight:600;margin:7px 0 0}
+.mix-total{font-size:13px;margin:13px 0 7px}
+.mix-total span+span{color:#acc9c0}
+.mix-bar{display:flex;gap:0;height:12px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px #0e2929,0 2px 0 1px #75958b}
+.mix-bar i{background:var(--tone);box-shadow:inset 0 -3px #0f22262b,inset 0 2px #fff3}
+.mix-bar i:first-child,.mix-row:first-child{--tone:var(--red)}
+.mix-bar i:nth-child(2),.mix-row:nth-child(2){--tone:var(--amber)}
+.mix-bar i:last-child,.mix-row:last-child{--tone:var(--green)}
+#condition-sliders{display:grid;gap:6px}
+.mix-row label{gap:8px;cursor:pointer;font-weight:800}
+.mix-row .symbol{
+ display:grid;place-items:center;background:var(--tone);color:#132f31;border-radius:50%;width:21px;height:21px;
+ box-shadow:inset 0 -2px #0002,inset 0 1px #fffa,0 1px 2px #092122;font:bold 16px/1 system-ui
+}
+.mix-row .qty{margin-left:auto;font-weight:700;font-size:14px;color:#cee6d8}
+.mix-row strong{min-width:54px;text-align:right;font-size:19px;font-weight:900;color:var(--tone)}
+.mix-row input{
+ --rail:linear-gradient(to right,var(--tone) 0 var(--at),#102e30 var(--at) 100%);
+ display:block;appearance:none;-webkit-appearance:none;background:transparent;width:100%;margin:0;height:40px;cursor:pointer;touch-action:pan-y
+}
+.mix-row input::-webkit-slider-runnable-track{height:9px;border-radius:8px;background:var(--rail);box-shadow:0 1px #64827c,inset 0 2px #0c272951}
+.mix-row input::-webkit-slider-thumb{
+ appearance:none;-webkit-appearance:none;width:27px;height:27px;margin-top:-9px;border-radius:50%;
+ background:radial-gradient(circle,#305255 0 20%,#fff0b8 23% 49%,#e1ad59 57%);border:2px solid #162a29;box-shadow:0 2px 3px #091918a1
+}
+.mix-row input::-moz-range-track{height:9px;border-radius:8px;background:var(--rail)}
+.mix-row input::-moz-range-thumb{width:23px;height:23px;border-radius:50%;background:#ffecaa;border:2px solid #162a29}
+.mix-option{border-top:1px solid #65877c66;padding-top:10px}
+.mix-option label{cursor:pointer;min-height:34px;font-weight:800}
+#show-marks{appearance:none;-webkit-appearance:none;margin:0;width:46px;height:26px;border:1px solid #0a2424;border-radius:20px;background:#102c2e;box-shadow:0 1px #62857e;cursor:pointer}
+#show-marks:checked{background:#359575}
+#show-marks::before{content:'';display:block;margin:2px;width:20px;height:20px;border-radius:50%;background:linear-gradient(#fff7d5,#e7c888);box-shadow:0 1px 3px #132a28}
+#show-marks:checked::before{transform:translateX(20px)}
+#conditions :focus-visible{outline:3px solid #fff2b4;outline-offset:2px}
+.mix-actions{gap:10px}
+.mix-actions button{border-radius:12px;min-height:47px;flex:1}
+#apply-mix{flex:1.6;background:linear-gradient(#ffdf71,#ffad2b);box-shadow:inset 0 2px #fff1af,inset 0 -3px #c47218;color:#422717;text-shadow:0 1px #ffe889}
+@media(max-width:365px),(max-height:650px){
+ .mix-content{padding:12px 14px;gap:9px}
+ .mix-title{padding:6px 9px 6px 14px}
+ .mix-title h2{font-size:20px}
+ .mix-row label{gap:5px;font-size:14px}
+ .mix-row input{height:35px}
+ #condition-sliders{gap:4px}
+ .mix-row strong{font-size:17px;min-width:47px}
+ .mix-option p,#class-note{font-size:12px}
+ .mix-option{padding-top:6px}
+}
+@media(min-width:551px) and (max-height:540px){
+ #conditions{width:min(666px,100% - 26px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+ .mix-content{grid-template-columns:1fr 1.13fr;column-gap:20px;align-items:center}
+ #condition-sliders{grid-row:1/3;grid-column:2}
+ .mix-option{border:0;padding-top:0}
+ .mix-actions{grid-column:1/-1}
+ .mix-actions button{min-height:41px}
+ #vehicle-class{font-size:16px;padding-left:9px}
+}

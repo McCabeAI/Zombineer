@@ -1,3 +1,4 @@
+import {vehiclePanel} from './vehicle-panel.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
@@ -30,6 +31,9 @@ function start(){
  let detailed=null,map=region;
  let cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const markConditions=vehiclePanel(()=>{
+   region.invalidate();detailed?.invalidate();dirty=true;
+ });
  const cycle=controller(canvas,(cam,name,w,h,travel=false)=>{
    dims={cam,w,h,travel};dirty=true;
    route.hidden=cam.zoom>.023||travel;
@@ -52,6 +56,7 @@ function start(){
        map=near?detailed:region;
        layer.style.display=near?'none':'block';
        map.view(cam,w,h,travel);
+       markConditions(dims);
      }
      if(!reduced.matches)t+=Math.min(.5,(now-previous)/1000);
      if(map===detailed&&previous>0&&!options.has('gpu')&&!reduced.matches){

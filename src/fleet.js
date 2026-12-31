@@ -1,5 +1,7 @@
 // Vehicles are scenery. Store one pose per vehicle, shared by the mesh,
 // software renderer, contact shadows and the vegetation clearance check.
+import {quadModels,quadSizes} from './quad.js';
+import {maintained,settings,roster,assignConditions} from './vehicle-mix.js';
 import {busModels,busSizes} from './rammed-bus.js';
 import {evacuate} from './port-queue.js';
 import {implementModels,implementSizes} from './implements.js';
@@ -16,8 +18,8 @@ import {box,intersects} from './districts.js';
 import {waterline} from './region.js';
 import {TILE,rng} from './valley.js';
 
-export const vehicleModels={...busModels,...implementModels,...motorModels,...machineModels,...serviceModels,...crashModels,...rolledModels,...wreckModels};
-export const vehicleSizes={...busSizes,...implementSizes,...motorSizes,...machineSizes,...serviceSizes,...crashSizes,...rolledSizes,...wreckSizes};
+export const vehicleModels={...quadModels,...busModels,...implementModels,...motorModels,...machineModels,...serviceModels,...crashModels,...rolledModels,...wreckModels};
+export const vehicleSizes={...quadSizes,...busSizes,...implementSizes,...motorSizes,...machineSizes,...serviceSizes,...crashSizes,...rolledSizes,...wreckSizes};
 export const vehicleShadows=Object.fromEntries(Object.entries(vehicleSizes)
  .map(([type,[w,d]])=>[type,[w*.74,d*.61]]));
 
@@ -33,19 +35,24 @@ const bodies={
 // A cold engine is no promise of a working vehicle. This describes what
 // the model shows, without simulating repairs, fuel or inventory.
 const work=new Set(['farmTractor','harvester','bulldozer','excavator','forklift','dumpTruck']);
-const tended=new Set(['junction','hill','outpost']);
+// Eight rural motorcycle pull-offs have space for a four-wheeler.
+const quadStops=new Set(['north-store','west-fuel','dunes-store','dust','cabin-2','cabin-14','cabin-26','cabin-72']);
 function appearance(type,variant,area,x,z,scene){
  const [body,pose]=bodies[type]||[type,'upright'];
  const charred=type==='carShell'||type in wreckSizes||variant===3&&(type in crashSizes||type in rolledSizes);
  if(type in bodies)return {body,pose,damage:charred?'burned':'impact'};
  const base={body,pose,damage:variant===3?'worn':'intact'};
- if(tended.has(area)||type in implementSizes||type==='motorbike')return base;
+ if(maintained.has(area)||type in implementSizes||type==='motorbike')return base;
 
  // Use a separate stream per vehicle. A new collision cannot repaint a
  // neighboring car, move a trailer or change the job it was doing.
  const rand=rng(Math.imul(Math.round(x*10),83492791)^Math.imul(Math.round(z*10),2654435761));
  const roll=rand(),civilian=type in motorSizes;
  let style;
+ if(type==='quad'){
+  if(roll<.25)return base;
+  return {body,pose,damage:'disabled',visual:variant+4};
+ }
  if(work.has(type)){
   // Most operators simply walked away from an unfinished job.
   if(roll<.73)return base;
@@ -76,8 +83,9 @@ function roadsideDamage(area,type,x,z){
  const open=area==='county'||area==='highway';
  const urban=['city','mill','ford','larch','bell','heath'].includes(area);
  const lot=area==='mall'||area==='port';
- if(tended.has(area))return type;
+ if(maintained.has(area))return type;
  const roll=rng(Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))();
+ if(type==='motorbike'&&quadStops.has(area))return 'quad';
  if(type==='motorbike')return Math.hypot(x,z)<2500||roll<(open?.86:.68)?'fallenBike':type;
  if(!open&&!urban&&!lot&&area!=='gravel')return type;
  if(open){
@@ -136,7 +144,9 @@ export function makeFleet(){
  parkAlongRoads(park,vehicleSizes);
  const jobs=vehicles.filter(p=>p.job).map(workScene);
  for(const job of jobs)if(job.pad)reserve(job.pad);
- return {vehicles,inTile,jobs};
+ const groups=roster(vehicles);
+ assignConditions(groups,settings().mix);
+ return {vehicles,inTile,jobs,groups};
 }
 export const fleet=makeFleet();
 export function nearVehicle(boxes,x,z,r){

@@ -126,7 +126,10 @@ export function world(canvas){
     }
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:level;
-    const asset=model(type,lod,p.visual??variant);
+    // A fallen motorcycle stands on its original, wider footprint
+    // when the review settings make it roadworthy.
+    const runs=p.condition==='functioning';
+    const asset=model(runs?p.body:type,lod,runs?variant:p.visual??variant);
     const t=transform(x,0,z,yaw,s);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
@@ -211,5 +214,5 @@ export function world(canvas){
    sparkle.instanceMatrix.needsUpdate=true;
    renderer.render(scene,camera);
  }
- return {view,paint,soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:geos.size})};
+ return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:geos.size})};
 }
