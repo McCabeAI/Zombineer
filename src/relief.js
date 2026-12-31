@@ -49,7 +49,9 @@ function climate(x,z,out,i) {
   const north=Math.max(oval(u+7-.24*(v+42),v+43,23,35),oval(u+14,v+18,16,17))
   const south=oval(u+3.6*Math.sin(v*.143),v-36,12,35)
   const east=oval(u-50-.32*(v-34),v-34,14.2,24)
-  const forest=Math.max(north,south,east)*clearing*(1-.47*valley)
+  // Uneven timber belt, with fingers reaching across both sides of the old road.
+  const timber=Math.max(oval(u-37+.22*(v+44),v+45,11,14),oval(u-29,v+48,8,8))
+  const forest=Math.max(north,south,east,timber)*clearing*(1-.47*valley)
   out[i]=m
   out[i+1]=forest*(1-m)*(1-d)
   out[i+2]=d

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {nearCamp} from '../src/region.js';
-import {landmarks,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
+import {landmarks,plots,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
 import {sites,waterline,eachLink,byLink,crossing} from '../src/region.js';
 import {TILE} from '../src/valley.js';
 import {weather} from '../src/decay.js';
@@ -20,7 +20,7 @@ test('roadside plots face their own highway without covering a through lane',()=
  assert(port.x>sites.city.x&&inLot(port,...crossing.at(-1)));
  for(const k of ['store','fuel','rest'])assert(landmarks.filter(p=>p.kind===k).length>=2);
  for(const p of landmarks){
-  if(p.kind==='port')continue;
+  if(p.kind==='port'||p.kind==='dam')continue;
   const t=p.d/2+4;
   assert(byLink(p.x+p.s*t,p.z+p.c*t,[p.link],-p.link[4]+1e-6),p.id);
   for(const u of [-p.w/2,0,p.w/2])for(const v of [-p.d/2,0,p.d/2]){
@@ -31,7 +31,7 @@ test('roadside plots face their own highway without covering a through lane',()=
 });
 
 test('trees return outside the irregular footprints but never grow on the lots or approaches',()=>{
- for(const p of landmarks){
+ for(const p of plots){
   const a=Math.floor((p.x-p.width/2)/TILE),b=Math.floor((p.x+p.width/2)/TILE);
   const c=Math.floor((p.z-p.depth/2)/TILE),d=Math.floor((p.z+p.depth/2)/TILE);
   let fringe=0;
@@ -49,7 +49,7 @@ test('trees return outside the irregular footprints but never grow on the lots o
 test('landmark meshes render at every detail level inside their reserved sites',()=>{
  const bounds=new Map();
  for(const p of landmarkBuildings){
-  const site=landmarks.find(q=>p.site===q.id);
+  const site=plots.find(q=>p.site===q.id);
   for(let l=0;l<3;l++){
    const key=[p.type,p.variant,l].join('/');
    if(!bounds.has(key)){

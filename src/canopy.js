@@ -1,5 +1,6 @@
 import { biome } from './relief.js'
-import { landmarks, builtGround } from './landmarks.js'
+import { groundDetail } from './sand-track.js'
+import { landmarks, plots, builtGround } from './landmarks.js'
 import { waterline, extent } from './region.js'
 
 // Symbols for the regional view. All tile and tree positions are anchored
@@ -94,8 +95,8 @@ function stamp(out,{w,h,data},sprite,x,y) {
   }
 }
 
-function tile(tx,tz,step) {
-  const id=step+'/'+tx+'/'+tz
+function tile(tx,tz,step,local) {
+  const id=(local?'local/':'')+step+'/'+tx+'/'+tz
   if(tiles.has(id)) {
     const hit=tiles.get(id)
     tiles.delete(id);tiles.set(id,hit)
@@ -103,7 +104,7 @@ function tile(tx,tz,step) {
   }
   // At the intermediate zoom the atlas uses symbols instead of individual
   // trees. Check the same footprints, including both banks of each approach.
-  const nearby=step>256?[]:landmarks.filter(p=>
+  const nearby=step>256?[]:(local?plots:landmarks).filter(p=>
     Math.abs(p.x-(tx+.5)*N*step)<p.width/2+(N/2+3)*step&&
     Math.abs(p.z-(tz+.5)*N*step)<p.depth/2+(N/2+3)*step)
   let canvas,g,im
@@ -166,7 +167,7 @@ export function paintCanopy(g,x0,x1,z0,z1,zoom) {
   const east=Math.ceil(Math.min(x1,extent.east)/span)
   const south=Math.ceil(Math.min(z1,extent.south)/span)
   for(let j=north;j<south;j++)for(let i=west;i<east;i++){
-    const layer=tile(i,j,step)
+    const layer=tile(i,j,step,zoom>=groundDetail)
     if(layer)g.drawImage(layer,i*span,j*span,span,span)
   }
 }

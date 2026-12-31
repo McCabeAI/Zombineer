@@ -1,3 +1,4 @@
+import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
 import {market} from './rural-store.mjs';
@@ -39,7 +40,7 @@ export function canvasWorld(canvas){
    dims={cam,w,h};moved=true;
    const factor=base?cam.zoom/base.cam.zoom:0;
    // Use the existing margins for short drags and a small change of scale.
-   repaint=!base||wasMoving!==moving||factor<.86||factor>1.19||
+   repaint=!base||(cam.zoom<groundDetail)!==(base.cam.zoom<groundDetail)||wasMoving!==moving||factor<.86||factor>1.19||
      Math.abs(base.cam.x-cam.x)*cam.zoom+.5*w>base.w*factor*.5||
      Math.abs(base.cam.z-cam.z)*cam.zoom*pitchAt(cam.zoom)+.5*h>
        base.h*factor*.5*pitchAt(cam.zoom)/pitchAt(base.cam.zoom);
@@ -90,7 +91,8 @@ export function canvasWorld(canvas){
   if(s<.13){count=0;return}
   function push(p,wild=false){
     const {x,z,type,variant:v}=p;
-    const edge=p.site?17:0;
+    if(p.site==='cutover'&&s<groundDetail)return;
+    const edge=p.cull??(p.site?26:0);
     if(x<x0-14-edge||x>x1+14+edge||z<z0-11-edge||z>z1+49+edge)return;
     if((s<.85||moving)&&!wild&&!p.site&&!['green','storefront','residence','townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;
     if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;

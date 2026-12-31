@@ -40,12 +40,12 @@ function boulder(k,x,z,w,d,h,l,v,p=slate){
   }
   stone(k,x,z,w,d,h,rows,p,[8,6,4][l],v);
 }
-function gravel(k,l,v,p){
-  boulder(k,0,-.25,1.47,1.34,1.52+.33*cos(v),l,v,p);
+export function gravel(k,l,v,p=slate,s=1){
+  boulder(k,0,-.25*s,1.47*s,1.34*s,(1.52+.33*cos(v))*s,l,v,p);
   if(l===2)return;
-  boulder(k,-1.23,.43,.736,.857,.82,l,v+.45,p);
-  boulder(k,1.032,.607,.844,.894,1.032,l,v+2,p);
-  if(!l)boulder(k,-.22,1,.563,.418,.419,1,v-.9,p);
+  boulder(k,-1.23*s,.43*s,.736*s,.857*s,.82*s,l,v+.45,p);
+  boulder(k,1.032*s,.607*s,.844*s,.894*s,1.032*s,l,v+2,p);
+  if(!l)boulder(k,-.22*s,s,.563*s,.418*s,.419*s,1,v-.9,p);
 }
 function granite(k,l=0,v=0){gravel(k,l,v,slate)}
 function sandstone(k,l=0,v=0){gravel(k,l,v,rust)}

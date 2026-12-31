@@ -109,7 +109,7 @@ export function world(canvas){
    rotors.length=0;smoke.length=0;ao.count=0;
    function add(p,wild){
     const {type,x,z,yaw,variant}=p;
-    const edge=p.site?12:0;
+    const edge=p.cull??(p.site?22:0);
     if(x<xMin-edge||x>xMax+edge||z<zMin-edge||z>zMax+edge)return;
     let s=p.scale;
     if(type==='pebble')s*=.29;

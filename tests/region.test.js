@@ -64,6 +64,11 @@ test('authored scenery keeps the mine, settled areas and camp free of lookout to
   for(const p of scenery){
     assert([p.x,p.z,p.scale,p.variant,p.yaw].every(Number.isFinite));
     if(p.site==='port'&&['pier','light'].includes(p.type))assert(waterline(p.x,p.z)<0,p.type);
+    else if(p.site==='dam'&&['sluice','penstock'].includes(p.type)){
+      const flow=waterline(p.x,p.z);
+      if(p.type==='penstock')assert.equal(flow<0,p.variant===0);
+      else assert(flow<0,p.type);
+    }
     else if(p.type!=='bridge')assert(waterline(p.x,p.z)>0,p.type);
     if(['mine','highrise','townhouse','market','barn','cottage'].includes(p.type)){
       assert(!byLink(p.x,p.z,eachLink,2),p.type);

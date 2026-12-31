@@ -40,9 +40,23 @@ export function channel(z){
  const r=min(1,max(0,(abs(z)-165)/1200));
  const wide=1500*sin(z/2750)+372*sin(z/755)+115*sin(z/284);
  const slope=max(0,z-5000)*.773+max(0,z-40000)*.58;
- return stream(z)*(1-r*.85)+(wide+slope)*r;
+ const original=stream(z)*(1-r*.85)+(wide+slope)*r;
+ // The gorge turns south for the spillway, then rejoins the lower river.
+ const t=z-hydro.z;
+ return original+(hydro.x-original)*(1-ease(118,755,abs(t)));
 }
-export const bank=z=>span(z)+min(1,max(0,(abs(z)-220)/3600))*(26+5*sin(z/812)+4*cos(z/335));
+export const hydro={x:40200,z:50350};
+function ease(a,b,v){
+ const p=min(1,max(0,(v-a)/(b-a)));return p*p*(3-2*p);
+}
+export function bank(z){
+ const original=span(z)+min(1,max(0,(abs(z)-220)/3600))*(26+5*sin(z/812)+4*cos(z/335));
+ const t=hydro.z-z;
+ if(t<=-190||t>=1810)return original;
+ const neck=31+28*ease(-7,13,t)+8*ease(14,87,t);
+ const reservoir=(163+35*sin(t*.022)+46*cos(t*.012)+12*sin(t*.074))*ease(115,640,t);
+ return original+(neck+reservoir-original)*ease(-190,-72,t)*(1-ease(1150,1810,t));
+}
 export function distance(path) {
  let n=0;
  for(let i=1;i<path.length;i++)n+=hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
@@ -82,7 +96,9 @@ export const tracks=[
  [[14300,5210],[17200,-8300],[14600,-15100],[20000,-20400],[22700,-23000],...pass('mill','s','n'),[22700,-30100],[27000,-41900],[37500,-44200],
    [41700,-40700],[42300,-35900],[39500,-29100],[36600,-23600],[32200,-20330]],
  [...pass('mill',null,'e'),[25600,-25900],[32200,-20330],[39100,-13900],...pass('city',null,'n').reverse()],
- [...pass('city',null,'s'),[39100,3250],[42900,8910],[37500,21300],...pass('ford','n','s'),[37500,33100],[34000,42700],[42000,47600],[45100,46800],[47800,42200],[48600,36600],[47000,33700]],
+ [...pass('city',null,'s'),[39100,3250],[42900,8910],[37500,21300],...pass('ford','n','s'),[37500,33100],[34000,42700],[42000,47600],
+  [42130,48080],[41850,48550],[41250,48710],[40620,48800],
+  [hydro.x+134,49500],[hydro.x+134,50500],[40700,50680],[41430,50500],[43200,48950],[45100,46800],[47800,42200],[48600,36600],[47000,33700]],
  [[8700,5300],[9700,12100],[12300,17300],[19900,22900],[29600,27400],[34900,30000],...pass('ford','w','e'),[40600,30000],[47000,33700],[49400,29500],[48800,21600],[46600,17100],[42900,8910]],
  [[-14300,10700],[-8900,26000],[-13300,36500],[-3950,56300],
    [-9400,60700],[-17100,58500],[-23600,51000],[-26200,40300],[-24900,27500]],

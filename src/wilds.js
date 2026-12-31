@@ -2,7 +2,7 @@ import {parkClearance} from './campground.js';
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
-import {builtGround,landmarks} from './landmarks.js';
+import {builtGround,plots,wheelRuts} from './landmarks.js';
 import {district} from './districts.js';
 import {biome} from './relief.js';
 import {settlements,buildings,eachLink,groundRoads,byLink,waterline,sites,coast} from './region.js';
@@ -52,10 +52,18 @@ export function regionChunk(cx,cz){
   // A wholly submerged tile contributes no objects. The broad margin covers
   // local changes of shore slope and the boundaries of the river definition.
   if(waterline(midX,midZ)<-185)return [];
-  const site=landmarks.find(p=>abs(midX-p.x)<p.width/2+39 && abs(midZ-p.z)<p.depth/2+39);
+  const site=plots.find(p=>abs(midX-p.x)<p.width/2+39 && abs(midZ-p.z)<p.depth/2+39);
   const near=reserved.get(key(cx,cz));
   const links=roads.filter(([a,b,c,d])=>
     !(a<x0-20&&c<x0-20||a>x1+20&&c>x1+20||b<z0-20&&d<z0-20||b>z1+20&&d>z1+20));
+  if(midX< -20800&&midX> -42900&&midZ>50600&&midZ<54600){
+    for(let i=wheelRuts.first(x1+20);i<wheelRuts.segments.length;i++){
+      const link=wheelRuts.segments[i];
+      const [a,b,,d]=link;
+      if(a<x0-20)break;
+      if(Math.max(b,d)>=z0-20&&Math.min(b,d)<=z1+20)links.push(link);
+    }
+  }
   const plan=local.find(p=>(midX-p.x)**2+(midZ-p.z)**2<(p.r+24)**2);
   const planned=(x,z)=>plan&&(x-plan.x)**2+(z-plan.z)**2<plan.r*plan.r;
   const band=biome(midX,midZ);

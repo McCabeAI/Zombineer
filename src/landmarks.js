@@ -2,20 +2,27 @@
 // and all the buildings, in both renderers. Local +Z faces the highway.
 import {lodge} from './lodge.js';
 import {fireLookout,picnicTable} from './lookout.js';
-import {eachLink,crossing,nearCamp} from './region.js';
+import {eachLink,crossing,nearCamp,hydro} from './region.js';
 import {retailPlan,paintRetail,retailModels} from './retail.js';
 import {fortPlan,paintFort,fortModels} from './forts.js';
 import {portPlan,paintPort,portModels} from './harbor.js';
 
-export const landmarkModels={...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
-export const landmarks=[];
+import {lumberModels,lumberPlan,lumberShadows,paintLumber} from './lumber.js';
+import {worksModels,worksPlan,worksShadows,paintWorks} from './works.js';
+import {damModels,damPlan,damShadows,paintDam} from './hydro.js';
+import {mesaModels,mesaPlan,mesaShadows,paintMesa} from './mesa.js';
+import {cutover,sandTrack,paintTrack,groundDetail} from './sand-track.js';
+
+export const landmarkModels={...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
+export const landmarks=[],plots=[];
 export const landmarkBuildings=[];
 
 function place(id,name,kind,x,z,yaw,plan,paint){
  const {w,d,items}=plan,c=Math.cos(yaw),s=Math.sin(yaw);
  const width=Math.abs(w*c)+Math.abs(d*s),depth=Math.abs(w*s)+Math.abs(d*c);
  const site={id,name,kind,x,z,yaw,c,s,w,d,width,depth,paint,clear:plan.clear};
- landmarks.push(site);
+ plots.push(site);
+ if(name)landmarks.push(site);
  for(const p of items){
   landmarkBuildings.push({...p,site:id,x:x+p.x*c+p.z*s,z:z-p.x*s+p.z*c,yaw:yaw+p.yaw});
  }
@@ -27,10 +34,11 @@ function roadside(id,name,kind,startX,startZ,frac){
  const [a,b,u,v]=link,dx=u-a,dz=v-b;
  const yaw=-Math.atan2(dz,dx)+(dx<0?Math.PI:0);
  const fort=kind==='outpost'||kind==='base';
- const plan=fort?fortPlan(kind):retailPlan(kind);
+ const [plan,paint]=kind==='lumber'?[lumberPlan(),paintLumber]:
+  kind==='works'?[worksPlan(),paintWorks]:fort?[fortPlan(kind),paintFort]:[retailPlan(kind),paintRetail];
  const edge=plan.d/2+4;
  const x=a+dx*frac-edge*Math.sin(yaw),z=b+dz*frac-edge*Math.cos(yaw);
- const site=place(id,name,kind,x,z,yaw,plan,fort?paintFort:paintRetail);
+ const site=place(id,name,kind,x,z,yaw,plan,paint);
  site.link=link;
 }
 // The Millbank to Eastport road, west approach to Briar and coastal highway.
@@ -56,6 +64,11 @@ const [dock,shore]=crossing.at(-1);
 const harbor=portPlan();
 place('port','Port','port',dock+harbor.cx,shore+harbor.cz,0,harbor,paintPort);
 
+roadside('northwood','Northwood Lumber','lumber',27000,-41900,.975);
+roadside('works','Lowford Works','works',41850,48550,.5);
+place('dam','Lowford Dam','dam',hydro.x,hydro.z,0,damPlan(),paintDam);
+const mesa=place('cutover',null,'desert',cutover.x,cutover.z,0,mesaPlan(),paintMesa);
+export const wheelRuts=sandTrack(landmarks.find(p=>p.id==='dunes-store'),mesa.w/2);
 export function inLot(p,x,z,r=0){
  const dx=x-p.x,dz=z-p.z;
  return Math.abs(dx*p.c-dz*p.s)<p.w/2+r && Math.abs(dx*p.s+dz*p.c)<p.d/2+r;
@@ -70,7 +83,8 @@ export function builtGround(p,x,z,r=0){
 }
 export function paintLandmarks(g,box,s){
  if(s<.065)return;
- for(const p of landmarks){
+ paintTrack(g,box,s,wheelRuts);
+ for(const p of s<groundDetail?landmarks:plots){
   if(p.x+p.width/2+12<box.x0||p.x-p.width/2-12>box.x1||
      p.z+p.depth/2+12<box.z0||p.z-p.depth/2-12>box.z1)continue;
   g.save();
@@ -84,13 +98,14 @@ export function paintLandmarks(g,box,s){
 // map labels would collide. Selecting the same destination twice re-centres it.
 export function populateSites(select){
  const options=[...nearCamp,...landmarks];
- const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Gas stations',['fuel']],
+ const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Industry',['lumber','works','dam']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
  select.innerHTML='<option value="" disabled selected>Sites</option>'+groups.map(([title,kinds])=>
    '<optgroup label="'+title+'">'+options.filter(p=>kinds.includes(p.kind)).map(p=>
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
 export const shadows={
+ ...lumberShadows,...worksShadows,...damShadows,...mesaShadows,
  lodge:[9,7],fireLookout:[3.8,3.8],picnicTable:[1.45,1.03],
  outletDome:[12,12],outletAnchor:[18,13],outletTree:[3,3],
  outlet:[11,10],outletGate:[12,11],outletWing:[12,8],fuelRoof:[10,5],
