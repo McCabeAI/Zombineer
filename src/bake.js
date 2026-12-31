@@ -79,20 +79,25 @@ function contact(view,pixels,ppm) {
   }
 }
 
-export function raster(geo,yaw,ppm=42,axis='',angle=0){
+export function raster(geo,yaw,ppm=42,axis='',angle=0,pose){
   const xyz = geo.attributes.position.array;
   if(!xyz.length)return {pixels:new Uint8ClampedArray(4),width:1,height:1,x:0,y:0};
   const normals=geo.attributes.normal.array, colors=geo.attributes.color.array;
   const indices=geo.index.array;
   const camera=new Float32Array(xyz.length), sun=new Float32Array(xyz.length);
   const lamps=new Float32Array(xyz.length);
-  const cy=Math.cos(yaw),sy=Math.sin(yaw),s=Math.sin(angle),c=Math.cos(angle);
+  const pitch=axis==='x'?angle:pose?.pitch||0,roll=axis==='z'?angle:pose?.roll||0;
+  const cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),pivot=pose?(pose.pivot??.74):0;
   for(let i=0;i<xyz.length;i+=3){
     for(let pass=0;pass<2;pass++){
       const source=pass ? normals : xyz;
       let a=source[i],b=source[i+1],d=source[i+2];
-      if (axis==='x') { const y=b*c-d*s;d=b*s+d*c;b=y; }
-      if (axis==='z') { const x=a*c-b*s;b=a*s+b*c;a=x; }
+      // Match the WebGL YXZ transform. Normals rotate without translation.
+      if(!pass)b-=pivot;
+      if(roll){const x=a*cz-b*sz;b=a*sz+b*cz;a=x}
+      if(pitch){const y=b*cx-d*sx;d=b*sx+d*cx;b=y}
+      if(!pass)b+=pivot;
       const X=a*cy+d*sy, Y=b, Z=d*cy-a*sy;
       if(!pass) {
         camera[i]=ppm*X;

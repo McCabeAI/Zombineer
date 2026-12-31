@@ -51,8 +51,12 @@ export function canvasWorld(canvas){
  // Limit the cache by pixel area as well as item count on software devices.
  let cachePixels=0;
  const urbanTypes=new Set(['highrise','townhouse','residence','green','storefront','car','lamp','litter','bench']);
- function get(type,v,a,small,axis='',frame=0){
-   const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod,idx=key+':'+a+':'+frame;
+ // A tumbling car needs only its most recent projection. Keep the board cache intact.
+ const tilted=new WeakMap();
+ function get(type,v,a,small,axis='',frame=0,pose){
+   const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
+   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot:'');
+   if(pose&&tilted.get(pose)?.idx===idx)return tilted.get(pose).sprite;
    if(cache.has(idx)){
      const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
    }
@@ -64,10 +68,11 @@ export function canvasWorld(canvas){
    const building=Object.hasOwn(landmarkModels,type);
    const big=['peak','mesa','mine','highrise'].includes(type);
    const ppm=small===2?4:small?12:axis?38:building?21:urbanTypes.has(type)?(big?19:25):big?30:42;
-   const {pixels,width,height,x,y}=raster(geo,a,ppm,axis,-frame*TAU/48);
+   const {pixels,width,height,x,y}=raster(geo,a,ppm,axis,-frame*TAU/48,pose);
    const c=sheet(width,height);
    c.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
    const b={c,x:x/ppm,y:y/ppm,w:width/ppm,h:height/ppm,vent};
+   if(pose){tilted.set(pose,{idx,sprite:b});return b}
    cachePixels+=width*height;
    while(cache.size&&(cache.size>570||cachePixels>21000000)){
      const oldest=cache.keys().next().value,entry=cache.get(oldest);
@@ -150,18 +155,20 @@ export function canvasWorld(canvas){
  function drawActors(g,s){
   const {cam,w,h}=dims,visible=[];
   eachActor((pose,type,variant)=>{
-   if(Math.abs(pose.x-cam.x)>w/(2*s)+6||Math.abs(pose.z-cam.z)>h/(2*s*RISE)+7)return;
+   if(Math.abs(pose.x-cam.x)>w/(2*s)+6||Math.abs(pose.z-cam.z)>h/(2*s*RISE)+7+(pose.lift||0)*RUN/RISE)return;
    visible.push({pose,type,variant});
   });
   visible.sort((a,b)=>a.pose.z-b.pose.z);
-  for(const {pose:{x,z,yaw},type,variant} of visible){
-   const y=z*RISE;
+  for(const {pose,type,variant} of visible){
+   const {x,z,yaw,lift=0}=pose,y=z*RISE-lift*RUN;
    const [u,d]=vehicleShadows[type]??[.61,.57];
    // Bucket heading before rasterizing so long curves reuse the same art.
    const bins=type==='driver'?24:96;
-   const a=((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
-   const sprite=get(type,variant,a,s<8);
-   g.save();g.translate(x,y);g.scale(1,RISE);g.rotate(-a);
+   const rotating=pose.pitch||pose.roll;
+   const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
+   const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
+   const size=1/(1+.09*lift);
+   g.save();g.translate(x,z*RISE);g.scale(size,RISE*size);g.rotate(-a);g.globalAlpha=size*size;
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.restore();

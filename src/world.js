@@ -188,23 +188,27 @@ export function world(canvas){
  const mobile=[];
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw},type,variant)=>{
-     if(Math.abs(x-cx)>viewWidth/2+6||Math.abs(z-cz)>viewDepth/2+7)return;
+   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74},type,variant)=>{
+     if(Math.abs(x-cx)>viewWidth/2+6||Math.abs(z-cz)>viewDepth/2+7+lift*RUN/RISE)return;
      const geo=model(type,0,variant).geo;
      if(!mobile[count]){
-       const mesh=new T.Mesh(geo,m.solid),contact=new T.Mesh(ao.geometry,ao.material);
+       const mesh=new T.Mesh(geo,m.solid),contact=new T.Mesh(ao.geometry,ao.material.clone());
        mesh.receiveShadow=true;
        contact.renderOrder=1;
-       mesh.add(contact);scene.add(mesh);
-       mobile.push(mesh);
+       scene.add(mesh,contact);
+       mobile.push({mesh,contact});
      }
-     const mesh=mobile[count++],contact=mesh.children[0];
-     mesh.visible=true;mesh.geometry=geo;
-     mesh.position.set(x,0,z);mesh.rotation.y=yaw;
+     const {mesh,contact}=mobile[count++];
+     mesh.visible=contact.visible=true;mesh.geometry=geo;
+     // The vehicle pivots about its center. Its shadow stays on the road.
+     mesh.rotation.set(pitch,yaw,roll,'YXZ');
+     mesh.position.set(x,pivot+lift,z);mesh.translateY(-pivot);
      const [w,d]=vehicleShadows[type]??[.61,.57];
-     contact.position.y=.016;contact.scale.set(w,1,d);
+     const size=1/(1+.09*lift);
+     contact.position.set(x,.016,z);contact.rotation.y=yaw;
+     contact.scale.set(w*size,1,d*size);contact.material.opacity=ao.material.opacity*size*size;
    });
-   for(let i=count;i<mobile.length;i++)mobile[i].visible=false;
+   for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }
  function paint(t){
    drawActors();

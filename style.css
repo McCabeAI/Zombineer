@@ -249,7 +249,7 @@ main:has(#route:not([hidden])) #test-drive,.testing :is(nav,#vehicles,#test-driv
 #class-note b{color:#fff3d2}
 .drive-heading{display:flex;gap:10px;align-items:center}
 #road-state{color:#ffcc79;font-size:12px}
-#drive-hud[data-phase=crashed] #drive-instruction{color:#ff9578}
+#drive-hud:is([data-phase=crashed],[data-phase=impact]) #drive-instruction{color:#ff9578}
 #drive-pace{
  display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:5px;align-items:center;
  background:#102d2e;border-radius:13px;border:1px solid #0b2121;

@@ -1,6 +1,8 @@
 import {clamp,RISE,RUN,worldAt} from './camera.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
+import {wreckMotion} from './crash.js';
+import {skidEffects} from './skid-effects.js';
 import {actors} from './driver.js';
 import {driveBounds,planTrip} from './drive-route.js';
 import {journey,speedSteps} from './drive-motion.js';
@@ -51,7 +53,8 @@ export function drivingTest(view,camera,invalidate){
  const cars=fleet.groups.cars.filter(within);
  const taxi=cars.find(p=>p.type==='taxi'&&canRun(p));
  let saved,phase,chosen,walk,ride,following=false,goal,notice,dirty=false;
- let level=0,steps=[];
+ const effects=skidEffects();
+ let level=0,steps=[],wreck;
  // Each visible actor has its own native control. Its identity survives a
  // touch without having to infer what was tapped from the camera on release.
  function target(label,activate){
@@ -88,7 +91,9 @@ export function drivingTest(view,camera,invalidate){
  function speedPanel(){
   const driving=phase==='driving',segment=ride?.segment;
   const terrain=[];
-  if(driving||phase==='crashed'){
+  const urgent=driving&&level===4&&segment.shoulder<=140&&ride.speed>17;
+  if(urgent)terrain.push('Rough ground ahead');
+  else if(driving){
    if(segment.offroad)terrain.push('Off road');
    if(segment.turn)terrain.push('Turn');
    if(segment.avoiding)terrain.push('Dodging');
@@ -101,9 +106,9 @@ export function drivingTest(view,camera,invalidate){
   }
   if(!show)return;
   const target=(level?'Target ':'Cruise ')+steps[level]+' km/h';
-  const severity=!driving?Math.min(3,level):!ride.risk?0:
+  const severity=level===4?4:!driving?Math.min(3,level):!ride.risk?0:
    ride.risk>.12?4:ride.risk>.035?3:ride.risk>.009?2:1;
-  const warning=['No crash risk','Low crash risk','Moderate risk','High crash risk','Severe risk'][severity];
+  const warning=urgent?'Brake now':level===4?'Reckless':['No crash risk','Low crash risk','Moderate risk','High crash risk','Severe risk'][severity];
   if(speed.textContent!==target)speed.textContent=target;
   if(risk.textContent!==warning){risk.textContent=warning;pace.dataset.risk=severity}
   if(slower.disabled!==(level===0))slower.disabled=level===0;
@@ -127,10 +132,12 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='person')message(title+'1 / 3','Tap the survivor',notice||'Look for the yellow hard hat');
   if(phase==='car')message(title+'2 / 3','Tap a working car',notice||(!cars.some(ready)?'No working cars. Exit and adjust Vehicles.':ready(taxi)?'Choose a car with a green check':'Find a green check in City view'));
   if(phase==='destination')message(vehicle+'  ·  3 / 3','Tap a destination',notice||(walk?'Walking to the '+name.toLowerCase()+' · Choose a stop now':'Try City view for a longer trip'));
-  if(phase==='driving')message(vehicle,ride.reverse?'Reversing':'Driving',
+  if(phase==='driving')message(vehicle,ride.reverse?'Reversing':Math.abs(ride.pose.skid)>.16?'Skidding':'Driving',
    Math.round(ride.speed*3.6)+' km/h  ·  '+Math.ceil(ride.remaining)+' m left  ·  '+Math.ceil(ride.seconds)+' s');
   if(phase==='arrived')message(vehicle,goal?.near?'Parked nearby':'Arrived',notice||'Tap another stop or get out');
-  if(phase==='crashed')message(vehicle,'Crashed',notice||name+' disabled · Get out or reset');
+  if(phase==='impact')message(vehicle,ride.pose.airborne?'Airborne':wreck.kind,
+   Math.round(ride.impact.speed*3.6)+' km/h at impact · Lost control');
+  if(phase==='crashed')message(vehicle,wreck.kind,notice||name+' disabled · Get out or reset');
   el('get-out').hidden=phase!=='crashed'&&phase!=='arrived'&&!(phase==='destination'&&!walk);
   speedPanel();
  }
@@ -143,7 +150,7 @@ export function drivingTest(view,camera,invalidate){
  pick.onclick=selectSurvivor;
  const home=()=>({x:taxi.x,z:taxi.z+1,zoom:Math.min(26,view().w/18,view().h/19)});
  function reset(){
-  actors.moved.clear();walk=ride=chosen=goal=null;
+  effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=null;
   actors.person={x:taxi.x-1.9,z:taxi.z+4.5,yaw:.4,step:0};
   following=false;
   invalidate();camera().frame(home());set('person');
@@ -156,7 +163,7 @@ export function drivingTest(view,camera,invalidate){
  el('leave-drive').onclick=()=>{
   section.hidden=true;
   document.querySelector('main').classList.remove('testing');
-  actors.person=null;actors.moved.clear();walk=ride=chosen=goal=null;
+  actors.person=null;effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=null;
   invalidate();camera().frame(saved.cam,saved.w===view().w&&saved.h===view().h?saved.name:null);
  };
  el('reset-drive').onclick=reset;
@@ -241,7 +248,8 @@ export function drivingTest(view,camera,invalidate){
   return true;
  }
  function tick(dt){
-  const changed=dirty||!!walk||phase==='driving';
+  const changed=dirty||!!walk||phase==='driving'||phase==='impact';
+  const moving=phase==='driving'||phase==='impact';
   dirty=false;
   if(walk){
    if(walk.advance(dt)){
@@ -251,16 +259,28 @@ export function drivingTest(view,camera,invalidate){
   }else if(phase==='driving'){
    if(ride.advance(dt)){
     level=0;
-    if(ride.crashed){goal=null;set('crashed')}
+    if(ride.crashed){
+     goal=null;wreck=wreckMotion(ride.pose,ride.impact);
+     set('impact');
+    }
     else set('arrived');
    }
    else status();
   }
-  if(following&&changed){
-   const p=actors.person??pose(chosen),{cam}=view();
-   camera().follow({...cam,x:p.x,z:p.z});
+  if(phase==='impact'){
+   if(wreck.advance(dt))set('crashed');
+   else status();
   }
-  return changed;
+  if(following&&changed){
+   const p=actors.person??pose(chosen),{cam,w,h}=view();
+   let zoom=cam.zoom;
+   if(phase==='impact'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const close=Math.min(24,w/17,h/18);
+    zoom+=Math.max(0,close-zoom)*(1-Math.exp(-3*dt));
+   }
+   camera().follow({x:p.x,z:p.z,zoom});
+  }
+  return effects.step(moving?ride.pose:null,dt)||changed;
  }
  function bound(cam,w,h){
   const zoom=clamp(cam.zoom,Math.max(.48,Math.min((w-26)/600,(h-150)/270)),Math.max(62,w/11));
@@ -312,6 +332,7 @@ export function drivingTest(view,camera,invalidate){
    g.strokeStyle='#0b2d32c9';g.lineWidth=6;g.stroke();
    g.strokeStyle=color;g.lineWidth=3;g.stroke();g.restore();
   }
+  effects.draw(g,(p,height)=>screen(p,dims,height),s);
   if(phase==='driving')line(ride,mint,false);
   if(walk)line(walk,gold,true);
   if(actors.person){
@@ -321,7 +342,7 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='car')for(const p of cars)if(ready(p)){
    ring(pose(p),mint,Math.max(10,2.5*s));pin(pose(p),mint,'check',1.8);
   }
-  if(chosen)ring(pose(chosen),phase==='crashed'?'#ff7459':mint,Math.max(8,s*2.5));
+  if(chosen&&phase!=='impact'&&!(phase==='driving'&&Math.abs(ride.pose.skid)>.16))ring(pose(chosen),phase==='crashed'?'#ff7459':mint,Math.max(8,s*2.5));
   if(goal&&phase!=='arrived')pin(phase==='driving'?ride.end:goal,gold,'flag',0);
  }
  return {field,get active(){return !section.hidden},bound,tap,tick,draw,detach(){following=false;status()}};

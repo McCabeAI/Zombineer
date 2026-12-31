@@ -12,7 +12,9 @@ Choose **Drive test** at Camp. Tap the survivor, the gold ring or the number abo
 
 **City view** shows the test area. Try the highway on the far right to see how the driver handles the pileup. The route planner compares estimated travel time on roads and open ground and avoids obstacles. A blocked tap can move the stop up to 10 m. Turns, acceleration and braking affect the trip time.
 
-Tap **Faster** repeatedly before departure or on the move. **Slower** brings the driver back toward safe cruise. The display shows the vehicle’s top speed, the speed you ordered and your actual speed in km/h. The driver still brakes for bends and stops. Above cruise, the chance of a crash builds with distance and rises on turns, off road and near obstacles. The warning reflects current conditions. After a crash, get out to try another working car or reset the test. The next trip starts at cruise unless you ask for more speed.
+Tap **Faster** repeatedly before departure or on the move. **Slower** brings the driver back toward safe cruise. The display shows the vehicle’s top speed, the speed you ordered and your actual speed in km/h. Above cruise, crash risk builds with distance and rises on turns, off road and near obstacles. A hard corner can send the tail sliding out. The driver can recover or spin out.
+
+At **Reckless**, the driver brakes late. Try the highway at full throttle. Tap **Slower** when you see **Brake now** to give the car room to slow down before the detour. Hit a rough shoulder fast enough and the car will go airborne, roll and slide. Low-speed crashes stay upright. Once the car stops, get out to try another working car or reset the test. The next trip starts at cruise unless you ask for more speed.
 
 **Vehicles** lists trial top speeds for each model. Damage and eligibility still determine which cars can run. Crashes last only until you reset or exit the test.
 

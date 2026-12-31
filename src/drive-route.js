@@ -127,6 +127,21 @@ function inside(p){
  return p&&p.x>=west&&p.x<=east&&p.z>=north&&p.z<=south;
 }
 
+// A skid leaves the planned line. Reuse nearby footprints across physics
+// steps, but test the exact centre against the same clearance as trace().
+function clearance(obstacles){
+ let near,anchor;
+ return (x,z)=>{
+  const p={x,z};
+  if(!inside(p))return false;
+  if(!anchor||abs(x-anchor.x)>8||abs(z-anchor.z)>8){
+   anchor=p;
+   near=obstacles.filter(b=>max(abs(x-b.x),abs(z-b.z))<=8+b.rad+b.pad);
+  }
+  return near.every(b=>distanceSquared(p,b)>=(b.pad-.11)**2);
+ };
+}
+
 export function planTrip(car,target,moved=new Map(),walking=false){
  const origin=moved.get(car)??car;
  if(!inside(origin)||!inside(target))return null;
@@ -225,5 +240,8 @@ export function planTrip(car,target,moved=new Map(),walking=false){
  }
  path.push(line.at(-1));
  for(let i=1;i<path.length;i++)if(!Number.isFinite(trace(path[i-1],path[i],true)))return null;
- return points.length>1?{points,seconds,metres}:null;
+ if(points.length<2)return null;
+ const route={points,seconds,metres};
+ if(!walking)route.clear=clearance(obstacles);
+ return route;
 }

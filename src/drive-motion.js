@@ -16,8 +16,8 @@ export function speedSteps(top){
 export function exposure(level,speed,segment){
  const pace=level/4;
  const moving=Math.min(1,speed/Math.max(.1,segment.limit));
- return .0009*pace**2.6*moving**2*
-  (1+3*segment.offroad+3.5*segment.turn+4*segment.avoiding);
+ return .00021*pace**2.6*moving**2*
+  (1+11*segment.offroad+10*segment.turn+6*segment.avoiding);
 }
 function samples(points,pose,reverse,walking){
  const path=[{...points[0],distance:0,limit:Infinity,turn:0}];
@@ -47,9 +47,32 @@ function samples(points,pose,reverse,walking){
     }
    }
   }
+  // Carry signed curvature through the chords of a bend, so the tail
+  // steps out on the outside and comes back in as the wheels straighten.
+  if(!walking&&a&&b){
+   let l=i-1,r=i+1;
+   while(l>0&&p.distance-path[l].distance<3)l--;
+   while(r<path.length-1&&path[r].distance-p.distance<3)r++;
+   p.bend=2*angle(bearing(p,path[r])-bearing(path[l],p))/(path[r].distance-path[l].distance);
+  }
   const tangent=bearing(path[Math.max(0,i-2)],path[Math.min(path.length-1,i+2)]);
   const yaw=tangent+(reverse?Math.PI:0);
   p.yaw=walking?yaw:yaw+angle(pose.yaw-yaw)*Math.max(0,1-p.distance/3.2);
+ }
+ // Distinguish a sustained departure onto rough ground from clipping
+ // the edge of the pavement while crossing an intersection.
+ for(let i=2;i<path.length;i++){
+  const p=path[i];
+  if(!p.offroad||path[i-1].offroad)continue;
+  let j=i;
+  while(path[j+1]?.offroad&&path[j].distance-p.distance<4)j++;
+  if(path[j].distance-p.distance<4)continue;
+  p.edge=bearing(path[i-1],path[j]);
+  for(let k=i-1;k>=0&&!path[k].offroad;k--){
+   const lead=p.distance-path[k].distance;
+   if(lead>140)break;
+   path[k].shoulder=lead;
+  }
  }
  return path;
 }
@@ -64,6 +87,7 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
  let seconds=0,index=1,threshold=null,spent=0;
  const trip={pose,end,reverse,remaining:end.distance,speed:0,crashed:false,level:-1,
   setLevel,advance,trail(){return [pose,...path.slice(index)]}};
+ let center=path[0];
  function describe(segment){
   trip.segment=segment;
   trip.risk=1-Math.exp(-100*segment.rate);
@@ -76,7 +100,7 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
   if(trip.level>=0){
    const d=end.distance-trip.remaining;
    while(path[index].distance<=d+1e-9&&index<path.length-1)index++;
-   path.splice(0,index,{...pose,distance:d});
+   path.splice(0,index,{...center,distance:d});
    index=1;seconds=0;
   }
   trip.level=n;trip.target=steps[n];
@@ -89,8 +113,16 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
   for(let i=path.length-2;i>0;i--){
    const p=path[i],b=path[i+1];
    const road=walking?p.limit:reverse?Math.min(p.limit,topKph/3.6):trip.target/3.6*Math.min(1,p.limit/mainSpeed);
-   p.v=Math.min(road,(p.curve??Infinity)*(1+n*.42),
-    Math.sqrt(b.v*b.v+2*brake*(b.distance-p.distance)));
+   const stop=Math.sqrt(b.v*b.v+2*brake*(b.distance-p.distance));
+   // The last two orders carry extra speed into tight corners.
+   const corner=Math.max((p.curve??Infinity)*(1+n*.42),n===4?11:n===3?7:0);
+   p.v=Math.min(road,corner,stop);
+   // At full throttle the driver brakes too late for a rough shoulder.
+   // Respect the stopping distance to the actual destination even here.
+   if(n===4&&p.shoulder<=14){
+    const late=Math.min(trip.target/3.6*.94,Math.sqrt(2*brake*(end.distance-p.distance)));
+    p.v=Math.max(p.v,late);
+   }
   }
   Object.assign(path[0],{v:trip.speed,time:0,loss:spent});
   for(let i=1;i<path.length;i++){
@@ -103,7 +135,13 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
    const excess=Math.max(0,p.v-planned-1e-6);
    const fraction=Math.min(1,excess/Math.max(.01,trip.speed-planned));
    p.pace=n+Math.max(0,priorPace-n)*fraction;
-   p.rate=exposure(p.pace,(a.v+p.v)/2,p);
+   // Lateral acceleration is v² / radius. When grip runs out, steering
+   // leads the direction of travel. Model the lag in metres, not frames.
+   const load=(p.bend||0)*p.v*p.v,grip=p.offroad?3:5;
+   const slip=Math.sign(load)*Math.min(1,Math.max(0,Math.abs(load)-grip)/8)*Math.min(1,p.pace/2);
+   p.slip=(a.slip||0)+(slip-(a.slip||0))*(1-Math.exp(-dx/(slip?1.25:2.1)));
+   p.launch=p.edge!==undefined&&a.v>=19;
+   p.rate=exposure(p.pace,(a.v+p.v)/2,p)*(1+2*Math.abs(p.slip));
    p.loss=a.loss+p.rate*dx;
   }
   trip.seconds=end.time;
@@ -113,29 +151,40 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
   if(trip.crashed||!trip.remaining)return true;
   seconds=Math.min(end.time,seconds+dt);
   while(index<path.length-1&&path[index].time<seconds&&
-   (threshold===null||path[index].loss<=threshold))index++;
+   !path[index].launch&&(threshold===null||path[index].loss<=threshold))index++;
   const a=path[index-1],b=path[index],elapsed=Math.min(seconds,b.time)-a.time;
   const speed=a.v+(b.v-a.v)*elapsed/(b.time-a.time);
   let travel=Math.min(b.distance-a.distance,(a.v+speed)*.5*elapsed);
   spent=a.loss+travel*b.rate;
-  if(threshold!==null&&spent>threshold){
+  if(b.launch){travel=0;trip.crashed=true}
+  else if(threshold!==null&&spent>threshold){
    travel=(threshold-a.loss)/b.rate;
    trip.crashed=true;
   }
   const t=travel/(b.distance-a.distance);
-  pose.x=a.x+(b.x-a.x)*t;pose.z=a.z+(b.z-a.z)*t;
-  pose.yaw=a.yaw+angle(b.yaw-a.yaw)*t;
+  const yaw=a.yaw+angle(b.yaw-a.yaw)*t;
+  center={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,yaw,slip:(a.slip||0)*(1-t)+b.slip*t};
+  const slip=center.slip;
+  Object.assign(pose,{x:center.x,z:center.z,yaw});
+  if(!walking){
+   const x=center.x-.64*slip*Math.cos(yaw),z=center.z+.64*slip*Math.sin(yaw);
+   if(slip&&(!route.clear||route.clear(x,z)))Object.assign(pose,{x,z});
+   pose.skid=slip;pose.offroad=b.offroad;pose.yaw+=.51*slip;
+  }
   if(walking)pose.step=(a.distance+travel)*4.2;
   trip.speed=speed;trip.remaining=end.distance-a.distance-travel;trip.seconds=end.time-seconds;
   describe(b);
   if(trip.crashed){
-   pose.crashed=true;pose.yaw+=.52;
+   // Capture velocity exactly where traction was lost, including on a slow frame.
+   const entry=Math.sqrt(Math.max(0,a.v*a.v+(b.v*b.v-a.v*a.v)*t));
+   trip.impact={speed:entry,heading:b.launch?b.edge+slip*.15:yaw,launch:b.launch,clear:route.clear};
+   pose.crashed=true;
    trip.seconds=trip.speed=0;
    return true;
   }
   if(seconds===end.time){
    Object.assign(pose,{x:end.x,z:end.z,yaw:end.yaw});
-   if(walking)pose.step=0;
+   if(walking)pose.step=0;else{delete pose.skid;delete pose.offroad}
    trip.speed=trip.remaining=0;
    return true;
   }
