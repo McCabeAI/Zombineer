@@ -1,10 +1,11 @@
+import {roadIndex} from './backroads.js';
 import {parkClearance} from './campground.js';
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
 import {approachSegments} from './mirror-shore.js';
 import {drives} from './lakeshore.js';
-import {builtGround,plots,wheelRuts} from './landmarks.js';
+import {byways,builtGround,plots,wheelRuts} from './landmarks.js';
 import {district} from './districts.js';
 import {biome} from './relief.js';
 import {settlements,buildings,eachLink,groundRoads,byLink,waterline,sites,coast} from './region.js';
@@ -37,7 +38,7 @@ const local=[
   {x:0,z:0,dx:0,dz:0,r:100},
   ...settlements.filter(p=>p.kind==='village').map(p=>({x:p.x,z:p.z,dx:p.x-91,dz:p.z+60,r:88}))
 ];
-const roads=eachLink.concat(groundRoads);
+const roads=roadIndex(eachLink.concat(groundRoads));
 const mine=sites.mine;
 const authored=new Map();
 function localTile(i,j) {
@@ -56,8 +57,12 @@ export function regionChunk(cx,cz){
   if(waterline(midX,midZ)<-185)return [];
   const nearby=plots.filter(p=>abs(midX-p.x)<p.width/2+39 && abs(midZ-p.z)<p.depth/2+39);
   const near=reserved.get(key(cx,cz));
-  const links=roads.filter(([a,b,c,d])=>
+  const links=roads.at(midX,midZ).filter(([a,b,c,d])=>
     !(a<x0-20&&c<x0-20||a>x1+20&&c>x1+20||b<z0-20&&d<z0-20||b>z1+20&&d>z1+20));
+  for(const link of byways.near(midX,midZ)){
+    const [a,b,c,d]=link;
+    if(!(a<x0-26&&c<x0-26||a>x1+26&&c>x1+26||b<z0-26&&d<z0-26||b>z1+26&&d>z1+26))links.push(link);
+  }
   if(z0< -15980)links.push(...approachSegments(x0-20,z0-20,x1+20,z1+20));
   if(midX>15000&&midX<30000&&midZ>28000&&midZ<42000){
     for(const link of drives){

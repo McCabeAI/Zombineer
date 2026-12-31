@@ -2,7 +2,7 @@ import {parkPlaces} from './campground.js';
 import {buildings,settlements} from './region.js';
 import {terrainModels} from './geology.js';
 import {urbanModels,urbanPlaces} from './urban.js';
-import {landmarkBuildings,landmarkModels} from './landmarks.js';
+import {byways,landmarkBuildings,landmarkModels} from './landmarks.js';
 import {weather} from './decay.js';
 
 export const extras={...terrainModels,...urbanModels,...landmarkModels};
@@ -16,4 +16,4 @@ for(const site of settlements){
   if(!props.has(p.type))scenery.push(weather({...p,x:p.x+site.x,z:p.z+site.z}));
  }
 }
-scenery.push(...landmarkBuildings,...parkPlaces);
+scenery.push(...landmarkBuildings,...parkPlaces,...byways.buildings);

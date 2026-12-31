@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {annotations,pinAt} from '../src/atlas.js';
 import {inside,preset} from '../src/camera.js';
-import {landings} from '../src/region.js';
+import {landings,countySites} from '../src/region.js';
 import {temporarySites,populateSites} from '../src/landmarks.js';
 import {groundDetail} from '../src/sand-track.js';
 const overview=[...landings,...temporarySites.filter(p=>['hill','junction','midway','cutover','lake-loop'].includes(p.id))];
@@ -17,14 +17,16 @@ for(const [w,h] of [[320,568],[390,844],[430,932],[568,320],[667,375],[844,390],
     get:(o,k)=>o[k]??(()=>{})
    });
    const hits=annotations(g,cam,w,h);
-   assert.equal(hits.length,overview.length);
+   const signs=hits.filter(q=>overview.some(p=>p.id===q.id));
+   assert.deepEqual(signs.map(q=>q.id).sort(),overview.map(p=>p.id).sort());
    for(const {id,x,y,cx,cy,width} of hits){
-    assert(width>0,id+' label is missing');
+    const county=countySites.find(p=>p.id===id);
+    if(!county)assert(width>0,id+' label is missing');
     assert.equal(pinAt(hits,x,y),id);
     assert.equal(pinAt(hits,cx,cy),id);
     assert.equal(pinAt(hits,cx+width*.38,cy),id);
     const dest=inside(preset(id,w,h),w,h);
-    const site=overview.find(p=>p.id===id);
+    const site=county||overview.find(p=>p.id===id);
     assert(Math.abs(dest.x-site.x)<12&&Math.abs(dest.z-site.z)<12);
    }
    assert.equal(pinAt(hits,-5,-5),undefined);

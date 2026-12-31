@@ -1,4 +1,4 @@
-import {sites,landings,along,crossing,walkingDay,coast,extent} from './region.js';
+import {countySites,sites,landings,along,crossing,walkingDay,coast,extent} from './region.js';
 import {landmarks,temporarySites} from './landmarks.js';
 import {district} from './districts.js';
 import {pitchAt} from './camera.js';
@@ -10,7 +10,8 @@ const localSites=[...landmarks,sites.seam];
 const areaPins=temporarySites.filter(p=>!p.menuOnly&&p.kind!=='cabin');
 const lakePins=temporarySites.filter(p=>p.kind==='cabin');
 const hill=temporarySites.find(p=>p.id==='hill');
-const localPins=[...landings,sites.brook];
+const towns=[...landings,...countySites];
+const localPins=[...towns,sites.brook];
 for(let p of localPins){
  const r=rng(p.x+1972),city=p.kind==='city',town=p.kind==='town';
  const a=p.kind==='village'?2:1;
@@ -107,7 +108,7 @@ export function annotations(g,cam,w,h){
    }
   }
  }
- const shown=s>=.022?localPins:landings;
+ const shown=s>=.022?localPins:s>=.007?towns:landings;
  const pins=[...shown,hill].map(p=>point(p.x,p.z));
  for(const p of shown){
   let [x,y]=point(p.x,p.z);
@@ -141,6 +142,15 @@ export function annotations(g,cam,w,h){
   hits.push({id:p.id,x,y,cx,cy,width});
  }
  temporaryPins(g,hits,point,s,w,h);
+ // The smallest towns have tappable skylines until there is space for
+ // their names. Give the original signs priority on a crowded screen.
+ if(shown===landings)for(const p of countySites){
+  const [x,y]=point(p.x,p.z);
+  if(x<6||x>w-6||y<12||y>h-10)continue;
+  if(hits.some(q=>abs(q.cx-x)<q.width/2+10&&abs(q.cy-y)<21||Math.hypot(x-q.x,y-q.y)<22))continue;
+  skyline(g,p,x,y,small?.48:.63);
+  hits.push({id:p.id,x,y,cx:x,cy:y,width:0});
+ }
  // Keep full-region labels clear. Once the player zooms in, add
  // tap targets along the route, with a shorter label on narrow screens.
  if(s>=.011)for(const p of localSites){

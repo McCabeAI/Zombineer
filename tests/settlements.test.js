@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {district} from '../src/districts.js';
+import {box,district,intersects} from '../src/districts.js';
 import {streets} from '../src/streets.js';
 import {createKit} from '../src/kit.js';
 import {residence} from '../src/neighborhood.js';
@@ -75,7 +75,8 @@ function offStreet(p,{path,r,walk}){
   return true;
 }
 
-for(const id of ['mill','ford','city']){
+const towns=['mill','ford','larch','heath','bell'];
+for(const id of [...towns,'city']){
   test(id+' connects every local street and outbound route at shared knots',()=>{
     const {roads,routes}=streets[id];
     const seen=new Set(['0,0']);
@@ -100,12 +101,15 @@ for(const id of ['mill','ford','city']){
   });
 
   test(id+' has clear building footprints and unobstructed streets',()=>{
-    const {lots,items,roads}=district(id);
+    const {lots,items,roads,common}=district(id);
+    const paths=[box(common.x,common.z,0,common.w+7,.87),
+      box(common.x,common.z+.5,0,1,common.d+8.5)];
     const buildings=items.filter(p=>Object.hasOwn(models,p.type)).map(footprint);
     assert.equal(buildings.length,lots.length+1);
     for(const lot of lots){
       const {w,d}=dimensions(lot);
       assert(w*lot.scale<=lot.w&&d*lot.scale<=lot.d,address(lot)+' exceeds reserved lot');
+      assert(!paths.some(path=>intersects(lot,path)),address(lot)+' blocks a path into the common');
     }
     for(const [i,p] of buildings.entries()){
       for(const q of buildings.slice(0,i))assert(separate(p,q),address(p)+' overlaps '+address(q));
@@ -114,7 +118,7 @@ for(const id of ['mill','ford','city']){
   });
 }
 
-for(const id of ['mill','ford']){
+for(const id of towns){
   test(id+' has a small commercial centre and mixed housing beyond it',()=>{
     const {lots}=district(id);
     const shops=lots.filter(p=>p.type==='storefront');

@@ -7,7 +7,8 @@ import {paintPortCrossings} from './dockside.js';
 import {south as southern,tracks,crossing,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
 import {rng,TAU,tradeTracks} from './valley.js';
 import {paintStreets} from './urban.js';
-import {paintLandmarks} from './landmarks.js';
+import {paintBackroads} from './backroads.js';
+import {byways,paintLandmarks} from './landmarks.js';
 import {paintCanopy} from './canopy.js';
 const {sin,cos,max,min,abs,floor,ceil}=Math;
 const {west,east,north,south}=extent;
@@ -134,11 +135,11 @@ function lanes(g,box,s,dirt){
   line(g,max(.83/s,2*r+.14),'#987c5096');line(g,max(.69/s,2*r),dirt);
  }
  for(const p of settlements){
-  const city=p.kind==='city',a=city?266:p.kind==='town'?170:76,b=city?222:p.kind==='town'?154:59;
+  const city=p.kind==='city',a=city?266:p.kind==='town'?170:89,b=city?222:p.kind==='town'?154:89;
   if(!overlap(p.x-a,p.z-b,p.x+a,p.z+b,box,5))continue;
   g.save();
   if(p.kind==='village'){
-   g.translate(p.x-91,p.z+60);
+   g.translate(p.x,p.z);g.rotate(-(p.yaw||0));g.translate(-91,60);
    tradeTracks(g,'#784b27');
   }else{
    g.translate(p.x,p.z);paintStreets(g,city,p.id);
@@ -173,6 +174,7 @@ export function painter(g){
    for(const [stop,c] of [[0,'#369da9'],[.38,'#48b0b1'],[.67,'#22879d'],[1,'#195e86']])blue.addColorStop(stop,c);
   }
   g.lineJoin='round';water(g,box,s,blue);
+  paintBackroads(g,box,s,byways.roads);
   paintLandmarks(g,box,s);
   highways(g,box,s);
   paintPortCrossings(g,box,s,...crossing.at(-1));

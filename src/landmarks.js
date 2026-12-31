@@ -11,7 +11,9 @@ import {neighborhoodModels,neighborhoodShadows,neighborhoodPlan,paintNeighborhoo
 import {fairModels,fairPlan,fairShadows,paintFair} from './fair.js';
 import {estates,bridgePlan,marinaPlan,paintLanding,lakeModels,lakeShadows,driveways,landing} from './lakeshore.js';
 import {bend,mainStreet} from './southern.js';
-import {eachLink,crossing,nearCamp,hydro,spans,lakes} from './region.js';
+import {makeBackroads} from './backroads.js';
+import {remnantModels,remnantShadows,paintRemnant} from './remnants.js';
+import {countySites,eachLink,crossing,nearCamp,hydro,spans,lakes} from './region.js';
 import {retailPlan,paintRetail,retailModels} from './retail.js';
 import {fortPlan,paintFort,fortModels} from './forts.js';
 import {portPlan,paintPort,portModels} from './harbor.js';
@@ -22,7 +24,7 @@ import {damModels,damPlan,damShadows,paintDam} from './hydro.js';
 import {mesaModels,outcropPlan,mesaPlan,mesaShadows,paintMesa} from './mesa.js';
 import {cutover,sandTrack,paintTrack,groundDetail} from './sand-track.js';
 
-export const landmarkModels={...groundsModels,...cabinModels,...neighborhoodModels,...estateModels,...fairModels,...lakeModels,...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
+export const landmarkModels={...remnantModels,...groundsModels,...cabinModels,...neighborhoodModels,...estateModels,...fairModels,...lakeModels,...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
 export const landmarks=[],plots=[];
 export const landmarkBuildings=[];
 
@@ -96,6 +98,7 @@ for(const [i,[x,z,angle]] of [[-44190,51530,.23],[-43290,50640,.4],[-41790,51460
  place('seam-'+i,null,'desert',x,z,angle,outcropPlan(),()=>{});
 const mesa=place('cutover',null,'desert',cutover.x,cutover.z,0,mesaPlan(),paintMesa);
 export const wheelRuts=sandTrack(landmarks.find(p=>p.id==='dunes-store'),mesa.w/2);
+export const byways=makeBackroads(plots,wheelRuts);
 export function inLot(p,x,z,r=0){
  const dx=x-p.x,dz=z-p.z;
  return Math.abs(dx*p.c-dz*p.s)<p.w/2+r && Math.abs(dx*p.s+dz*p.c)<p.d/2+r;
@@ -110,6 +113,11 @@ export function builtGround(p,x,z,r=0){
 }
 export function paintLandmarks(g,box,s){
  if(s<.065)return;
+ if(s>=groundDetail)for(const p of byways.buildings){
+  if(p.x<box.x0-12||p.x>box.x1+12||p.z<box.z0-12||p.z>box.z1+12)continue;
+  g.save();g.translate(p.x,p.z);g.rotate(-p.yaw);
+  paintRemnant(g,p.type,p.variant);g.restore();
+ }
  paintTrack(g,box,s,wheelRuts);
  if(s>=groundDetail&&box.z0< -16000)paintApproaches(g,box);
  if(s>=groundDetail&&box.x1>15000&&box.x0<30000&&box.z1>28000&&box.z0<42000)driveways(g,box);
@@ -156,13 +164,13 @@ export function populateSites(select){
  const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Industry',['lumber','works','dam']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
  const sections=groups.map(([title,kinds])=>[title,options.filter(p=>kinds.includes(p.kind))]);
- sections.unshift(['Southern sites',southernSites.filter(p=>p.kind!=='estate')],['Mirror Lake',northernSites]);
+ sections.unshift(['Towns and villages',countySites],['Southern sites',southernSites.filter(p=>p.kind!=='estate')],['Mirror Lake',northernSites]);
  sections.push(['Lake houses',southernSites.filter(p=>p.kind==='estate')],['Mirror Lake cottages',cottages]);
  select.innerHTML='<option value="" disabled selected>Sites</option>'+sections.map(([title,sites])=>
    '<optgroup label="'+title+'">'+sites.map(p=>
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
-export const shadows={...groundsShadows,...cabinShadows,
+export const shadows={...remnantShadows,...groundsShadows,...cabinShadows,
  ...neighborhoodShadows,...estateShadows,...fairShadows,...lakeShadows,
  ...lumberShadows,...worksShadows,...damShadows,...mesaShadows,
  lodge:[9,7],fireLookout:[3.8,3.8],picnicTable:[1.45,1.03],

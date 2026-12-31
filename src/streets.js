@@ -32,7 +32,50 @@ function survey(id){
    routes[name[1]]=path.slice(zero);
  }
  let green;
- if(!city){
+ if(id==='larch'){
+   // The foothill road climbs in two bends. Shorter lanes double back
+   // along the western slope, with the common below the old shop row.
+   through('we',6.8,[-145,0],[-122,0],[-96,-8],[-77,-18],[-53,-16],[-24,-8],
+     [0,0],[33,2],[57,-5],[84,-16],[109,-13],[127,0],[145,0]);
+   through('ns',6.2,[0,-126],[0,-105],[-14,-80],[-12,-49],[-3,-24],
+     [0,0],[-3,29],[-18,51],[-20,74],[-3,105],[0,125]);
+   avenue([-77,-18],[-69,-38],[-43,-55],[-12,-49],[18,-36],[36,-18],[33,2]);
+   lane([-96,-8],[-102,16],[-88,31],[-63,23],[-53,-16]);
+   lane([-88,31],[-66,54],[-39,63],[-18,51]);
+   lane([-63,23],[-36,34],[-3,29],[25,38],[58,31],[70,13],[57,-5]);
+   lane([-43,-55],[-48,-78],[-32,-93],[-14,-80]);
+   lane([18,-36],[43,-55],[68,-48],[84,-16]);
+   green=[-23,13];
+ }else if(id==='heath'){
+   // A long sweep across the plain splits into two residential arcs.
+   // The older north-south street carries the shops past the green.
+   through('ns',7.2,[0,-126],[0,-103],[11,-73],[8,-45],[1,-22],[0,0],
+     [5,25],[19,54],[16,80],[0,106],[0,125]);
+   through('we',6.3,[-145,0],[-118,0],[-82,8],[-54,16],[-29,12],
+     [0,0],[32,-1],[62,6],[95,6],[121,0],[145,0]);
+   avenue([8,-45],[41,-47],[66,-31],[62,6],[59,37],[41,54],[19,54]);
+   lane([41,-47],[61,-70],[94,-64],[107,-41],[95,6]);
+   lane([95,6],[91,36],[68,63],[45,76],[16,80]);
+   lane([-82,8],[-78,-24],[-54,-42],[-22,-39],[1,-22]);
+   lane([-54,16],[-50,40],[-23,54],[5,25]);
+   lane([-78,-24],[-96,-46],[-84,-68],[-45,-78],[-22,-39]);
+   green=[27,-20];
+ }else if(id==='bell'){
+   // Two oblique lanes wrap the southern market, then narrow towards
+   // the lower terrace of houses on the long western approach.
+   through('we',7,[-145,0],[-122,0],[-103,13],[-81,24],[-54,19],[-28,5],
+     [0,0],[28,-4],[56,-16],[85,-24],[108,-16],[126,0],[145,0]);
+   through('ns',6.6,[0,-126],[0,-99],[-15,-68],[-9,-36],[0,0],
+     [-6,30],[1,56],[8,84],[0,108],[0,125]);
+   avenue([-81,24],[-87,-6],[-70,-34],[-39,-48],[-9,-36],
+     [28,-49],[52,-42],[56,-16]);
+   lane([-28,5],[-44,-17],[-39,-48],[-37,-74],[-15,-68]);
+   lane([-54,19],[-42,44],[-6,30],[27,40],[52,24],[56,-16]);
+   lane([-81,24],[-76,51],[-55,75],[-27,79],[1,56]);
+   lane([27,40],[34,68],[60,72],[84,50],[75,22],[52,24]);
+   lane([75,22],[108,-16]);
+   green=[21,16];
+ }else if(!city){
    // Millbank grew along a bend in the trading road. The common separates
    // the shopfronts from a crescent of porches. Lowford uses a different set of approach lanes.
    through('we',7.4,[-145,0],[-116,1],[-92,9],[-68,13],[-45,12],[-22,5],
@@ -99,7 +142,7 @@ function survey(id){
    link([-74,-154],[-94,-165],[-91,-183],[-62,-192],[-24,-187],[-2,-164]);
  }else if(ford){
    link([-126,-50],[-140,-40],[-142,-24],[-135,-13]);
- }else{
+ }else if(id==='mill'){
    link([-126,-50],[-140,-43],[-149,-24],[-145,0]);
    link([-24,88],[-23,103],[-14,117],[0,125]);
  }
@@ -112,4 +155,4 @@ function survey(id){
  }
  return {roads,routes,green};
 }
-export const streets={mill:survey('mill'),ford:survey('ford'),city:survey('city')};
+export const streets=Object.fromEntries(['mill','ford','city','larch','heath','bell'].map(id=>[id,survey(id)]));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {nearCamp} from '../src/region.js';
+import {nearCamp,countySites} from '../src/region.js';
 import {landmarks,temporarySites,plots,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
 import {sites,waterline,eachLink,byLink,crossing,hydro} from '../src/region.js';
 import {TILE} from '../src/valley.js';
@@ -124,7 +124,7 @@ test('all site shortcuts and zoomed map targets lead to the actual lots',()=>{
  const select={};populateSites(select);
  const ids=[...select.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);
- assert.equal(ids.length,landmarks.length+nearCamp.length+temporarySites.length);
+ assert.equal(ids.length,landmarks.length+nearCamp.length+temporarySites.length+countySites.length);
  for(const site of landmarks){
   assert(ids.includes(site.id));
   for(const [w,h] of [[320,568],[390,844],[844,390],[1280,800]]){

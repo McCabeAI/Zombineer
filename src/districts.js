@@ -17,6 +17,15 @@ export function intersects(a,b,pad=0){
    abs(b.s*dx+b.c*dz)<b.d+a.w*si+a.d*co+pad;
 }
 const dims={residence:[3.68,3.79],highrise:[4.88,4.94],townhouse:[3.06,3.64],storefront:[4.24,4.04]};
+// Reach sets the distance over which the street frontage thins out.
+const profiles={
+ city:{seed:47712,reach:199,shopOrder:[]},
+ mill:{seed:4277,reach:114,shopOrder:[1,0,2]},
+ ford:{seed:78136,reach:114,shopOrder:[2,1,0]},
+ larch:{seed:1914,reach:96,shopOrder:[1,0,2]},
+ heath:{seed:7181,reach:107,shopOrder:[0,2,1],northSouth:true},
+ bell:{seed:4129,reach:99,shopOrder:[2,0,1]}
+};
 const cache=new Map();
 const key=(x,z)=>2048*floor(x/20)+floor(z/20);
 function index(){
@@ -60,8 +69,8 @@ function measure(road){
 // from the centre, so neither the blocks nor the treeline end at a city box.
 export function district(id){
  if(cache.has(id))return cache.get(id);
- const city=id==='city',ford=id==='ford';
- const rand=rng(city?47712:ford?78136:4277);
+ const {seed,reach,shopOrder,northSouth}=profiles[id];
+ const city=id==='city',rand=rng(seed);
  const pick=a=>a[floor(rand()*a.length)];
  const [gx,gz]=streets[id].green;
  const roads=streets[id].roads.map(measure);
@@ -85,6 +94,12 @@ export function district(id){
  }
  const common=box(gx,gz,0,city?12:10.6,city?10:8.5);
  taken.put(common);add('green',gx,gz,city?1:0);
+ // Keep the full cross paths painted by paintStreets clear in the new
+ // commons, without resampling the established towns' lots and trees.
+ if(id==='larch'||id==='heath'||id==='bell'){
+  taken.put(box(gx,gz,0,common.w+7,.87));
+  taken.put(box(gx,gz+.5,0,1,common.d+8.5));
+ }
  for(const side of [-1,1]){
   add('bench',gx+side*6,gz+1.6,0,-side*PI/2);
   add('lamp',gx+side*3.6,gz+5);
@@ -103,16 +118,16 @@ export function district(id){
     const main=road.kind==='main',lane=road.kind==='lane';
     const x0=u+side*dx*(road.r+6),z0=v+side*dz*(road.r+6);
     const dist=hypot(x0*.94,(z0+4)*1.2);
-    const downtown=hypot(x0,1.67*z0);
-    const edge=(dist/(city?199:114))+.055*sin(u/19+v/37)+.076*cos(v/27);
+    const downtown=northSouth?hypot(1.67*x0,z0):hypot(x0,1.67*z0);
+    const edge=dist/reach+.055*sin(u/19+v/37)+.076*cos(v/27);
     const choice=rand();
     let type,variant;
     if(city&&dist+rand()*21+(z0>9?14:0)<86){
      type='highrise';
      variant=dist<43&&z0<5?pick([1,1,4,0]):dist<62?pick([0,3,4,0]):3;
      if(!clock&&z0<0&&abs(x0)<31)variant=2;
-    }else if(!city&&main&&downtown<52&&abs(dx)<.71&&side<0&&shops<3&&(ford||x0>-28)){
-     type='storefront';variant=(ford?[2,1,0]:[1,0,2])[shops];
+    }else if(main&&shops<shopOrder.length&&downtown<52&&abs(northSouth?dz:dx)<.71&&side<0&&(id!=='mill'||x0>-28)){
+     type='storefront';variant=shopOrder[shops];
     }else if((city&&dist<101)||choice<(city?max(.02,1.6-dist/100):downtown<46?.98:main?.38:lane?.12:.23)){
      type='townhouse';
      const commercial=city?dist<93:downtown<50;

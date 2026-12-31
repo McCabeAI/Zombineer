@@ -1,8 +1,10 @@
 import {upperRiver,upperBank,mirrorRoads} from './headwaters.js';
 import {southernRoutes,riverSpans,bend} from './southern.js';
 import {streets} from './streets.js';
+import {countyRoads,countySites} from './county.js';
 // World space is metres. A village has an authored origin at local (91,-60).
 import {rng,TOWN,river as stream,width as span,tradeWay,places,roads,campPlaceCount,campRoadCount} from './valley.js';
+export {countySites};
 const {hypot,sin,cos,abs,max,min}=Math;
 export const extent={west:-60000,east:68000,north:-70000,south:80000};
 export const landings=[
@@ -17,7 +19,7 @@ export const nearCamp=[
  {id:'brook',name:'Alder Brook',kind:'village',x:3150,z:1650},
  {id:'seam',name:'Iron Ledge',kind:'deposit',x:-1650,z:1454,width:26,depth:24}
 ];
-const destinations=[...landings,...nearCamp];
+const destinations=[...landings,...nearCamp,...countySites];
 export const settlements=destinations.filter(p=>['village','city','town'].includes(p.kind));
 export const sites=Object.fromEntries(destinations.map(p=>[p.id,p]));
 export const coast=z=>54700+3700*sin(z/8500)+1500*cos(z/3550)+345*sin(z/720)+110*sin(z/129)+52*cos(z/67)+5*sin(z/11);
@@ -75,6 +77,14 @@ export function along(path,metres){
  return path[path.length-1];
 }
 const lane=({x,z})=>tradeWay.map(([a,b])=>[a+x-91,b+z+60]);
+function villagePoint(p,x,z){
+ if(!p.yaw)return [x+(p.x-91),z+(p.z+60)];
+ const c=cos(p.yaw),s=sin(p.yaw);
+ return [p.x+(x-91)*c+(z+60)*s,p.z-(x-91)*s+(z+60)*c];
+}
+function countyLane(id){
+ return [[18,-19],...tradeWay,[199,-69]].map(([x,z])=>villagePoint(sites[id],x,z));
+}
 // Feed the local main streets back into the regional road network.
 function pass(id,from,to){
  const {x,z}=sites[id],{routes}=streets[id];
@@ -112,7 +122,8 @@ export const tracks=[
  [[29100,-3600],[29300,-10100],[32000,-13500],[39100,-13900],[44400,-12100],[46200,-7000]],
  // The trade route ends where the coast road turns inland to the bypass.
  [[dock,-7000],[dock,-7040],[dock-32,-7170],[49810,-8610],[48000,-10400],[44400,-12100]],
- mirror.loop,mirror.west,mirror.east
+ mirror.loop,mirror.west,mirror.east,
+ ...countyRoads(pass,countyLane,mirror.rim)
 ];
 export const eachLink=[];
 for(const [i,path] of tracks.entries())for(let j=1;j<path.length;j++){
@@ -134,16 +145,21 @@ const localRoads=roads.slice(campRoadCount);
 export const groundRoads=roads.slice(0,campRoadCount);
 export const buildings=[...camp];
 for(const p of settlements)if(p.kind==='village'){
- const dx=p.x-91,dz=p.z+60;
- for(const [x,z,x2,z2,w] of localRoads)groundRoads.push([x+dx,z+dz,x2+dx,z2+dz,w]);
+ for(const [x,z,x2,z2,w] of localRoads)groundRoads.push([...villagePoint(p,x,z),...villagePoint(p,x2,z2),w]);
  // Keep Briar intact. Reuse its lane widths and setbacks in the outlying
  // villages, varying the occupied lots without closing their approaches.
  const rand=rng(p.x+43541);
+ const upland=['spruce','slate','aspen'].includes(p.id);
+ const farming=p.id==='croft'||p.id==='hollow';
+ const gaps=p.id==='dust'?.42:upland?.33:farming?.09:.24;
+ // Change the original planting pattern without changing the growth period.
+ const planting=upland?8:farming?4:p.id==='reed'||p.id==='fern'?12:0;
  for(const o of farm){
-  const item={...o,x:o.x+dx,z:o.z+dz};
+  const [x,z]=villagePoint(p,o.x,o.z);
+  const item={...o,x,z,yaw:o.yaw+(p.yaw||0)};
   if(p.id!=='town'){
    if(o.type==='cottage'){
-    if(rand()<(p.id==='dust'?.42:.24)){
+    if(rand()<gaps){
      item.type=p.id==='dust'?'drybrush':'pine';
      item.variant=0;item.scale=1;
     }else item.variant=Math.floor(rand()*3);
@@ -152,6 +168,10 @@ for(const p of settlements)if(p.kind==='village'){
    if(o.type==='tree'&&p.id==='pine'&&rand()<.66){item.type='pine';item.variant=0}
    if(o.type==='tree'&&p.id==='dust'&&rand()<.62){item.type='drybrush';item.variant=0}
    if(o.type==='barn'&&p.id==='dust')item.variant=1-o.variant;
+   if(upland&&o.type==='tree'&&rand()<.72){item.type='fir';item.variant=0}
+   if(o.type==='orchard'||o.type==='fallow')item.variant+=planting;
+   if(o.type==='windmill'&&(p.id==='slate'||p.id==='fern'||p.id==='point'))continue;
+   if(item.type==='tree'&&p.id==='aspen')item.variant=2;
   }
   buildings.push(item);
  }
