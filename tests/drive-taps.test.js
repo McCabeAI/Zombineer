@@ -21,18 +21,58 @@ test('the number, helmet, boots and entire gold ring are one continuous target',
  assert(!hitsSurvivor(person,phone,195,398)); // Taxi before the survivor
 });
 
-test('finger drift keeps the first contact, while drags, pinches and cancels never select',t=>{
- const events={},hits=[],frames=[];
+function setup(t){
+ const events={},hits=[],frames=[],touches={};
  const canvas={addEventListener:(k,f)=>events[k]=f,hasPointerCapture:()=>true};
+ const field={...canvas,addEventListener:(k,f)=>touches[k]=f,
+  getBoundingClientRect:()=>({left:20,top:40,width:195,height:422})};
  const mocks={innerWidth:390,innerHeight:844,matchMedia:()=>({matches:true}),
-  window:{addEventListener(){}},document:{querySelectorAll:()=>[],querySelector:()=>({})}};
+  window:{ontouchstart:null,addEventListener(){}},document:{querySelectorAll:()=>[],querySelector:()=>({})}};
  for(const [k,v] of Object.entries(mocks)){
   const original=Object.getOwnPropertyDescriptor(globalThis,k);
   t.after(()=>original?Object.defineProperty(globalThis,k,original):delete globalThis[k]);
   globalThis[k]=v;
  }
- const trial={active:true,bound:c=>c,detach(){}};
+ const trial={active:true,field,bound:c=>c,detach(){}};
  controller(canvas,c=>frames.push(c),(x,y)=>{hits.push([x,y]);return true},trial);
+ return {events,hits,frames,trial,touches};
+}
+
+test('touch-only selection reaches the survivor and taxi once, then maps the stop relative to the play area',t=>{
+ const {touches,hits}=setup(t);
+ const actor=name=>({tagName:'BUTTON',click:()=>hits.push(name)});
+ const send=(type,target,x,y)=>{
+  touches[type]({type,changedTouches:[{target,clientX:x,clientY:y,identifier:0}]});
+ };
+ for(const target of [actor('survivor'),actor('taxi'),null]){
+  send('touchstart',target,97,268);
+  send('touchend',target,98,269);
+ }
+ assert.deepEqual(hits,['survivor','taxi',[154,456]]);
+ const car=actor('car');
+ send('touchstart',car,97,268);
+ send('touchcancel',car,97,268);
+ send('touchend',car,97,268);
+ send('touchstart',car,97,268);
+ send('touchmove',car,132,268);
+ send('touchend',car,132,268);
+ assert.equal(hits.length,3);
+});
+
+test('a browser sending both pointer and native touch events triggers only one selection',t=>{
+ const {touches,hits}=setup(t);
+ const pointer={pointerType:'touch',pointerId:1,button:0,clientX:97,clientY:268};
+ const native={changedTouches:[{...pointer,identifier:1}]};
+ touches.pointerdown({...pointer,type:'pointerdown'});
+ touches.touchstart(native);
+ touches.pointerup({...pointer,type:'pointerup'});
+ touches.touchend(native);
+ assert.deepEqual(hits,[[154,456]]);
+});
+
+test('finger drift keeps the first contact, while drags, pinches and cancels never select',t=>{
+ const {events,hits,frames,trial}=setup(t);
+ trial.field=null;
  function finger(event,x=154,y=456,id=1){
   events[event]({type:event,pointerType:'touch',button:0,pointerId:id,clientX:x,clientY:y});
  }

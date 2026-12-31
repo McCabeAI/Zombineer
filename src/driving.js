@@ -19,22 +19,62 @@ const pinOffset=13;
 
 // Use one continuous target from the number above the helmet to the near
 // edge of the ring. Keep it finger-sized even in the city overview.
-export function hitsSurvivor(person,dims,x,y){
+function survivorBox(person,dims){
  const [cx,feet]=screen(person,dims);
  const [,top]=screen(person,dims,1.9);
- const r=goldRadius(dims.cam.zoom);
- return Math.abs(x-cx)<=Math.max(32,r+9)&&y>=top-pinOffset-24&&y<=feet+Math.max(22,r*.67+10);
+ const r=goldRadius(dims.cam.zoom),half=Math.max(32,r+9);
+ return {left:cx-half,right:cx+half,top:top-pinOffset-24,bottom:feet+Math.max(22,r*.67+10)};
+}
+export function hitsSurvivor(person,dims,x,y){
+ const b=survivorBox(person,dims);
+ return x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom;
+}
+function carBox(car,dims){
+ const p=pose(car),s=dims.cam.zoom,[x,y]=screen(p,dims);
+ const [w,d]=vehicleSizes[car.type],c=Math.abs(Math.cos(p.yaw)),a=Math.abs(Math.sin(p.yaw));
+ const half=Math.max(24,(w*c+d*a)*s/2+5),depth=(w*a+d*c)*s*RISE/2;
+ const [,marker]=screen(p,dims,1.8);
+ return {left:x-half,right:x+half,top:Math.min(marker-pinOffset-20,y-depth-1.5*RUN*s),bottom:y+depth+12};
 }
 
 export function drivingTest(view,camera,invalidate){
  const section=el('drive-test'),hud=el('drive-hud'),center=el('center-drive');
+ const field=el('drive-field');
  const pick=el('pick-survivor');
  const overlay=document.createElement('canvas');
  overlay.setAttribute('aria-hidden','true');
+ field.append(overlay);
  const vehicles=fleet.vehicles.filter(within);
  const cars=fleet.groups.cars.filter(within);
  const taxi=cars.find(p=>p.type==='taxi'&&canRun(p));
  let saved,phase,chosen,walk,ride,following=false,goal,notice,dirty=false;
+ // Each visible actor has its own native control. Its identity survives a
+ // touch without having to infer what was tapped from the camera on release.
+ function target(label,activate){
+  const button=document.createElement('button');
+  button.type='button';button.hidden=true;
+  button.setAttribute('aria-label',label);
+  button.onclick=activate;
+  field.append(button);
+  return button;
+ }
+ const survivor=target('Select survivor on map',selectSurvivor);
+ const handles=cars.filter(canRun).map(car=>[car,target('Board '+labels[car.type].toLowerCase(),()=>{
+  if(phase==='car'&&ready(car))board(car);
+ })]);
+ function place(button,box,w,h){
+  button.hidden=!box||box.right<0||box.left>w||box.bottom<0||box.top>h;
+  if(button.hidden)return;
+  const {left,top,right,bottom}=box;
+  const style='left:'+left+'px;top:'+top+'px;width:'+(right-left)+'px;height:'+(bottom-top)+'px';
+  if(button.getAttribute('style')!==style)button.setAttribute('style',style);
+ }
+ function placeTargets(dims){
+  const {w,h}=dims;
+  place(survivor,phase==='person'&&survivorBox(actors.person,dims),w,h);
+  for(const [car,button] of handles)
+   place(button,phase==='car'&&ready(car)&&carBox(car,dims),w,h);
+ }
  function message(stage,title,detail){
   for(const [id,text] of [['stage',stage],['instruction',title],['detail',detail]]){
    const node=el('drive-'+id);
@@ -56,10 +96,10 @@ export function drivingTest(view,camera,invalidate){
   el('get-out').hidden=phase!=='arrived'&&!(phase==='destination'&&!walk);
  }
  function set(next,note=''){
-  phase=next;notice=note;dirty=true;status();
+  phase=next;notice=note;dirty=true;status();placeTargets(view());
  }
  function selectSurvivor(){
-  if(phase==='person'&&actors.person)set('car');
+  if(phase==='person'&&actors.person)set('car',ready(taxi)?'Survivor selected · Tap the green check':'');
  }
  pick.onclick=selectSurvivor;
  const home=()=>({x:taxi.x,z:taxi.z+1,zoom:Math.min(26,view().w/18,view().h/19)});
@@ -70,12 +110,12 @@ export function drivingTest(view,camera,invalidate){
   invalidate();camera().frame(home());set('person');
  }
  el('test-drive').onclick=()=>{
-  saved=view();section.hidden=false;section.prepend(overlay);
+  saved=view();section.hidden=false;
   document.querySelector('main').classList.add('testing');
   reset();
  };
  el('leave-drive').onclick=()=>{
-  section.hidden=true;overlay.remove();
+  section.hidden=true;
   document.querySelector('main').classList.remove('testing');
   actors.person=null;actors.moved.clear();walk=ride=chosen=goal=null;
   invalidate();camera().frame(saved.cam,saved.w===view().w&&saved.h===view().h?saved.name:null);
@@ -117,6 +157,9 @@ export function drivingTest(view,camera,invalidate){
   if(!cars.includes(car)||!ready(car)){
    return set('car',car.condition==='fixable'?'This vehicle needs repairs':'This vehicle is unavailable');
   }
+  board(car);
+ }
+ function board(car){
   const p=pose(car);
   const doors=[door(p,-1),door(p,1)].sort((a,b)=>dist(actors.person,a)-dist(actors.person,b));
   const near=dist(actors.person,doors[0])<.45;
@@ -182,6 +225,7 @@ export function drivingTest(view,camera,invalidate){
  }
  function draw(){
   const dims=view(),{w,h,cam}=dims,s=cam.zoom;
+  if(phase==='person'||phase==='car')placeTargets(dims);
   const dpr=Math.min(2,devicePixelRatio);
   if(overlay.width!==Math.round(w*dpr)||overlay.height!==Math.round(h*dpr)){
    overlay.width=Math.round(w*dpr);overlay.height=Math.round(h*dpr);
@@ -237,5 +281,5 @@ export function drivingTest(view,camera,invalidate){
   if(chosen)ring(pose(chosen),mint,Math.max(8,s*2.5));
   if(goal&&phase!=='arrived')pin(phase==='driving'?ride.end:goal,gold,'flag',0);
  }
- return {get active(){return !section.hidden},bound,tap,tick,draw,detach(){following=false;status()}};
+ return {field,get active(){return !section.hidden},bound,tap,tick,draw,detach(){following=false;status()}};
 }

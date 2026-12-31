@@ -66,6 +66,40 @@ export function fingers(coords){
  if(!b)return {...a,span:1};
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};
 }
+// A map can live inside a scaled preview or a mobile browser with moving
+// toolbars. Use the actual input surface to convert client to game pixels.
+export function surfacePoint(surface,p,w,h){
+ const rect=surface.getBoundingClientRect();
+ return {x:(p.clientX-rect.left)*w/rect.width,y:(p.clientY-rect.top)*h/rect.height};
+}
+
+// On touch screens the driving surface receives native TouchEvents. A single
+// gesture must never also advance the test through its companion pointer events.
+export function bindSurface(surface,controls,driving=false){
+ const native=driving&&'ontouchstart' in window;
+ for(const [event,action] of [['pointerdown','down'],['pointermove','move'],['pointerup','end'],
+                              ['pointercancel','end'],['lostpointercapture','end']]){
+  surface.addEventListener(event,e=>{
+   if(native&&e.pointerType==='touch')return;
+   if(action==='down'){
+    if(e.button!==0)return;
+    if(!surface.hasPointerCapture(e.pointerId))surface.setPointerCapture(e.pointerId);
+   }
+   controls[action](e);
+  });
+ }
+ if(native)for(const [event,action] of [['touchstart','down'],['touchmove','move'],['touchend','end'],['touchcancel','end']]){
+  surface.addEventListener(event,e=>{
+   if(e.cancelable)e.preventDefault();
+   for(const touch of e.changedTouches){
+    controls[action]({pointerId:'touch'+touch.identifier,pointerType:'touch',
+     type:event==='touchend'?'pointerup':event,target:touch.target,
+     clientX:touch.clientX,clientY:touch.clientY,timeStamp:e.timeStamp});
+   }
+  },{passive:false});
+ }
+ surface.addEventListener('wheel',controls.wheel,{passive:false});
+}
 export function controller(canvas,update,hit=()=>null,trial=null){
  let w=innerWidth,h=innerHeight;
  let place='camp',cam=preset(place,w,h),base,animation,lastTap,travel=0;
@@ -100,30 +134,34 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    fly(moveCamera(cam,{x,y,span:cam.zoom},{x,y,span:target},w,h),165);
    if(animation)animation.wheel=true;
  }
- canvas.addEventListener('pointerdown',e=>{
-   if(e.button!==0||held.size>=2)return;
-   if(!canvas.hasPointerCapture(e.pointerId))canvas.setPointerCapture(e.pointerId);
-   held.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ const pointAt=e=>trial?.active&&trial.field?surfacePoint(trial.field,e,w,h):{x:e.clientX,y:e.clientY};
+ function down(e){
+   if(held.size>=2)return;
+   const button=trial?.active&&e.target?.tagName==='BUTTON'?e.target:null;
+   held.set(e.pointerId,{...pointAt(e),button});
    if(held.size>1)lastTap=null;
    animation=null;reset();
- });
- canvas.addEventListener('pointermove',e=>{
+ }
+ function move(e){
    if(!held.has(e.pointerId))return;
-   held.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   Object.assign(held.get(e.pointerId),pointAt(e));
    const pt=position();
    travel=Math.max(travel,Math.hypot(pt.x-base.at.x,pt.y-base.at.y));
    if(driveTouch(e)?travel>=14:travel>2){
     if(trial?.active)trial.detach();
     cancel();apply(moveCamera(base.cam,base.at,pt,w,h));
    }
- });
+ }
  function end(e){
    if(!held.has(e.pointerId))return;
-   const touch=driveTouch(e),point=touch?base.at:held.get(e.pointerId);
+   const touch=driveTouch(e),point=touch?base.at:held.get(e.pointerId),at=pointAt(e);
    const canTap=held.size===1&&e.type==='pointerup'&&
-     (touch?Math.max(travel,Math.hypot(e.clientX-point.x,e.clientY-point.y))<14:travel<5);
+     (touch?Math.max(travel,Math.hypot(at.x-point.x,at.y-point.y))<14:travel<5);
    held.delete(e.pointerId);
-   if(canTap){
+   if(canTap&&point.button){
+    lastTap=null;
+    if(!point.button.hidden)point.button.click();
+   }else if(canTap){
     const dest=hit(point.x,point.y);
     if(dest===true)lastTap=null;
     else if(dest){go(dest);lastTap=null;}else if(lastTap&&e.timeStamp-lastTap.t<310&&Math.hypot(point.x-lastTap.x,point.y-lastTap.y)<26){
@@ -136,11 +174,14 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    }else lastTap=null;
    reset();if(held.size)travel=50;
  }
- for(const event of ['pointerup','lostpointercapture','pointercancel'])canvas.addEventListener(event,end);
- canvas.addEventListener('wheel',e=>{
+ function wheel(e){
    e.preventDefault();if(held.size)return;
-   zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1)*(e.ctrlKey?.009:.0017),-.68,.68)),e.clientX,e.clientY);
- },{passive:false});
+   const {x,y}=pointAt(e);
+   zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1)*(e.ctrlKey?.009:.0017),-.68,.68)),x,y);
+ }
+ const controls={down,move,end,wheel};
+ bindSurface(canvas,controls);
+ if(trial?.field)bindSurface(trial.field,controls,true);
  window.addEventListener('resize',()=>{
    const ratio=cam.zoom/limits(w,h).home;
    w=innerWidth;h=innerHeight;
