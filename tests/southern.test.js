@@ -30,19 +30,19 @@ test('the southern drive crosses the dam and shares exactly one arc with the lak
  assert(Math.hypot(shop.x+20854.8862,shop.z-54136.901)<.01);
 });
 
-test('the regional atlas and Sites menu show the public roads without private addresses',()=>{
+test('temporary labels identify southern sites without revealing their ground plans',()=>{
  const menu={};populateSites(menu);
  const pen=new Proxy({measureText:t=>({width:t.length*7})},{get:(o,k)=>o[k]??(()=>{})});
  for(const id of ['junction','midway','cutover','landing','shore-0']){
   const p=plots.find(q=>q.id===id);
   assert(p&&!p.name);
-  assert(!menu.innerHTML.includes('value="'+id+'"'));
+  assert(menu.innerHTML.includes('value="'+id+'"'));
   assert(![...routeNodes,...landmarks].includes(p));
   const models=landmarkBuildings.filter(q=>q.site===id);
   assert(models.length>0&&models.every(q=>q.unlisted));
   for(const zoom of [.01,.11,.59]){
    const hits=annotations(pen,{x:p.x,z:p.z,zoom},390,844);
-   assert(!hits.some(q=>q.id===id));
+   assert.equal(hits.some(q=>q.id===id),zoom<.58&&(!['landing','shore-0'].includes(id)||zoom>=.019));
    let count=0;
    const g=new Proxy({},{get:()=>()=>count++});
    paintLandmarks(g,{x0:p.x-185,x1:p.x+185,z0:p.z-180,z1:p.z+180},zoom);

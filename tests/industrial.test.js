@@ -24,14 +24,14 @@ test('the sand track joins the mart at its western drive and stays in the dunes'
   if(i>1)assert(!byLink(x,z,eachLink,2));
  }
 });
-test('the private site, clearance and tracks create no public target or atlas paint',()=>{
+test('the temporary pin targets the site without painting buildings or tracks on the atlas',()=>{
  const site=at('cutover'),menu={};populateSites(menu);
- assert(!menu.innerHTML.includes(site.id));
+ assert(menu.innerHTML.includes(site.id));
  assert(![...routeNodes,...landmarks].some(p=>p.id===site.id));
  for(const [x,z] of [[site.x,site.z],wheelRuts.points[450]]){
   for(const zoom of [.019,.048,.14,.59]){
    const hits=annotations(measure,{x,z,zoom},390,844);
-   assert(!hits.some(p=>p.id===site.id));
+   assert.equal(hits.some(p=>p.id===site.id),x===site.x&&zoom<.58);
    let calls=0;
    const context=new Proxy({},{get:()=>()=>{calls++}});
    paintLandmarks(context,{x0:x-115,x1:x+115,z0:z-90,z1:z+90},zoom);

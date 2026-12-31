@@ -1,7 +1,6 @@
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
-import {reviewGuide} from './review.js';
 import {trip} from './region.js';
 const route=document.querySelector('#route');
 document.querySelector('#travel').textContent=Math.round(trip.length/1000)+' km  ·  '+Math.round(trip.days)+' days on foot  ·  '+Math.round(trip.hours)+' h by truck';
@@ -27,17 +26,7 @@ function start(){
    layer.style.cssText='position:absolute;inset:0;pointer-events:none;display:none';
    canvas.after(layer);
  }
- const guide=reviewGuide(options);
- if(guide){
-   // Keep one native picker available even when the Region bar folds away.
-   const places=document.querySelector('#places');
-   places.firstChild.textContent='All sites ';
-   places.querySelector('select').setAttribute('aria-label','Jump to any site');
-   const main=document.querySelector('main');
-   main.classList.add('review');
-   main.append(places);
- }
- const region=canvasWorld(layer,guide);
+ const region=canvasWorld(layer);
  let detailed=null,map=region;
  let cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -49,7 +38,7 @@ function start(){
    plus.disabled=cam.zoom>=max-.001;minus.disabled=cam.zoom<=min+1e-7;
    const size=[20000,10000,5000,2000,1000,500,200,50,20,10,5,2,1,.5,.25].find(n=>n*cam.zoom<Math.min(w*.21,94))||.25;
    ruler.textContent=size>=1000?size/1000+' km':size+' m';ruler.style.width=Math.round(size*cam.zoom)+'px';
- },(x,y)=>map===region?region.hit(x,y):null,guide);
+ },(x,y)=>map===region?region.hit(x,y):null);
  function loop(now){
    if(document.hidden)return;
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));

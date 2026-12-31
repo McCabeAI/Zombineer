@@ -7,7 +7,7 @@ import {neighborhoodModels,neighborhoodShadows,neighborhoodPlan,paintNeighborhoo
 import {fairModels,fairPlan,fairShadows,paintFair} from './fair.js';
 import {estates,bridgePlan,marinaPlan,paintLanding,lakeModels,lakeShadows,driveways,landing} from './lakeshore.js';
 import {bend,mainStreet} from './southern.js';
-import {eachLink,crossing,nearCamp,hydro,spans} from './region.js';
+import {eachLink,crossing,nearCamp,hydro,spans,lakes} from './region.js';
 import {retailPlan,paintRetail,retailModels} from './retail.js';
 import {fortPlan,paintFort,fortModels} from './forts.js';
 import {portPlan,paintPort,portModels} from './harbor.js';
@@ -113,17 +113,27 @@ export function paintLandmarks(g,box,s){
  }
 }
 
+// Temporary labels only. Keep them separate from the permanent landmarks
+// so they never change the terrain, the trail or the buildings.
+const pin=(id,name,framing={})=>({...plots.find(p=>p.id===id),name,...framing});
+export const temporarySites=[
+ pin('cutover','Facility',{width:242,depth:210}),
+ pin('junction','Green Town',{z:mainStreet.z-49}),
+ pin('midway','Amusement Park',{short:'Fun Park'}),
+ {id:'lake-loop',name:'Lake Loop',x:lakes[1].x,z:lakes[1].z,width:14700,depth:18600},
+ pin('landing','Marina'),pin('span-0','Inlet Bridge'),pin('span-1','Outlet Bridge'),
+ ...plots.filter(p=>p.kind==='estate').map((p,i)=>({...p,name:'Lake House '+(i+1),short:String(i+1)}))
+];
+
 // A fixed list makes closely spaced sites reachable even on a phone when
 // map labels would collide. Selecting the same destination twice re-centres it.
-export function populateSites(select,guide=null){
+export function populateSites(select){
  const options=[...nearCamp,...landmarks];
  const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Industry',['lumber','works','dam']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
  const sections=groups.map(([title,kinds])=>[title,options.filter(p=>kinds.includes(p.kind))]);
- if(guide){
-  sections.unshift(...guide.groups);
-  sections.push(['Lake houses',guide.houses]);
- }
+ sections.unshift(['Southern sites',temporarySites.filter(p=>p.kind!=='estate')]);
+ sections.push(['Lake houses',temporarySites.filter(p=>p.kind==='estate')]);
  select.innerHTML='<option value="" disabled selected>Sites</option>'+sections.map(([title,sites])=>
    '<optgroup label="'+title+'">'+sites.map(p=>
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');

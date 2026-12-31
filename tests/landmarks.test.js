@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {nearCamp} from '../src/region.js';
-import {landmarks,plots,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
+import {landmarks,temporarySites,plots,landmarkBuildings,landmarkModels,populateSites,inLot,builtGround} from '../src/landmarks.js';
 import {sites,waterline,eachLink,byLink,crossing,hydro} from '../src/region.js';
 import {TILE} from '../src/valley.js';
 import {weather} from '../src/decay.js';
@@ -123,7 +123,8 @@ test('the rendered map has no loose props and building damage persists at each a
 test('all site shortcuts and zoomed map targets lead to the actual lots',()=>{
  const select={};populateSites(select);
  const ids=[...select.innerHTML.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(new Set(ids).size,landmarks.length+nearCamp.length);
+ assert.equal(new Set(ids).size,ids.length);
+ assert.equal(ids.length,landmarks.length+nearCamp.length+temporarySites.length);
  for(const site of landmarks){
   assert(ids.includes(site.id));
   for(const [w,h] of [[320,568],[390,844],[844,390],[1280,800]]){
