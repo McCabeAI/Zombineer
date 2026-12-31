@@ -24,7 +24,7 @@ function profile(k,n,levels){
   last=row;
  }
 }
-function bandstand(k,lod){
+export function bandstand(k,lod){
  const far=lod===2,close=lod===0,n=far?16:close?64:32;
  const panels=['#27ab9c','#169593','#49b9a3','#219991','#37a39a','#169593','#35b59e','#2eaba1'];
  profile(k,8,[
