@@ -40,7 +40,7 @@ test('regional roads share a connected network with camp, mine entrance and each
 
 test('every road crossing lies on a deck with dry abutments',()=>{
   const z=8210,x=channel(z);
-  assert.equal(spans.length,2);
+  assert.equal(spans.length,4);
   const decks=[
     [x-95,z,x+95,z,.0001],
     [hydro.x-112,hydro.z-6,hydro.x+112,hydro.z-6,.0001],
@@ -68,7 +68,7 @@ test('every road crossing lies on a deck with dry abutments',()=>{
   for(const l of lakes)assert(waterline(l.x,l.z)<0);
 });
 
-test('both lakeside bridges have continuous decks and dry landings',()=>{
+test('both lakes have bridges with continuous decks and dry landings',()=>{
   for(const [i,p] of spans.entries()){
     const deck=scenery.filter(q=>q.site==='span-'+i&&q.type==='lakeSpan');
     assert.equal(deck.length,p.count);
@@ -91,6 +91,8 @@ test('authored scenery keeps the mine, settled areas and camp free of lookout to
     assert([p.x,p.z,p.scale,p.variant,p.yaw].every(Number.isFinite));
     if(p.site==='port'&&['pier','light'].includes(p.type))assert(waterline(p.x,p.z)<0,p.type);
     else if(p.type==='lakeSpan')assert(spans.some((_,i)=>p.site==='span-'+i));
+    else if(p.type==='timberPier'&&/^cabin-\d+$/.test(p.site))assert(waterline(p.x,p.z)<0,p.type);
+    else if(p.type==='streamTurbine'&&p.site==='runner')assert.equal(channel(p.z),p.x);
     else if(p.site==='landing'&&p.type==='slips')assert(waterline(p.x,p.z)<0,p.type);
     else if(/^shore-\d+$/.test(p.site)&&p.type==='lakePier')assert(waterline(p.x,p.z)<0,p.type);
     else if(p.site==='dam'&&['sluice','penstock'].includes(p.type)){

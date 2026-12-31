@@ -14,9 +14,15 @@ import {channel,bank} from './region.js';
 import {regionChunk} from './wilds.js';
 import {shadows} from './landmarks.js';
 import {scenery,extras} from './scenery.js';
+import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras};
+const models={orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const axes={
+ mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
+ windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
+ ...turbineAxes
+};
 const radius={residence:4.8,storefront:5,green:5,highrise:6.4,townhouse:4.7,lamp:.56,car:2.7,bench:1.4,mine:9,mesa:5.7,peak:7.9,cactus:.8,ore:2.3,palm:1.05,sandstone:1.8,granite:1.8,drybrush:.63,orchard:7.6,paddock:6.7,market:6,cottage:3.55,barn:5.7,shop:4.3,tank:3,mill:3,windmill:3,garden:5.3,
  tractor:2.75,tree:2.4,pine:1.9,fir:2,bush:1.2,rock:1.1,pebble:.36,sign:.6,logs:1.65,well:1.63,cargo:1.6};
 const matrix=new T.Matrix4(), q=new T.Quaternion(), euler=new T.Euler();
@@ -123,14 +129,14 @@ export function world(canvas){
     const t=transform(x,0,z,yaw,s);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
-    if(type==='mill'||type==='windmill'){
-     const isMill=type==='mill';
-     const rotor=model(isMill?'wheel':'sails',lod,0);
+    if(axes[type]){
+     const {part,pivot,rx=0,rz=0}=axes[type];
+     const rotor=model(part,lod,type==='windTurbine'?variant:0);
      const mesh=new T.Mesh(rotor.geo,m.solid);
      mesh.receiveShadow=true;
-     mesh.position.set(...(isMill?[-3.22,1.22,0]:[0,6.55,2.68])).applyMatrix4(t);
+     mesh.position.set(...pivot).applyMatrix4(t);
      mesh.scale.setScalar(s);
-     rotors.push({mesh,isMill,yaw});scene.add(mesh);
+     rotors.push({mesh,rx,rz,yaw});scene.add(mesh);
     }
     const span=radius[type]??shadows[type]?.[0];
     if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
@@ -175,8 +181,8 @@ export function world(canvas){
    refresh();
  }
  function paint(t){
-   for(const {mesh,isMill,yaw} of rotors){
-    mesh.rotation.set(isMill?-t*.54:0,yaw,isMill?0:-t*.31,'YXZ');
+   for(const {mesh,rx,rz,yaw} of rotors){
+    mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');
    }
    
    puff.count=0;
@@ -192,7 +198,7 @@ export function world(canvas){
       const z=Math.floor(cz/80)*80+(a*80+t*1.1)%80;
       for(let j=-2;j<=2;j++){
        const y=z+j*80;
-       if(y< -27700||y>76000||Math.abs(y-cz)>viewDepth*.5+1)continue;
+       if(y< -70000||y>76000||Math.abs(y-cz)>viewDepth*.5+1)continue;
        const x=channel(y)+b*bank(y)*.94,s=Math.max(0,Math.sin(t*2.8+c));
        if(sparkle.count>=sparkle.instanceMatrix.count||s===0||Math.abs(x-cx)>viewWidth*.5+1)continue;
        const tr=transform(x,.024,y,.08*Math.sin(c),1).scale(scale.set(.14+s*.65,1,.12*s));

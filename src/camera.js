@@ -26,8 +26,13 @@ export function focus(site,w,h){
 export function preset(name,w,h){
  const {home}=limits(w,h);
  if(name==='valley'||name==='region'){
-  // Leave room for the southern labels above the navigation bar.
-  const zoom=Math.min(w/135000,(h-(h<=540?80:213))/106000);
+  // Short screens need both the northern estate and the southern sites
+  // above the navigation bar. Keep the normal pitch and zoom limits.
+  if(h<=540){
+   const zoom=Math.min(w/135000,Math.max(h/151000,(h-90)/114600));
+   return {x:4000,z:26/(zoom*pitchAt(zoom)),zoom};
+  }
+  const zoom=Math.min(w/135000,(h-213)/106000);
   return {x:4000,z:5200+42/(zoom*pitchAt(zoom)),zoom};
  }
  if(name==='camp')return {...CAMP,x:-1.1,z:0,zoom:home};
@@ -35,7 +40,7 @@ export function preset(name,w,h){
  if(pin){
   const cam=focus(pin,w,h);
   // The actual buildings only appear at ground detail, even on narrow phones.
-  if(name!=='lake-loop')cam.zoom=Math.max(groundDetail*1.05,Math.min(cam.zoom,(h-122)/((pin.depth+12)*RISE+20)));
+  if(name!=='lake-loop'&&name!=='mirror')cam.zoom=Math.max(groundDetail*1.05,Math.min(cam.zoom,(h-122)/((pin.depth+12)*RISE+20)));
   return cam;
  }
  return focus(routeNodes.find(n=>n.id===name)??landmarks.find(n=>n.id===name),w,h);

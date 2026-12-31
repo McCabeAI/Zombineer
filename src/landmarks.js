@@ -1,5 +1,9 @@
 // One address drives the map pin, the ground plan, the vegetation boundary
 // and all the buildings, in both renderers. Local +Z faces the highway.
+import {houseHill,turbine} from './headwaters.js';
+import {groundsModels,groundsShadows,groundsPlan,paintGrounds,powerhousePlan} from './grounds.js';
+import {cabins,paintApproaches,hillDrive} from './mirror-shore.js';
+import {cabinModels,cabinShadows,cabinPlan,paintCabin} from './cabins.js';
 import {lodge} from './lodge.js';
 import {fireLookout,picnicTable} from './lookout.js';
 import {estatePlan,paintEstate,estateModels,estateShadows} from './estate.js';
@@ -18,7 +22,7 @@ import {damModels,damPlan,damShadows,paintDam} from './hydro.js';
 import {mesaModels,outcropPlan,mesaPlan,mesaShadows,paintMesa} from './mesa.js';
 import {cutover,sandTrack,paintTrack,groundDetail} from './sand-track.js';
 
-export const landmarkModels={...neighborhoodModels,...estateModels,...fairModels,...lakeModels,...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
+export const landmarkModels={...groundsModels,...cabinModels,...neighborhoodModels,...estateModels,...fairModels,...lakeModels,...lumberModels,...worksModels,...damModels,...mesaModels,...retailModels,...fortModels,...portModels,lodge,fireLookout,picnicTable};
 export const landmarks=[],plots=[];
 export const landmarkBuildings=[];
 
@@ -75,6 +79,11 @@ place('dam','Lowford Dam','dam',hydro.x,hydro.z,0,damPlan(),paintDam);
 for(const [i,p] of spans.entries()){
  place('span-'+i,null,'span',p.x,p.z,p.yaw,bridgePlan(p),()=>{});
 }
+place('hill',null,'grounds',houseHill.x,houseHill.z,0,groundsPlan(),paintGrounds);
+place('runner',null,'runner',turbine.x,turbine.z,0,powerhousePlan(),()=>{});
+for(const [i,p] of cabins.entries()){
+ place('cabin-'+i,null,'cabin',p.x,p.z,p.yaw,cabinPlan(p.v),g=>paintCabin(g,p.v));
+}
 place('landing',null,'landing',landing.x,landing.z,landing.yaw,marinaPlan,paintLanding);
 for(const [i,p] of estates.entries()){
  place('shore-'+i,null,'estate',p.x,p.z,p.yaw,estatePlan(p.v),g=>paintEstate(g,p.v));
@@ -102,6 +111,7 @@ export function builtGround(p,x,z,r=0){
 export function paintLandmarks(g,box,s){
  if(s<.065)return;
  paintTrack(g,box,s,wheelRuts);
+ if(s>=groundDetail&&box.z0< -16000)paintApproaches(g,box);
  if(s>=groundDetail&&box.x1>15000&&box.x0<30000&&box.z1>28000&&box.z0<42000)driveways(g,box);
  for(const p of s<groundDetail?landmarks:plots){
   if(p.x+p.width/2+12<box.x0||p.x-p.width/2-12>box.x1||
@@ -116,7 +126,7 @@ export function paintLandmarks(g,box,s){
 // Temporary labels only. Keep them separate from the permanent landmarks
 // so they never change the terrain, the trail or the buildings.
 const pin=(id,name,framing={})=>({...plots.find(p=>p.id===id),name,...framing});
-export const temporarySites=[
+const southernSites=[
  pin('cutover','Facility',{width:242,depth:210}),
  pin('junction','Green Town',{z:mainStreet.z-49}),
  pin('midway','Amusement Park',{short:'Fun Park'}),
@@ -125,6 +135,20 @@ export const temporarySites=[
  ...plots.filter(p=>p.kind==='estate').map((p,i)=>({...p,name:'Lake House '+(i+1),short:String(i+1)}))
 ];
 
+const nearHill=(id,name,x,z,width,depth)=>({id,name,x:houseHill.x+x,z:houseHill.z+z,width,depth,menuOnly:true});
+const northernSites=[
+ pin('hill','Estate',{x:houseHill.x-19,width:277,depth:236}),
+ nearHill('mansion','Mansion',0,-34,101,98),
+ nearHill('gate','Guard Towers',0,70,68,60),
+ nearHill('solar','Solar & Wind',46,-43,118,124),
+ pin('runner','River Turbine',{short:'Turbine',x:turbine.x+6,width:74,depth:76}),
+ {id:'mirror',name:'Mirror Lake',x:lakes[0].x,z:lakes[0].z,width:32800,depth:36000,menuOnly:true},
+ pin('span-3','North Bridge'),pin('span-2','South Bridge'),
+ {id:'turnoff',name:'Estate Turnoff',x:hillDrive[0][0],z:hillDrive[0][1]-10,width:90,depth:86,menuOnly:true}
+];
+const cottages=plots.filter(p=>p.kind==='cabin').map((p,i)=>({...p,name:'Cottage '+(i+1),short:String(i+1),width:86,depth:91}));
+export const temporarySites=[...southernSites,...northernSites,...cottages];
+
 // A fixed list makes closely spaced sites reachable even on a phone when
 // map labels would collide. Selecting the same destination twice re-centres it.
 export function populateSites(select){
@@ -132,13 +156,13 @@ export function populateSites(select){
  const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Industry',['lumber','works','dam']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
  const sections=groups.map(([title,kinds])=>[title,options.filter(p=>kinds.includes(p.kind))]);
- sections.unshift(['Southern sites',temporarySites.filter(p=>p.kind!=='estate')]);
- sections.push(['Lake houses',temporarySites.filter(p=>p.kind==='estate')]);
+ sections.unshift(['Southern sites',southernSites.filter(p=>p.kind!=='estate')],['Mirror Lake',northernSites]);
+ sections.push(['Lake houses',southernSites.filter(p=>p.kind==='estate')],['Mirror Lake cottages',cottages]);
  select.innerHTML='<option value="" disabled selected>Sites</option>'+sections.map(([title,sites])=>
    '<optgroup label="'+title+'">'+sites.map(p=>
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
-export const shadows={
+export const shadows={...groundsShadows,...cabinShadows,
  ...neighborhoodShadows,...estateShadows,...fairShadows,...lakeShadows,
  ...lumberShadows,...worksShadows,...damShadows,...mesaShadows,
  lodge:[9,7],fireLookout:[3.8,3.8],picnicTable:[1.45,1.03],

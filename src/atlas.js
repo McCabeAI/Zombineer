@@ -7,6 +7,9 @@ const {min,max,abs,round,floor,PI}=Math;
 const amber='#ffc957',paper='#fff3cc',ink='#153133';
 const blocks={};
 const localSites=[...landmarks,sites.seam];
+const areaPins=temporarySites.filter(p=>!p.menuOnly&&p.kind!=='cabin');
+const lakePins=temporarySites.filter(p=>p.kind==='cabin');
+const hill=temporarySites.find(p=>p.id==='hill');
 const localPins=[...landings,sites.brook];
 for(let p of localPins){
  const r=rng(p.x+1972),city=p.kind==='city',town=p.kind==='town';
@@ -105,7 +108,7 @@ export function annotations(g,cam,w,h){
   }
  }
  const shown=s>=.022?localPins:landings;
- const pins=shown.map(p=>point(p.x,p.z));
+ const pins=[...shown,hill].map(p=>point(p.x,p.z));
  for(const p of shown){
   let [x,y]=point(p.x,p.z);
   if(x<0||y<0||x>w||y>h)continue;
@@ -137,7 +140,7 @@ export function annotations(g,cam,w,h){
   const width=label(g,title,cx,cy,p.kind==='camp'?'#174934':p.kind==='mine'?'#314651':city?'#8f392c':'#6c3928',size);
   hits.push({id:p.id,x,y,cx,cy,width});
  }
- southernPins(g,hits,point,s,w,h);
+ temporaryPins(g,hits,point,s,w,h);
  // Keep full-region labels clear. Once the player zooms in, add
  // tap targets along the route, with a shorter label on narrow screens.
  if(s>=.011)for(const p of localSites){
@@ -152,7 +155,7 @@ export function annotations(g,cam,w,h){
   const free=(a,b,r)=>hits.every(q=>
     (abs(q.x-a)>r+10||abs(q.y-b)>19)&&(abs(q.cx-a)>r+q.width/2+4||abs(q.cy-b)>29));
   if(!free(x,y,9))continue;
-  const cy=[y-27,y+27].find(b=>b>54&&b<h-76&&free(cx,b,r));
+  const cy=[y-27,y+27,y+51,y-51].find(b=>b>54&&b<h-76&&free(cx,b,r));
   const tint=p.kind==='base'?'#753529':p.kind==='outpost'?'#435330':'#16545a';
   if(cy){
    g.strokeStyle=ink;g.lineWidth=2;g.beginPath();g.moveTo(x,y);g.lineTo(cx,cy);g.stroke();
@@ -167,15 +170,26 @@ export function annotations(g,cam,w,h){
 // At the regional zoom, the two adjacent addresses are only a few pixels
 // apart. Give them separate signs with independent tap targets. Show the
 // waterfront addresses progressively as the shore fills the screen.
-function southernPins(g,hits,point,s,w,h){
+function temporaryPins(g,hits,point,s,w,h){
  const size=w<650||h<530?11:13;
  g.font='800 '+size+'px system-ui,sans-serif';
- for(const p of temporarySites){
-  const shore=['span','landing','estate'].includes(p.kind);
+ // Within one small cove, favor the cottage the camera is centred on.
+ const order=areaPins.slice();
+ if(s>=.019){
+  const visible=[];
+  for(const p of lakePins){
+   const [x,y]=point(p.x,p.z);
+   if(x>=0&&y>=0&&x<=w&&y<=h)visible.push({p,d:(x-w/2)**2+(y-h/2)**2});
+  }
+  for(const {p} of visible.sort((a,b)=>a.d-b.d))order.push(p);
+ }
+ for(const p of order){
+  if(p.id==='runner'&&s<.31)continue;
+  const shore=['span','landing','estate','cabin'].includes(p.kind);
   if(shore&&s<.019||p.id==='lake-loop'&&s>=.019)continue;
   const [x,y]=point(p.x,p.z);
   if(x<6||x>w-6||y<12||y>h-10)continue;
-  const house=p.kind==='estate',title=h<350&&p.id==='midway'?'Park':p.short||p.name;
+  const house=p.kind==='estate'||p.kind==='cabin',title=h<350&&p.id==='midway'?'Park':p.short||p.name;
   const r=Math.ceil(g.measureText(title).width)/2+9;
   if(house&&hits.some(q=>Math.hypot(x-q.x,y-q.y)<21||
     q.width&&abs(x-q.cx)<q.width/2+7&&abs(y-q.cy)<19))continue;
@@ -183,12 +197,22 @@ function southernPins(g,hits,point,s,w,h){
   const side=p.id==='cutover'||p.id==='junction'?-1:1;
   const offsets=[[0,dir*30],[side*(r+9),0],[0,-dir*30],[side*r,dir*30],
     [-side*(r+9),0],[-side*r,dir*30],[side*r,-dir*30],[-side*r,-dir*30],[side*(r+22),-11],[-side*(r+22),-11]];
-  if(h<350&&p.id==='lake-loop')offsets.unshift([r+32,31]);
-  if(h<350&&p.id==='midway')offsets.unshift([82,-14]);
+  if(p===hill&&y<73)offsets.unshift([-(r+11),0],[r+11,0],[r+64,3],[-r-64,3]);
+  if(w>650&&h>540&&h<700&&s<.006){
+   if(p.id==='junction')offsets.unshift([20,-40]);
+   if(p.id==='midway')offsets.unshift([116,-36]);
+   if(p.id==='cutover')offsets.unshift([-91,-36]);
+  }
+  if(h<=540&&s<=.01){
+   if(p.id==='lake-loop')offsets.unshift([r+32,h<350?22:31]);
+   if(p.id==='midway')offsets.unshift([h<350?82:96,-26],[84,-32]);
+   if(h<350&&p.id==='cutover')offsets.unshift([-56,-11]);
+   if(h<350&&p.id==='junction')offsets.unshift([4,-29]);
+  }
   let sign;
   for(const [a,b] of offsets){
    const cx=max(r+5,min(w-r-5,x+a)),cy=y+b;
-   if(cy<73||cy>h-85||abs(cx-x)<r+5&&abs(cy-y)<19)continue;
+   if(cy<(p===hill&&cx-r>162&&cx+r<w-142?13:73)||cy>h-85||abs(cx-x)<r+5&&abs(cy-y)<19)continue;
    if(s<=.023&&cy>h-158&&h>540&&!(w<=650&&h<=720))continue;
    if(h<=540&&w>550&&cx<88+r&&s<=.023)continue;
    if(cx+r>w-76&&cy>h-(w<=650&&h>540?232:154))continue;

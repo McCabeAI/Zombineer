@@ -1,3 +1,4 @@
+import {upperRiver,upperBank,mirrorRoads} from './headwaters.js';
 import {southernRoutes,riverSpans,bend} from './southern.js';
 import {streets} from './streets.js';
 // World space is metres. A village has an authored origin at local (91,-60).
@@ -33,11 +34,12 @@ export function waterline(x,z){
   const dx=(x-l.x)/l.w,dz=(z-l.z)/l.h;
   if(abs(dx)<1.65&&abs(dz)<1.65)d=min(d,(hypot(dx,dz)-radius(Math.atan2(dz,dx)))*l.h);
  }
- if(z>-27700 && z<76000)d=min(d,(abs(x-channel(z))-bank(z))*(z>10000?.55:.85));
+ if(z>=extent.north && z<76000)d=min(d,(abs(x-channel(z))-bank(z))*(z>10000?.55:.85));
  return d;
 }
 // The stream at camp widens into a winding valley river and runs out to sea.
 export function channel(z){
+ if(z< -27700)return upperRiver(z);
  const r=min(1,max(0,(abs(z)-165)/1200));
  const wide=1500*sin(z/2750)+372*sin(z/755)+115*sin(z/284);
  const slope=max(0,z-5000)*.773+max(0,z-40000)*.58;
@@ -51,6 +53,7 @@ function ease(a,b,v){
  const p=min(1,max(0,(v-a)/(b-a)));return p*p*(3-2*p);
 }
 export function bank(z){
+ if(z< -27700)return upperBank(z);
  const original=span(z)+min(1,max(0,(abs(z)-220)/3600))*(26+5*sin(z/812)+4*cos(z/335));
  const t=hydro.z-z;
  if(t<=-190||t>=1810)return original;
@@ -86,7 +89,8 @@ export const crossing=highway;
 export const walkingDay=5*1000*8;
 export const trip={length:distance(crossing),days:distance(crossing)/walkingDay,hours:distance(crossing)/30000};
 export const south=southernRoutes(lakes[1],lakeEdge,hydro);
-export const spans=riverSpans(south.lakeRoad,waterline);
+export const mirror=mirrorRoads(lakes[0],lakeEdge);
+export const spans=[...riverSpans(south.lakeRoad,waterline),...riverSpans(mirror.loop,waterline)];
 export const tracks=[
  crossing,
  [[-59709.72,11000],[-55140,-2370],[-47300,-6400],[-38500,-8400],[-35500,-17000],[-38500,-23800],[-34000,-28988]],
@@ -107,7 +111,8 @@ export const tracks=[
  south.road,south.crest,south.lakeRoad,south.feeder,
  [[29100,-3600],[29300,-10100],[32000,-13500],[39100,-13900],[44400,-12100],[46200,-7000]],
  // The trade route ends where the coast road turns inland to the bypass.
- [[dock,-7000],[dock,-7040],[dock-32,-7170],[49810,-8610],[48000,-10400],[44400,-12100]]
+ [[dock,-7000],[dock,-7040],[dock-32,-7170],[49810,-8610],[48000,-10400],[44400,-12100]],
+ mirror.loop,mirror.west,mirror.east
 ];
 export const eachLink=[];
 for(const [i,path] of tracks.entries())for(let j=1;j<path.length;j++){

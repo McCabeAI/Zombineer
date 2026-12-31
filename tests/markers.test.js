@@ -5,11 +5,11 @@ import {inside,preset} from '../src/camera.js';
 import {landings} from '../src/region.js';
 import {temporarySites,populateSites} from '../src/landmarks.js';
 import {groundDetail} from '../src/sand-track.js';
-const overview=[...landings,...temporarySites.filter(p=>['junction','midway','cutover','lake-loop'].includes(p.id))];
+const overview=[...landings,...temporarySites.filter(p=>['hill','junction','midway','cutover','lake-loop'].includes(p.id))];
 
 // Exercise the real label placement and gesture hit regions. Test different
 // text widths because browsers use different system fonts for map labels.
-for(const [w,h] of [[320,568],[390,844],[430,932],[568,320],[667,375],[844,390],[768,1024],[1280,800]]){
+for(const [w,h] of [[320,568],[390,844],[430,932],[568,320],[667,375],[844,390],[768,1024],[1024,600],[1280,800]]){
  test(`region pins and labels select all destinations at ${w}×${h}`,()=>{
   const cam=inside(preset('valley',w,h),w,h);
   for(const advance of [6.1,7.6]){
@@ -40,14 +40,14 @@ test('Sites reaches every temporary label and zooms close enough to see the scen
   for(const [w,h] of [[320,568],[390,844],[844,390],[1280,800]]){
    const cam=inside(preset(p.id,w,h),w,h);
    assert(Math.abs(cam.x-p.x)<1&&Math.abs(cam.z-p.z)<6);
-   if(p.id!=='lake-loop')assert(cam.zoom>=groundDetail,p.id);
+   if(!['lake-loop','mirror'].includes(p.id))assert(cam.zoom>=groundDetail,p.id);
   }
  }
 });
 
 test('every lake house and bridge has a selectable shoreline marker when zoomed in',()=>{
  const pen=new Proxy({measureText:t=>({width:t.length*7})},{get:(o,k)=>o[k]??(()=>{})});
- for(const p of temporarySites.filter(p=>['estate','landing','span'].includes(p.kind))){
+ for(const p of temporarySites.filter(p=>['estate','landing','span','cabin'].includes(p.kind))){
   const hits=annotations(pen,{x:p.x,z:p.z,zoom:.27},390,844);
   assert.equal(pinAt(hits,195,422),p.id);
  }

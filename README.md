@@ -8,6 +8,10 @@ This build tests scenery, scale and camera controls. The proposed 120 km road ta
 
 ## Scenery review
 
+On the review branch, tap **Region → Estate** to see the northern grounds. **Region → Sites → Mirror Lake** includes close views of the gate, mansion, power plant and turnoff. The perimeter towers are decorative. The turbines turn in WebGL. Combat and power distribution are outside this pass.
+
+The new inlet runs from the north edge to Mirror Lake. Roads from Northpine and Millbank meet the shore loop, which crosses two bridges. The numbered cottages have their own docks. Select a cottage in Sites or zoom in and tap its number.
+
 Open the standalone build on this branch for the latest changes. From camp, follow the bridge west to Riverbend Campground. A loop drive serves seven pitches. Follow the walking trails past the lodge to the old fire lookout or the riverside picnic area. This is a park lookout. The military sites have their own defensive towers.
 
 Under **Region → Sites → Near camp**, choose **Riverbend Campground**, **Alder Brook** or **Iron Ledge**. The eastern road runs through the nearby village, past the general store. The western road passes the exposed ore. Briar and Iron Ridge stay in their original locations.

@@ -2,6 +2,7 @@ import {parkClearance} from './campground.js';
 // Scatter uses world coordinates. A tile owns every centre in its half-open
 // rectangle, including trees imported from the authored local layouts.
 import {rng,TILE,wildChunk,TAU} from './valley.js';
+import {approachSegments} from './mirror-shore.js';
 import {drives} from './lakeshore.js';
 import {builtGround,plots,wheelRuts} from './landmarks.js';
 import {district} from './districts.js';
@@ -57,6 +58,7 @@ export function regionChunk(cx,cz){
   const near=reserved.get(key(cx,cz));
   const links=roads.filter(([a,b,c,d])=>
     !(a<x0-20&&c<x0-20||a>x1+20&&c>x1+20||b<z0-20&&d<z0-20||b>z1+20&&d>z1+20));
+  if(z0< -15980)links.push(...approachSegments(x0-20,z0-20,x1+20,z1+20));
   if(midX>15000&&midX<30000&&midZ>28000&&midZ<42000){
     for(const link of drives){
       const [a,b,c,d]=link;

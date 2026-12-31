@@ -50,8 +50,8 @@ function water(g,box,s,fill){
    for(let i=0;i<n;i++)g.lineTo(...lakeEdge(l,i*TAU/n));
    g.closePath();edge(max(3.5,2.6*f),'#d4c97a','#75cba6',true);
  }
- if(z1<-27600||x1< -3000||x0>max(4300,(z1-5000)*.78+2700+max(0,z1-40000)*.6))return;
- const start=max(from,-27700),end=min(to,76200);
+ if(x1< -3000||x0>max(z0< -27700?16000:4300,(z1-5000)*.78+2700+max(0,z1-40000)*.6))return;
+ const start=from,end=min(to,76200);
  if(end<=start)return;
  // A river entering a lake cuts through the beach. Clip the two banks
  // outside open water, then join the water surfaces with an unbroken fill.
