@@ -27,12 +27,28 @@ export function vehicleClass(p){
  return p.type==='jeep'&&p.variant===2?'cars':kinds[p.type];
 }
 
-export function settings(saved){
+// Read the original vehicle, never the last slider assignment.
+export function canRun(p){
+ return p.pose==='upright'&&(p.damage==='intact'||p.damage==='worn');
+}
+export function share(count,total){
+ return total?Math.round(10000*count/total)/100:0;
+}
+export function runningLimit(group){
+ const count=group.filter(canRun).length;
+ return {count,percent:share(count,group.length)};
+}
+
+export function settings(saved,limits={}){
  const mix={};
  for(const [id,group] of Object.entries(categories)){
   const a=saved?.mix?.[id];
-  const valid=Array.isArray(a)&&a.length===3&&a.every(n=>Number.isInteger(n)&&n>=0)&&a[0]+a[1]+a[2]===100;
-  mix[id]=[...(valid?a:group.mix)];
+  const valid=Array.isArray(a)&&a.length===3&&a.every(n=>Number.isFinite(n)&&n>=0&&Math.round(n*100)/100===n)
+    &&Math.round((a[0]+a[1]+a[2])*100)===10000;
+  const values=valid?a:group.mix;
+  // Older saves allowed 100% running. Move only the excess to fixable.
+  const max=limits[id]?.percent??100;
+  mix[id]=values[2]>max?adjust(values,2,max):[...values];
  }
  return {mix,markers:saved?.markers===true};
 }
@@ -44,22 +60,23 @@ export function adjust(values,i,n){
  const next=values.slice();
  next[i]=n;
  next[keep]=Math.min(values[keep],100-n);
- next[3-i-keep]=100-n-next[keep];
+ next[keep]=Math.round(100*next[keep])/100;
+ next[3-i-keep]=Math.round(100*(100-n-next[keep]))/100;
  return next;
 }
 
 // Largest remainders. Never create a fraction of a machine or lose the
 // last vehicle to independent rounding in a small fleet.
 export function counts(n,mix){
- const totals=mix.map(v=>n*v);
- const result=totals.map(v=>Math.floor(v/100));
- const order=[0,1,2].sort((a,b)=>totals[b]%100-totals[a]%100);
+ const totals=mix.map(v=>n*Math.round(v*100));
+ const result=totals.map(v=>Math.floor(v/10000));
+ const order=[0,1,2].sort((a,b)=>totals[b]%10000-totals[a]%10000);
  for(let i=0,left=n-result[0]-result[1]-result[2];i<left;i++)result[order[i]]++;
  return result;
 }
 
 function severity(p){
- const damage={intact:0,worn:1,disabled:2,dented:3,impact:3}[p.damage];
+ const damage=canRun(p)?(p.damage==='intact'?0:1):(p.damage==='disabled'?2:3);
  // Sort the worst damage first. Use position to break ties without
  // consuming the random stream that places buildings or traffic.
  const hash=Math.imul(Math.round(p.x*100),73856093)^Math.imul(Math.round(p.z*100),19349663);
@@ -77,9 +94,11 @@ export function roster(vehicles){
 
 export function assignConditions(groups,mix){
  for(const [id,group] of Object.entries(groups)){
-  const [destroyed,fixable]=counts(group.length,mix[id]);
+  const [destroyed,,running]=counts(group.length,mix[id]);
+  // Only the healthiest end of the roster may run. Enforce the physical
+  // constraint here too, even when the panel is bypassed.
   for(const [i,p] of group.entries()){
-   p.condition=i<destroyed?'destroyed':i<destroyed+fixable?'fixable':'functioning';
+   p.condition=i<destroyed?'destroyed':i>=group.length-running&&canRun(p)?'functioning':'fixable';
   }
  }
 }

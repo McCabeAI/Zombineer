@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeFleet,vehicleSizes} from '../src/fleet.js';
-import {adjust,assignConditions,categories,counts,settings,states,vehicleClass} from '../src/vehicle-mix.js';
+import {makeFleet} from '../src/fleet.js';
+import {adjust,assignConditions,canRun,categories,counts,runningLimit,settings,share,states,vehicleClass} from '../src/vehicle-mix.js';
 
 test('the three sliders share 100 percent and either end can be set independently',()=>{
  assert.deepEqual(adjust(adjust([25,72,3],0,60),2,9),[60,31,9]);
@@ -27,7 +27,7 @@ test('percentages allocate whole vehicles even for rare equipment',()=>{
 });
 
 test('stored mixes are independent drafts with a safe fallback per category',()=>{
- const current=settings({markers:true,mix:{cars:[1,9,90],bikes:[60,40,1],farm:[-1,80,21],trucks:['20',80,0],military:[10,89.9,.1]}});
+ const current=settings({markers:true,mix:{cars:[1,9,90],bikes:[60,40,1],farm:[-1,80,21],trucks:['20',80,0],military:[10,89.999,.001]}});
  assert.deepEqual(current.mix,{...settings().mix,cars:[1,9,90]});
  const draft=settings(current);
  draft.mix.cars[0]=3;draft.mix.farm[0]=1;
@@ -62,14 +62,56 @@ test('applying a mix changes only the selected class and reset keeps the same in
    const {mix}=settings();
    mix[id]=adjust(mix[id],i,100);
    assignConditions(groups,mix);
-   assert(group.length>0&&group.every(p=>p.condition===state));
+   assert(group.length>0);
+   for(const p of group){
+    const eligible=p.pose==='upright'&&['intact','worn'].includes(p.damage);
+    assert.equal(p.condition,state==='functioning'&&!eligible?'fixable':state);
+   }
    for(const [j,p] of vehicles.entries()){
     if(vehicleClass(p)!==id)assert.equal(p.condition,original[j].condition);
-    // In the functioning preview, an upright bike must fit the fall site.
-    if(p.condition==='functioning')assert(vehicleSizes[p.body].every((n,i)=>n<=vehicleSizes[p.type][i]));
+    if(p.condition==='functioning')assert(canRun(p));
    }
   }
  }
  assignConditions(groups,settings().mix);
  assert.deepEqual(vehicles,original);
+});
+
+test('saved settings respect physical limits and every running count is reachable',()=>{
+ const {groups,vehicles}=makeFleet();
+ const limits=Object.fromEntries(Object.entries(groups).map(([id,g])=>[id,runningLimit(g)]));
+ const saved={markers:true,mix:Object.fromEntries(Object.keys(groups).map(id=>[id,[5,0,95]]))};
+ const current=settings(saved,limits);
+ assert.deepEqual(current.mix.cars,[5,85.84,9.16]);
+ assert.deepEqual(current,settings(JSON.parse(JSON.stringify(current)),limits));
+ assert.deepEqual(settings(null,limits),settings());
+ assignConditions(groups,current.mix);
+ for(const [id,g] of Object.entries(groups)){
+  const count=g.filter(p=>p.pose==='upright'&&['intact','worn'].includes(p.damage)).length;
+  assert.equal(limits[id].count,count);
+  assert.equal(g.filter(p=>p.condition==='functioning').length,count);
+  assert.equal(counts(g.length,current.mix[id])[2],count);
+  for(let k=0;k<=count;k++){
+   const next=adjust(current.mix[id],2,share(k,g.length));
+   assert.equal(counts(g.length,next)[2],k);
+   assert.deepEqual(settings({mix:{[id]:next}},limits).mix[id],next);
+   for(const i of [0,1])for(let n=0;n<=100;n++){
+    const values=adjust(next,i,n);
+    assert(values[2]<=limits[id].percent&&counts(g.length,values)[2]<=count);
+   }
+  }
+ }
+ assert(vehicles.some(p=>p.type==='fallenBike'));
+ assert(vehicles.every(p=>p.pose==='upright'||p.condition!=='functioning'));
+ assert.equal(groups.quads.find(p=>p.area==='north-store').condition,'fixable');
+});
+
+test('a vehicle lying on its side or roof cannot run even with intact paint',()=>{
+ for(const pose of ['side','roof'])assert(!canRun({pose,damage:'intact'}));
+ for(const damage of ['burned','dented','impact','disabled',undefined])assert(!canRun({pose:'upright',damage}));
+ assert(!canRun({damage:'worn'}));
+ assert.deepEqual(runningLimit([]),{count:0,percent:0});
+ const disabled=[{pose:'upright',damage:'disabled'}];
+ const limit=runningLimit(disabled);
+ assert.deepEqual(settings({mix:{quads:[30,0,70]}},{quads:limit}).mix.quads,[30,70,0]);
 });

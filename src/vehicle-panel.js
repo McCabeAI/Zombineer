@@ -1,6 +1,6 @@
 import {fleet} from './fleet.js';
 import {RISE} from './camera.js';
-import {adjust,assignConditions,categories,counts,settings,states} from './vehicle-mix.js';
+import {adjust,assignConditions,categories,counts,runningLimit,settings,share,states} from './vehicle-mix.js';
 
 const key='zombineer.vehicle-mix.v1';
 const legend=[
@@ -40,9 +40,10 @@ function drawMarkers(enabled,{cam,w,h,travel}){
 
 export function vehiclePanel(redraw){
  const panel=el('conditions'),picker=el('vehicle-class'),show=el('show-marks');
+ const limits=Object.fromEntries(Object.entries(fleet.groups).map(([id,group])=>[id,runningLimit(group)]));
  let draft,current;
- try{current=settings(JSON.parse(localStorage.getItem(key)))}
- catch{current=settings();el('mix-storage').hidden=false}
+ try{current=settings(JSON.parse(localStorage.getItem(key)),limits)}
+ catch{current=settings(null,limits);el('mix-storage').hidden=false}
  assignConditions(fleet.groups,current.mix);
  for(const [id,group] of Object.entries(categories))picker.add(new Option(group.name,id));
  const bars=panel.querySelectorAll('.mix-bar i');
@@ -51,42 +52,61 @@ export function vehiclePanel(redraw){
   row.className='mix-row';
   row.innerHTML='<label for="mix-'+i+'"><span class="symbol" aria-hidden="true">'+symbol+'</span>'+
    name+'<span class="qty"></span><strong></strong></label>'+
-   '<input type="range" id="mix-'+i+'" min="0" max="100" step="1" aria-label="'+name+'">';
+   '<input type="range" id="mix-'+i+'" min="0" max="100" step="any" aria-label="'+name+'">';
   el('condition-sliders').append(row);
   const slider=row.querySelector('input');
+  if(i===2){
+   slider.setAttribute('aria-describedby','running-limit');
+   row.insertAdjacentHTML('beforeend','<div id="running-limit"></div>');
+  }
   // A drag can briefly hit 100%. Moving back should restore the other
   // end of the mix instead of leaving it stuck at zero.
   let start;
   slider.onpointerdown=()=>{start=draft.mix[picker.value]};
   slider.onpointerup=slider.onpointercancel=slider.onblur=()=>{start=null};
-  slider.oninput=()=>{
-   const id=picker.value;
-   draft.mix[id]=adjust(start??draft.mix[id],i,slider.valueAsNumber);
+  // The green rail spans just the possible range. Each stop is one
+  // vehicle, even when the group only contains a handful of machines.
+  function change(value){
+   const id=picker.value,n=fleet.groups[id].length;
+   const next=i===2?share(Math.min(limits[id].count,Math.round(value*n/100)),n):Math.round(value);
+   draft.mix[id]=adjust(start??draft.mix[id],i,next);
    render();
+  }
+  slider.oninput=()=>change(slider.valueAsNumber);
+  slider.onkeydown=e=>{
+   const step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];
+   if(!step)return;
+   e.preventDefault();
+   const delta=i===2?100/fleet.groups[picker.value].length:1;
+   change(Math.max(0,Math.min(+slider.max,slider.valueAsNumber+step*delta)));
   };
   return {slider,count:row.querySelector('.qty'),percent:row.querySelector('strong')};
  });
  function render(){
   const id=picker.value,n=fleet.groups[id].length,values=draft.mix[id];
   const amounts=counts(n,values);
+  const limit=limits[id];
+  el('running-limit').textContent='Max '+limit.percent+'% · '+limit.count+' of '+n+' could run';
   el('class-note').textContent=categories[id].includes;
   el('eligible').textContent=n+' vehicles';
   show.checked=draft.markers;
   rows.forEach(({slider,count,percent},i)=>{
    const width=values[i]+'%';
    bars[i].style.width=width;
-   slider.value=values[i];slider.style.setProperty('--at',width);
+   const max=i===2?limit.percent:100;
+   slider.max=max;slider.disabled=!max;
+   slider.value=values[i];slider.style.setProperty('--at',share(values[i],max)+'%');
    slider.setAttribute('aria-valuetext',width+', '+amounts[i]+' of '+n);
    count.textContent=amounts[i];percent.textContent=width;
   });
  }
  el('vehicles').onclick=()=>{
-  draft=settings(current);render();panel.showModal();panel.scrollTop=0;
+  draft=settings(current,limits);render();panel.showModal();panel.scrollTop=0;
  };
  picker.onchange=render;
  show.onchange=()=>{draft.markers=show.checked};
  el('close-mix').onclick=()=>panel.close();
- el('reset-mix').onclick=()=>{draft=settings();render()};
+ el('reset-mix').onclick=()=>{draft=settings(null,limits);render()};
  el('apply-mix').onclick=()=>{
   current=draft;
   assignConditions(fleet.groups,current.mix);

@@ -10,7 +10,9 @@ This build tests scenery, scale and camera controls. The proposed 120 km road ta
 
 Tap **Vehicles** and choose a type. Adjust **Destroyed**, **Fixable** and **Already functioning**. The sliders always add up to 100%. Set the two ends first and the rest will be fixable. The numbers beside each percentage show how many whole vehicles that gives you. Change several types, then tap **Apply**. Changes are saved in this browser when local storage is available. **×** discards the draft. **Reset all** followed by **Apply** restores the trial values.
 
-Turn on **Show condition on map** and zoom in to see red crosses for destroyed vehicles, yellow plus signs for repairable ones and green checks for working ones. Use **Region → Sites → Northpine Mart** to see a quad. The sliders set mechanical condition for review. An intact-looking machine may still need repairs. The percentages are provisional and there is no driving or repair mechanic in this build.
+**Already functioning** stops at the number of upright vehicles with intact or lightly worn bodies in that group. Each step moves one vehicle. The panel shows the maximum count and the percentage rounded to two decimals. Older settings above the limit put the excess in **Fixable**. A slider cannot stand a bike up or remove visible damage.
+
+Turn on **Show condition on map** and zoom in to see red crosses for destroyed vehicles, yellow plus signs for repairable ones and green checks for working ones. Use **Region → Sites → Northpine Mart** to see a disabled quad. The sliders set mechanical condition for review. An intact-looking machine may still need repairs. The percentages are provisional and there is no driving or repair mechanic in this build.
 
 The mix covers ordinary vehicles, including military vehicles outside maintained sites. Trucks include pickups, vans, freight, buses and emergency vehicles. Dump trucks count as construction equipment. Existing crash scenes, permanent wrecks and maintained fleets stay fixed. Trailer and cultivator attachments have no engine and are excluded. A change leaves vehicle locations, loads, hitches and work sites in place.
 
