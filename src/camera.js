@@ -1,6 +1,7 @@
 import {extent,routeNodes} from './region.js';
 import {landmarks,populateSites} from './landmarks.js';
 import {CAMP,TOWN} from './valley.js';
+import {groundDetail} from './sand-track.js';
 
 export const PITCH=.686, RISE=Math.sin(PITCH), RUN=Math.cos(PITCH);
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -22,10 +23,23 @@ export function focus(site,w,h){
  let span=({city:w<h?193:236,town:w<h?128:177,village:113,mine:46,forest:72,desert:96,water:id==='coast'?115:33600})[kind];
  return {x,z:z-({city:11,town:5,mine:6,village:3}[kind]||0),zoom:Math.min(w/span,h/(span*.64))};
 }
-export function preset(name,w,h){
+export function preset(name,w,h,guide=null){
  const {home}=limits(w,h);
+ if(guide&&(name==='valley'||name==='region')){
+  // Keep the southern pins above the navigation bar on short screens.
+  const zoom=Math.min(w/135000,(h-(h<=540?80:213))/106000);
+  return {x:4000,z:5200+42/(zoom*pitchAt(zoom)),zoom};
+ }
  if(name==='valley'||name==='region')return {x:4000,z:5200,zoom:Math.min(w/135000,h/97500)};
  if(name==='camp')return {...CAMP,x:-1.1,z:0,zoom:home};
+ if(guide?.byId.has(name)){
+  const site=guide.byId.get(name),cam=focus(site,w,h);
+  // Unlisted scenery is culled at regional scale, including on narrow phones.
+  if(site.width&&site.id!=='lake-loop'){
+    cam.zoom=Math.max(groundDetail*1.05,Math.min(cam.zoom,(h-122)/((site.depth+12)*RISE+20)));
+  }
+  return cam;
+ }
  return focus(routeNodes.find(n=>n.id===name)??landmarks.find(n=>n.id===name),w,h);
 }
 export function inside(cam,w,h){
@@ -49,9 +63,9 @@ export function fingers(coords){
  if(!b)return {...a,span:1};
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};
 }
-export function controller(canvas,update,hit=()=>null){
+export function controller(canvas,update,hit=()=>null,guide=null){
  let w=innerWidth,h=innerHeight;
- let place='camp',cam=preset(place,w,h),base,animation,lastTap,travel=0;
+ let place=guide?.start??'camp',cam=preset(place,w,h,guide),base,animation,lastTap,travel=0;
  const held=new Map(),keys=new Set();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const position=()=>fingers([...held.values()]);
@@ -71,7 +85,7 @@ export function controller(canvas,update,hit=()=>null){
  }
  function go(key){
    held.clear();place=key;
-   fly(preset(key,w,h),920,true);
+   fly(preset(key,w,h,guide),920,true);
  }
  function zoom(f,x=w/2,y=h/2){
    const target=(animation?.wheel?animation.next:cam).zoom*f;
@@ -121,10 +135,10 @@ export function controller(canvas,update,hit=()=>null){
    w=innerWidth;h=innerHeight;
    animation=null;held.clear();
    const {min,max,home}=limits(w,h);
-   apply(place?preset(place,w,h):{...cam,zoom:clamp(ratio*home,min,max)});
+   apply(place?preset(place,w,h,guide):{...cam,zoom:clamp(ratio*home,min,max)});
  });
  window.addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.ctrlKey||e.altKey||e.metaKey||(guide&&e.target===select))return;
    if(e.key.startsWith('Arrow')){keys.add(e.key);e.preventDefault()}
    if(e.key==='+'||e.key==='=')zoom(1.55);
    if(e.key==='-')zoom(1/1.55);
@@ -141,11 +155,12 @@ export function controller(canvas,update,hit=()=>null){
  };
  for(const b of document.querySelectorAll('[data-visit]'))b.onclick=()=>go(b.dataset.visit);
  const select=document.querySelector('#sites');
- populateSites(select);
+ populateSites(select,guide);
  select.onchange=()=>{
    const id=select.value;
    select.selectedIndex=0;
-   if(id)go(id);
+   if(guide)select.blur();
+   if(id&&(!guide||guide.byId.has(id)))go(id);
  };
  apply(cam);
  return (now,dt)=>{

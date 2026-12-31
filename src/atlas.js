@@ -59,7 +59,7 @@ function label(g,text,x,y,tint,size){
  g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,6);g.fillStyle=tint;g.fill();g.lineWidth=1.2;g.strokeStyle='#ffdc8bcc';g.stroke();
  g.fillStyle=paper;g.fillText(text,x,y-.25);g.restore();return w;
 }
-export function annotations(g,cam,w,h){
+export function annotations(g,cam,w,h,guide=null){
  const s=cam.zoom,v=s*pitchAt(s),sm=w<650||h<530,small=w<490,compact=small||h<540;
  const point=(x,z)=>[w/2+(x-cam.x)*s,h/2+(z-cam.z)*v];
  let hits=[];
@@ -89,6 +89,7 @@ export function annotations(g,cam,w,h){
   ]){
    let [u,b]=point(x,z);
    if(u<12||u>w-10||b<50||b>h-81)continue;
+   if(guide&&title==='SALT DUNES'&&s<.01)continue;
    if(small&&['PINE HILLS','OCEAN','GRASSLAND'].includes(title))continue;
    g.save();g.translate(u,b);g.rotate(angle);g.font='800 '+(sm?10:13)+'px system-ui,sans-serif';
    g.strokeStyle='#193b3a80';g.lineWidth=3;g.strokeText(title,0,0);
@@ -113,16 +114,18 @@ export function annotations(g,cam,w,h){
   if(s<.138)skyline(g,p,x,y,mult);
   const offset=s>.12?max(26,min(53,88*s)):(city?41:p.kind==='town'?29:23)*mult;
   const below=['dust','ford','town'].includes(p.id)||compact&&['city','pine'].includes(p.id)||h<540&&p.id==='mill';
-  const title=p.kind==='mine'?'Iron Mine':p.name;
+  const title=p.kind==='mine'?(guide&&h<350?'Mine':'Iron Mine'):p.name;
   g.font='800 '+size+'px system-ui,sans-serif';
   const r=Math.ceil(g.measureText(title).width)/2+9;
   const d=offset+10,side=r+offset+6,dir=below?1:-1;
   const options=[[0,dir*d],[0,-dir*d],[-r,dir*d],[r,dir*d],[-side,0],[side,0],[-r,-dir*d],[r,-dir*d]];
+  if(guide&&h<=540&&['dust','ford'].includes(p.id))options.unshift([p.id==='dust'?-side:side,0]);
   let pos;
   for(const [dx,dy] of options){
    const cx=max(r+5,min(w-r-5,x+dx)),cy=y+dy;
-   if(cy<16||cy>h-72||cy<61&&cx<180+r||cy<55&&cx>w-307-r)continue;
-   if(h<540&&w>550&&cx<118+r)continue;
+   if(cy<16||cy>h-72||cy<61&&cx<(guide&&h<=540?151:180)+r||cy<55&&cx>w-(guide&&h<=540?129:307)-r)continue;
+   if(guide&&w<=650&&h>540&&h<=720&&cx+r>w-76&&cy>h-230)continue;
+   if(h<540&&w>550&&cx<118+r&&!(guide&&w<=750))continue;
    if(hits.some(q=>abs(q.cx-cx)<r+q.width/2+4&&abs(q.cy-cy)<29))continue;
    if(pins.some(([u,v])=>abs(cx-u)<r+5&&abs(cy-v)<21))continue;
    pos={cx,cy};break;
@@ -134,6 +137,7 @@ export function annotations(g,cam,w,h){
   const width=label(g,title,cx,cy,p.kind==='camp'?'#174934':p.kind==='mine'?'#314651':city?'#8f392c':'#6c3928',size);
   hits.push({id:p.id,x,y,cx,cy,width});
  }
+ if(guide)guidePins(g,guide,hits,point,s,w,h);
  // Keep full-region labels clear. Once the player zooms in, add
  // tap targets along the route, with a shorter label on narrow screens.
  if(s>=.011)for(const p of localSites){
@@ -159,6 +163,46 @@ export function annotations(g,cam,w,h){
   hits.push({id:p.id,x,y,cx,cy:cy??y,width});
  }
  g.restore();return hits;
+}
+// At the regional zoom, the two adjacent addresses are only a few pixels
+// apart. Give them separate signs with independent tap targets. Show the
+// waterfront addresses progressively as the shore fills the screen.
+function guidePins(g,guide,hits,point,s,w,h){
+ const size=w<650||h<530?11:13;
+ g.font='800 '+size+'px system-ui,sans-serif';
+ const visible=guide.overview.filter(p=>p.id!=='lake-loop'||s<.019);
+ if(s>=.019)visible.push(...guide.shore,...guide.houses);
+ for(const p of visible){
+  const [x,y]=point(p.x,p.z);
+  if(x<6||x>w-6||y<12||y>h-10)continue;
+  const house=p.kind==='estate',title=h<350&&p.id==='midway'?'Park':p.short||p.name;
+  const r=Math.ceil(g.measureText(title).width)/2+9;
+  if(house&&hits.some(q=>Math.hypot(x-q.x,y-q.y)<21||
+    q.width&&abs(x-q.cx)<q.width/2+7&&abs(y-q.cy)<19))continue;
+  const dir=p.id==='junction'?-1:1;
+  const side=p.id==='cutover'||p.id==='junction'?-1:1;
+  const offsets=[[0,dir*30],[side*(r+9),0],[0,-dir*30],[side*r,dir*30],
+    [-side*(r+9),0],[-side*r,dir*30],[side*r,-dir*30],[-side*r,-dir*30],[side*(r+22),-11],[-side*(r+22),-11]];
+  if(h<350&&p.id==='lake-loop')offsets.unshift([r+32,31]);
+  if(h<350&&p.id==='midway')offsets.unshift([82,-14]);
+  let sign;
+  for(const [a,b] of offsets){
+   const cx=max(r+5,min(w-r-5,x+a)),cy=y+b;
+   if(cy<73||cy>h-85||abs(cx-x)<r+5&&abs(cy-y)<19)continue;
+   if(s<=.023&&cy>h-158&&h>540&&!(w<=650&&h<=720))continue;
+   if(h<=540&&w>750&&cx<103+r&&s<=.023)continue;
+   if(cx+r>w-76&&cy>h-(w<=650&&h>540?232:154))continue;
+   if(hits.some(q=>(abs(q.cx-cx)<r+q.width/2+4&&abs(q.cy-cy)<28)||
+     (abs(q.x-cx)<r+6&&abs(q.y-cy)<19)))continue;
+   g.strokeStyle=ink;g.lineWidth=2;g.beginPath();g.moveTo(x,y);g.lineTo(cx,cy);g.stroke();
+   const width=label(g,title,cx,cy,'#523c62',size);
+   sign={cx,cy,width};
+   break;
+  }
+  hits.push({id:p.id,x,y,...(sign??{cx:x,cy:y,width:0})});
+  g.fillStyle=amber;g.strokeStyle='#412d4b';g.lineWidth=2;
+  g.beginPath();g.arc(x,y,house?3.6:5.5,0,PI*2);g.fill();g.stroke();
+ }
 }
 export function pinAt(hits,u,v){
  // Prefer the nearest pin on dense maps and extend each label's touch area.

@@ -115,12 +115,17 @@ export function paintLandmarks(g,box,s){
 
 // A fixed list makes closely spaced sites reachable even on a phone when
 // map labels would collide. Selecting the same destination twice re-centres it.
-export function populateSites(select){
+export function populateSites(select,guide=null){
  const options=[...nearCamp,...landmarks];
  const groups=[['Near camp',['park','village','deposit']],['Landmarks',['mall','outpost','base','port']],['Industry',['lumber','works','dam']],['Gas stations',['fuel']],
   ['Rest stops',['rest']],['Convenience stores',['store']]];
- select.innerHTML='<option value="" disabled selected>Sites</option>'+groups.map(([title,kinds])=>
-   '<optgroup label="'+title+'">'+options.filter(p=>kinds.includes(p.kind)).map(p=>
+ const sections=groups.map(([title,kinds])=>[title,options.filter(p=>kinds.includes(p.kind))]);
+ if(guide){
+  sections.unshift(...guide.groups);
+  sections.push(['Lake houses',guide.houses]);
+ }
+ select.innerHTML='<option value="" disabled selected>Sites</option>'+sections.map(([title,sites])=>
+   '<optgroup label="'+title+'">'+sites.map(p=>
     '<option value="'+p.id+'">'+p.name+'</option>').join('')+'</optgroup>').join('');
 }
 export const shadows={
