@@ -1,3 +1,4 @@
+import {paintWrecks} from './wreck-marks.js';
 import {paintPark} from './campground.js';
 import {scenery} from './scenery.js';
 import {paintScars} from './decay.js';
@@ -14,7 +15,6 @@ const {sin,cos,max,min,abs,floor,ceil}=Math;
 const {west,east,north,south}=extent;
 const overlap=(x,z,X,Z,box,r)=>min(x,X)<box.x1+r&&max(x,X)>box.x0-r&&min(z,Z)<box.z1+r&&max(z,Z)>box.z0-r;
 const caches=new Map();
-const wrecks=scenery.filter(p=>p.type==='carShell');
 const scars=scenery.filter(p=>!p.site&&p.variant>=16&&['cottage','highrise','residence','townhouse','barn','market','storefront'].includes(p.type));
 function pattern(g,key,color){
  if(!caches.has(key))caches.set(key,swatch(...color));
@@ -182,13 +182,7 @@ export function painter(g){
   if(s>.055)lanes(g,box,s,s>=1?pat('dirt',['#dbab6c','#ffe1a8','#90603b']):'#dfba77');
   paintPark(g,box,s);
   paintScars(g,scars,box,s);
-  if(s>=.6)for(const {x,z,yaw} of wrecks){
-   if(x<x0-4||x>x1+4||z<z0-4||z>z1+4)continue;
-   g.save();g.translate(x,z);g.rotate(-yaw);g.scale(1,1.47);
-   const ash=g.createRadialGradient(0,0,.65,0,0,2.42);
-   ash.addColorStop(0,'#241916bf');ash.addColorStop(1,'#301c1000');
-   g.fillStyle=ash;g.fillRect(-2.5,-2.5,5,5);g.restore();
-  }
+  paintWrecks(g,box,s);
   g.restore();
  };
 }

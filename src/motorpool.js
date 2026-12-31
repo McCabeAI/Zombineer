@@ -1,5 +1,6 @@
 // Local +Z is the nose. Parked footprints include bumpers, mirrors and wheels.
 export const motorSizes={
+ fallenBike:[1.42,2.35],
  carShell:[2.14,4.45],sedan:[1.94,4.32],pickup:[2.08,5.04],motorbike:[.98,2.35],taxi:[1.94,4.32],
  policeCar:[1.94,4.32],ambulance:[2.42,5.96],fireEngine:[2.56,7.8],
  transitBus:[2.56,9.4],deliveryVan:[2.22,5.16],stationWagon:[1.94,4.6]
@@ -236,7 +237,18 @@ function utility(k,l,v,type){
    if(!l)k.box(s*(w+.017),1.31,f-1.29,.174,.164,.186,iron,.049);
   }
  }
- if(broken)pitting(k,l,.331,1.204,f-.442,.409);
+ if(broken&&truck){
+  // A stranded pickup. The exposed block fits between the two wings.
+  k.box(0,1.198,f-.396,1.41,.055,.708,rubber);
+  k.box(0,1.276,f-.36,.68,.135,.522,iron,l?0:.047);
+  k.box(-.034,1.555,f-.598,1.433,.077,.806,c,l?0:.032,-1.29,.031,-.044);
+  if(l<2){
+   k.box(.51,1.267,f-.367,.258,.145,.381,rubber);
+   k.box(-.081,1.346,f-.36,.334,.069,.401,'#98a39d');
+   k.rod([-.607,1.216,f-.116],[-.614,1.827,f-.457],.019,chrome,5);
+   if(!l)for(let t=-1;t<2;t++)k.box(-.081,1.39,f-.36+t*.104,.295,.027,.038,iron);
+  }
+ }else if(broken)pitting(k,l,.331,1.204,f-.442,.409);
 }
 
 function heavy(k,l,v,type){
@@ -316,7 +328,7 @@ function heavy(k,l,v,type){
  if(broken)pitting(k,l,.61,crown+.057,f-1.384,.525);
 }
 
-function motorbike(k,l=0,v=0){
+function motorbike(k,l=0,v=0,down=false){
  const c=paint.motorbike[v];
  for(const s of sides){
   const z=.79*s;
@@ -330,21 +342,23 @@ function motorbike(k,l=0,v=0){
   k.beam([s*.107,.351,-.79],[s*.107,.384,.082],.094,.079,iron);
   if(!l){
    k.cyl(.201*s,.37,-.47,.069,.959,chrome,8,H);
-   k.box(.272*s,1.259,.392,.341,.074,.069,rubber);
-   k.box(.225*s,.708,-.582,.285,.362,.49,soot,.05);
+   if(!down||s>0){
+    k.box(.272*s,1.259,.392,.341,.074,.069,rubber);
+    k.box(.225*s,.708,-.582,.285,.362,.49,soot,.05);
+   }
   }
  }
  k.box(0,.539,-.067,.461,.441,.69,iron,l?0:.103);
  k.box(0,.819,-.403,.461,.212,.828,rubber,l?0:.104);
  k.box(0,.932,.186,.491,.476,.541,c,l?0:.147);
- k.box(0,1.251,.396,.813,.07,.079,chrome);
+ k.box(down?.08:0,1.251,.396,down?.65:.813,.07,.079,chrome);
  if(l===2)k.cyl(0,1.068,.619,.143,.217,cream,6,H);
  if(l<2){
   k.cyl(0,1.068,.593,.18,.211,iron,l?6:12,H);
   k.cyl(0,1.068,.717,.123,.042,cream,l?6:12,H);
   k.cyl(0,.568,-.093,.179,.5,chrome,10,0,0,H);
   k.box(0,.874,-.839,.241,.09,.061,red);
-  k.beam([-.081,.497,-.127],[-.321,.023,-.214],.047,.05,iron);
+  if(!down)k.beam([-.081,.497,-.127],[-.321,.023,-.214],.047,.05,iron);
   if(v===3)pitting(k,l,.024,1.171,.213,.159);
  }
 }
@@ -387,7 +401,11 @@ function carShell(k,lod,v){
  }
 }
 
-export const motorModels={motorbike,carShell};
+function fallenBike(k,l,v){
+ // The lower handlebar has folded against the tank.
+ k.group(.65,l?.25:.27,0,0,0,H,()=>motorbike(k,l,v,true));
+}
+export const motorModels={motorbike,fallenBike,carShell};
 for(const [build,types] of [
  [sedan,['sedan','stationWagon','taxi','policeCar']],
  [utility,['pickup','deliveryVan','ambulance']],

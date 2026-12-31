@@ -79,8 +79,8 @@ function lots(mall,fair,port){
  quay('fireEngine',-212,20,1.73,3);
  quay('forklift',-55,33,-.26,0);quay('boxTruck',-66,38,-1.37,3);
  quay('forklift',13,-68,1.28,1);quay('pickup',10,24,.12,1);
- quay('armyTruck',-99,6,1.62,3);quay('deliveryVan',-51,-45,1.81,0);
- quay('sedan',-184,-41,1.93,3);quay('taxi',-17,-5,across,1);
+ quay('armyTruck',-99,6,1.62,3);quay('sideVan',-51,-45,1.81,0);
+ quay('roofCar',-184,-41,1.93,3);quay('taxi',-17,-5,across,1);
  quay('boxTruck',57,-91,-1.68,1);quay('forklift',39,-87,-.2,2);
 }
 
@@ -92,19 +92,26 @@ function garrisons(base,post){
   for(let j=-2;j<=2;j++){
    if(i===1&&j===0||i===3&&j===2)continue;
    const type=['battleTank','armoredCarrier','armyTruck','humvee'][i];
-   base(type,x+j*5,-126+rand()*1.4,(rand()-.5)*.36,rand()<.46?3:i%3);
+   const z=-126+rand()*1.4,a=(rand()-.5)*.36,v=rand()<.46?3:i%3;
+   // A blast tore through the centre of the north motor pool.
+   if(i===0&&j===0)base('tankWreck',x,z+1.3,.22,0);
+   else if(i===0&&j===1)base('tankWreck',x+5.3,z,-.09,1);
+   else if(i===0&&j===-1)base('tankWreck',x-5.7,z+2.14,-.17,3);
+   else if(i===3&&j===-1)base('humveeWreck',x-5,z,.14,0);
+   else base(type,x+j*5,z,a,v);
   }
  }
  for(const row of [
-  ['armyTruck',44,-119,-.38,1],['fuelTruck',54,-116,-.29,3],
-  ['battleTank',87,-108,.95,3],['jeep',95,-106,-.32,0],
-  ['armoredCarrier',111,-87,-1.23,1],['humvee',110,-80,-1.07,3],
+  ['thrownTurret',-110,-117,1.88,0],
+  ['armyTruck',44,-119,-.38,1],['sideTanker',54,-116,-.29,3],
+  ['tankWreck',87,-108,.95,2],['thrownTurret',81,-102,-1.05,2],['jeep',95,-106,-.32,0],
+  ['armoredCarrier',111,-87,-1.23,1],['humveeWreck',110,-80,-1.07,3],
   ['ambulance',106,-65,-.55,3],['ambulance',82,-57,1.2,0],
   ['armyTruck',-120,-96,.28,2],['armyTruck',-114,-85,.24,3],
   ['battleTank',-90,-68,1.28,0],['humvee',-72,-70,.71,0],
   ['jeep',-50,-46,.18,3],['armoredCarrier',-43,-30,.16,0],
-  ['humvee',-15,-50,1.84,3],['armyTruck',22,-70,-.35,1],
-  ['humvee',3,-56,1.55,2],['battleTank',35,-63,-1.77,3],
+  ['humveeWreck',-15,-50,1.84,3],['armyTruck',22,-70,-.35,1],
+  ['humvee',3,-56,1.55,2],['tankWreck',35,-63,-1.77,3],
   ['jeep',38,-49,.51,1],['armyTruck',68,-53,1.43,3],
   ['humvee',86,-19,-1.21,0],['fireEngine',-95,-17,1.87,3],
   ['armoredCarrier',-72,-10,1.35,3],['battleTank',-45,-12,-.61,1],
@@ -112,11 +119,14 @@ function garrisons(base,post){
   ['humvee',-29,28,-.29,3],['jeep',-13,22,1.75,0],
   ['armyTruck',24,19,.56,2],['ambulance',15,29,1.42,3],
   ['armyTruck',-61,21,1.38,0],['pickup',-95,15,1.89,3],
-  ['humvee',-40,41,.34,1],['humvee',-25,42,-.63,3],
-  ['battleTank',-35,66,-.04,0],['jeep',-27,88,-.15,3],
+  ['humvee',-40,41,.34,1],['humveeWreck',-25,42,-.63,3],
+  ['tankWreck',-35,66,-.04,0],['thrownTurret',-29,65,1.07,0],['jeep',-27,88,-.15,3],
   ['armyTruck',-12,102,.47,3],['armoredCarrier',8,126,.89,3],
-  ['humvee',14,139,.35,1],['policeCar',40,180,-.68,3],
-  ['transitBus',16,185,.2,3],['sedan',36,166,.72,3]
+  ['humveeWreck',14,139,.35,1],['policeCar',40,180,-.68,3],
+  ['transitBus',16,185,.2,3],['roofCar',36,166,.72,3],
+  // A failed evacuation on the western shoulder, short of the gate.
+  ['sideTanker',-51,200.9,-1.19,1],['roofCar',-57.66,202.3,-.89,3],
+  ['humveeWreck',-44.55,198.8,-2.24,1],['armyTruck',-35,199.4,1.44,2]
  ])base(...row);
  for(const row of [
   ['battleTank',-43,-62,.27,0],['armoredCarrier',-27,-53,1.39,1],
@@ -134,15 +144,15 @@ function industries(works,mill,dam,mine){
  for(const row of [
   ['excavator',19,15,-1.38,0],['bulldozer',-2.21,13.65,.15,3],
   ['forklift',4,13,-.16,1],['dumpTruck',-29,11,1.36,1],
-  ['boxTruck',-42,14,-1.28,2],['forklift',-24,9,.42,3],
-  ['deliveryVan',27,-28,1.27,3],['fuelTruck',54,-27,-1.4,1],
+  ['sideTruck',-42,14.1,-1.02,2],['forklift',-24,9,.42,3],
+  ['sideVan',27,-28,1.27,3],['fuelTruck',54,-27,-1.4,1],
   ['dumpTruck',-10,-38,1.23,3],['excavator',-49,-21,.45,2],
   ['forklift',71,9,.41,0],['fireEngine',100,23,.16,3],
   ['boxTruck',49,27,-1.37,2],['pickup',63,23,.1,1],
   ['bulldozer',-37,43,-.14,0],['dumpTruck',-23,57,1.7,3],
   ['forklift',15,57,.12,2],['boxTruck',26,59,-1.52,0],
-  ['armyTruck',75,58,-1.35,3],['sedan',-53,74,.18,3],
-  ['motorbike',-67,67,.5,0],['pickup',-58,67,-.15,2]
+  ['armyTruck',75,58,-1.35,3],['smashedCar',-53,74,.18,3],
+  ['fallenBike',-67,67,.5,0],['pickup',-58,67,-.15,2]
  ])works(...row);
  for(const row of [
   ['logTruck',-30,-3.5,1.48,0],['logTruck',31,-27.5,-1.26,3],

@@ -51,12 +51,15 @@ function village(p,park){
  if(farm)put('harvester',109.55,-85.45,.135);
  if(random()<.74)put(farm?'farmTractor':'pickup',123.04,-74.42,-.77);
  if(random()<.66)put('pickup',118.4,-87.1,.25);
- put(choose(random,rural),97.4,-62.7,1.89);
+ const runabout=choose(random,rural),v=finish(random);
+ if(p.id==='pine')put('roofCar',97.4,-62.7,1.89,3);
+ else if(p.id==='brook')put('smashedCar',97.4,-62.7,1.89,1);
+ else put(runabout,97.4,-62.7,1.89,v);
  put(choose(random,rural),78,-56.44,-1.63);
  if(random()<.68)put('motorbike',87.12,-62.13,.78);
  if(random()<.74)put(choose(random,rural),59,-55,1.96);
  if(random()<.54)put('stationWagon',113,-63,-1.3);
- if(p.id==='dust'||p.id==='pine')put('humvee',132,-63,-1.69,p.id==='dust'?1:3);
+ if(p.id==='dust'||p.id==='pine')put(p.id==='dust'?'humveeWreck':'humvee',132,-63,-1.69,p.id==='dust'?1:3);
  else if(random()<.64)put('pickup',133,-63,-1.69);
  if(random()<.46)put('deliveryVan',63.1,-85.75,-.1);
 }
@@ -86,7 +89,8 @@ function verges(park){
     const t=i*11.8,j=side*((trunk?3.56:2.86)+random()*1.8-.12);
     const yaw=angle+(side<0?PI:0)+(random()-.5)*(line.length===1?.63:.34);
     park(trunk?'highway':'county',type,x+t*sin(angle)+j*cos(angle),
-      z+t*cos(angle)-j*sin(angle),yaw,i===1&&line.length===3?3:finish(random));
+      z+t*cos(angle)-j*sin(angle),yaw,i===1&&line.length===3?3:finish(random),
+      {heading:angle+(side<0?PI:0),shoulder:abs(j)-(trunk?1.75:1.4)});
    }
   }
  }
@@ -105,13 +109,23 @@ export function parkAlongRoads(park,sizes){
   if(p.kind==='village')village(p,park);
   else curbs(p,park,sizes);
  }
- // An abandoned callout on the eastern approach to town. Leave the
- // opposite lane clear between the coast and the last city intersection.
+ // A westbound box truck rolled across both lanes outside Eastport.
+ // Keep each body independent, including the cars forced off the tarmac.
  const {x,z}=sites.city;
  for(const [type,u,v,yaw,variant] of [
-  ['fireEngine',257,2.5,1.44,0],['carShell',266,3.22,2.29,1],
-  ['stationWagon',271,4.3,1.08,3],['ambulance',278,3.5,1.57,1],
-  ['policeCar',284,2.6,2.06,0]
- ])park('city',type,x+u,z+v,yaw,variant);
+  ['sideTruck',270,-.75,-.77,1],
+  ['smashedCar',264.605,-1.115,1.24,0],
+  ['roofCar',273.336,1.712,1.09,2],
+  ['smashedCar',260.275,-1.965,1.2,1],
+  ['sideCar',266.805,3.485,-1.95,3],
+  ['carShell',271.3,-6.72,2.46,0],
+  ['smashedCar',275.25,-.233,-1.92,3],
+  ['stationWagon',277.76,2.606,-1.13,3],
+  ['policeCar',261,2,1.12,0],
+  ['fireEngine',255.18,-6.48,1,0],
+  ['ambulance',280.62,-3.72,-1.17,0],
+  ['pickup',275.3,-7.75,-2.7,3],
+  ['fallenBike',270.48,5.65,.57,0]
+ ])park('city',type,x+u,z+v,yaw,variant,{scene:'pileup'});
  verges(park);
 }

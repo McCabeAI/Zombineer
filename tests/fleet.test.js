@@ -7,7 +7,7 @@ import {fleet,vehicleSizes,vehicleModels,nearVehicle,makeFleet} from '../src/fle
 import {TILE} from '../src/valley.js';
 import {regionChunk} from '../src/wilds.js';
 import {box,intersects} from '../src/districts.js';
-import {waterline,settlements} from '../src/region.js';
+import {waterline,settlements,sites} from '../src/region.js';
 import {byways} from '../src/landmarks.js';
 import {orchard} from '../src/orchard.mjs';
 import {paddock} from '../src/paddock.mjs';
@@ -19,7 +19,7 @@ import * as works from '../src/waterworks.js';
 import * as grove from '../src/grove.js';
 
 const {vehicles}=fleet;
-const {sin,cos,abs,hypot,floor}=Math;
+const {abs,hypot,floor}=Math;
 const models={...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
 function mesh(type,v,lod=0){
  const k=createKit();
@@ -38,7 +38,7 @@ test('vehicle bodies fit declared parking envelopes and retain ground contact at
     const g=mesh(type,v,lod),key=[type,v,lod].join('/');
     const {min,max}=g.boundingBox;
     assert(min.x>=-w/2-.005&&max.x<=w/2+.005&&min.z>=-d/2-.005&&max.z<=d/2+.005,key);
-    assert(abs(min.y)<.01&&max.y>1,key);
+    assert(abs(min.y)<.01&&max.y>(type==='fallenBike' ? .5 : 1),key);
     for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite),key);
     assert(g.index.count>0&&g.index.count<budget,key);
     assert(g.index.array.every(i=>i<g.attributes.position.count),key);
@@ -64,13 +64,43 @@ test('parking is deterministic and follows the uses of the sites',()=>{
   base:['battleTank','jeep','humvee','armyTruck','armoredCarrier'],
   works:['forklift','boxTruck','dumpTruck'],port:['forklift','policeCar']
  }))for(const type of list)assert(types(area).includes(type),area+' '+type);
- const armor=vehicles.filter(p=>['armyTruck','battleTank','humvee','armoredCarrier'].includes(p.type)||p.type==='jeep'&&p.variant!==2);
+ const armor=vehicles.filter(p=>['armyTruck','battleTank','humvee','armoredCarrier'].includes(p.body)||p.type==='jeep'&&p.variant!==2);
  const posts=armor.filter(p=>p.area==='outpost'||p.area==='base');
  assert(posts.length>armor.length*.5&&posts.length<armor.length*.95);
  assert(vehicles.every(p=>p.unlisted&&Number.isFinite(p.yaw)&&p.variant>=0&&p.variant<4));
  assert(!vehicles.some(p=>['junction','hill'].includes(p.area)&&p.variant===3));
  const reserve=byways.buildings.find(p=>p.reserve);
  assert(!vehicles.some(p=>hypot(p.x-reserve.x,p.z-reserve.z)<100));
+});
+
+test('the Eastport wreck spans both lanes and contains individual bodies in close contact',()=>{
+ const scene=vehicles.filter(p=>p.scene==='pileup');
+ const truck=scene.find(p=>p.type==='sideTruck');
+ assert(truck&&truck.area==='city'&&truck.x>sites.city.x);
+ const shape=p=>box(p.x,p.z,p.yaw,...vehicleSizes[p.type].map(n=>n/2));
+ for(const dz of [-1.78,1.78])assert(intersects(shape(truck),box(truck.x,sites.city.z+dz,0,5,.04)));
+ const contact=scene.filter(p=>p!==truck&&intersects(shape(truck),shape(p),.1));
+ assert(contact.length>=3);
+ assert(contact.some(p=>p.pose==='roof'));
+ assert(contact.some(p=>p.type==='smashedCar'));
+ for(const type of ['policeCar','ambulance','fireEngine'])assert(scene.some(p=>p.type===type));
+});
+
+test('both lost and intact vehicles survive across the region with damage appropriate to each site',()=>{
+ const posts=vehicles.filter(p=>p.area==='base');
+ for(const p of posts.filter(p=>p.type==='tankWreck'&&p.variant%2===0)){
+  const nearby=posts.filter(q=>q.pose==='detached'&&q.variant===p.variant&&hypot(q.x-p.x,q.z-p.z)<12);
+  assert.equal(nearby.length,1);
+ }
+ assert(posts.some(p=>p.type==='tankWreck')&&posts.some(p=>p.type==='battleTank'));
+ assert(vehicles.filter(p=>['outpost','junction','hill','camp'].includes(p.area)).every(p=>p.damage==='intact'));
+ for(const area of ['highway','county','city']){
+  const here=vehicles.filter(p=>p.area===area);
+  assert(here.some(p=>p.pose==='roof')&&here.some(p=>p.damage==='intact'),area);
+  assert(here.some(p=>p.pose==='side'&&p.body!=='motorbike'),area);
+ }
+ assert(vehicles.some(p=>p.pose==='roof'&&p.damage==='burned'&&p.body==='sedan'));
+ for(const type of ['boxTruck','deliveryVan','fuelTruck'])assert(vehicles.some(p=>p.body===type&&p.pose==='side'));
 });
 
 test('the whole parked footprint is dry, separate from other vehicles and clear of generated growth',()=>{
@@ -80,7 +110,10 @@ test('the whole parked footprint is dry, separate from other vehicles and clear 
   for(const u of [-w/2,w/2])for(const v of [-d/2,d/2]){
    assert(waterline(p.x+u*b.c+v*b.s,p.z-u*b.s+v*b.c)>0,p.area);
   }
-  assert(occupied.every(q=>!intersects(b,q,.15)),p.area);
+  // Only the authored collision can close the usual 15 cm parking gap.
+  // Never permit a body to intersect, even there.
+  b.pileup=p.scene==='pileup';
+  assert(occupied.every(q=>!intersects(b,q,b.pileup&&q.pileup ? .005 : .15)),p.area+' '+p.type);
   occupied.push(b);
   for(let i=floor((p.x-b.rad-5)/TILE);i<=floor((p.x+b.rad+5)/TILE);i++)
    for(let j=floor((p.z-b.rad-5)/TILE);j<=floor((p.z+b.rad+5)/TILE);j++)

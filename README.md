@@ -20,9 +20,11 @@ Choose **Region → Sites → Industry** to inspect Northwood Lumber in the fore
 
 Select **Region → Sites** to jump to the outlet mall, Briar outpost, overrun base, port or any of the twelve highway stops. Zoom in from Region for smaller map labels. The outpost is west of Briar. Follow the road from Millbank toward Eastport to reach the mall, then take the coastal highway from the city past the ruined base to the docks.
 
-The outpost and ruined installation each have a long, narrowing approach with towers. The occupied site uses Briar as its size reference. The ruined site uses Millbank. The outlet mall has separate parking fields, angled shopfronts and a glass rotunda. Near the port, follow the old residential streets past a pub, a burnt dealership and an empty tow yard to the fish market, cold store and piers.
+The outpost and ruined installation each have a long, narrowing approach with towers. The occupied site uses Briar as its size reference. The ruined site uses Millbank. The outlet mall has separate parking fields, angled shopfronts and a glass rotunda. Near the port, follow the old residential streets past a pub, a burnt dealership and a tow yard to the fish market, cold store and piers.
 
 Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Vehicles are parked, abandoned or wrecked. Occupants, scavenging, combat and driving are outside this scenery pass.
+
+From **City**, follow the main road about 270 m east. An overturned box truck lies across both lanes. At **Region → Sites → Overrun Base**, look for the blown turret by the northwest hangar and a tanker on its side near the approach road. Each wreck is a separate stationary object. Overturned cars have their own footprint and undercarriage. A burned body and a car with a dented nose show different kinds of damage.
 
 Zoom in at **City** for taxis, buses and emergency vehicles. Follow the road east toward the military base and port. At **Town**, look between the barns and the fields for farm equipment. **Region → Sites** leads to the lumber mill, factories, fuel stops and outpost. The position and condition of each vehicle stay fixed across reloads.
 
