@@ -19,7 +19,7 @@ export function portTrial(){
    for(const p of regionChunk(i,j)){
     if(!['tree','fir','pine','rock'].includes(p.type))continue;
     const r=(p.type==='rock'?1:.48)*p.scale;
-    if(p.x+r>west&&p.x-r<east&&p.z+r>north&&p.z-r<south)obstacles.push({x:p.x,z:p.z,r});
+    if(p.x+r>west&&p.x-r<east&&p.z+r>north&&p.z-r<south)obstacles.push(p);
    }
  return pushTrial({start,vehicles,obstacles,bounds:portBounds});
 }

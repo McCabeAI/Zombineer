@@ -59,10 +59,14 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
    }else if(!sim.goal){
     title='Stopping';detail='Braking';
    }else{
-    title=sim.reverse?'Reversing':p.load>.8?'Losing grip':p.pushing?'Pushing '+p.pushing+(p.pushing===1?' vehicle':' vehicles'):
+    const kinds=[p.pushing,p.trees,p.rocks].filter(Boolean).length;
+    const count=p.pushing+p.trees+p.rocks;
+    const kind=kinds>1?'object':p.trees?'tree':p.rocks?'rock':'vehicle';
+    title=sim.reverse?'Reversing':p.rooted?'Uprooting':p.load>.8?'Losing grip':
+     count?'Pushing '+count+' '+kind+(count===1?'':'s'):
      Math.abs(p.speed)<.2?'Lining up':'Driving';
     const left=Math.ceil(distance(p,sim.goal))+' m left';
-    detail=p.pushing&&!sim.reverse?p.tonnes.toFixed(1)+' t against the blade  ·  '+left:left;
+    detail=count&&!sim.reverse?p.tonnes.toFixed(1)+' t against the blade  ·  '+left:left;
    }
   }
   value('state',title);value('detail',notice||detail);
@@ -126,11 +130,13 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
  center.onclick=()=>{following=true;camera().frame(frame());set(phase)};
  function clear(){
   hud.hidden=person.hidden=machine.hidden=aim.hidden=true;
+  actors.scenery=null;
   sim=walk=queued=null;effects.reset();
  }
  function reset(){
   clear();hud.hidden=false;
   sim=portTrial();fresh=true;following=false;
+  actors.scenery=sim.scenery;
   actors.moved.clear();
   for(const [key,p] of sim.map)actors.moved.set(key,p);
   actors.person={x:sim.pose.x-3.9,z:sim.pose.z+1.3,yaw:1.9,step:0};

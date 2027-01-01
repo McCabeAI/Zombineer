@@ -1,6 +1,7 @@
 // The port trial is a top-down slice of the 3D world. Planck XY is game XZ,
 // so positive world yaw is negative planar rotation. Distances are metres.
-import {World,Box,Circle,Vec2,MotorJoint} from 'planck';
+import {World,Box,Vec2,MotorJoint} from 'planck';
+import {naturalBody,portScenery} from './dozer-scenery.js';
 import {vehicleSizes} from './fleet.js';
 import {vehicleSpeeds} from './vehicle-speeds.js';
 
@@ -18,10 +19,12 @@ export function pushTrial({start,vehicles,obstacles=[],bounds}){
  if(bounds){
   const {west,east,north,south}=bounds;
   const w=(east-west)/2,d=(south-north)/2;
-  for(const x of [west-.5,east+.5])ground.createFixture(new Box(.5,d+1,local({x,z:north+d})));
-  for(const z of [north-.5,south+.5])ground.createFixture(new Box(w+1,.5,local({x:west+w,z})));
+  // Loose scenery can slide past the edge of the test. Only vehicles stop there.
+  const wall={filterMaskBits:0xffff^naturalBody};
+  for(const x of [west-.5,east+.5])ground.createFixture(new Box(.5,d+1,local({x,z:north+d})),wall);
+  for(const z of [north-.5,south+.5])ground.createFixture(new Box(w+1,.5,local({x:west+w,z})),wall);
  }
- for(const p of obstacles)ground.createFixture(new Circle(local(p),p.r));
+ const scenery=portScenery(world,ground,origin,obstacles);
  const machine={type:'bulldozer',variant:0,topKph:vehicleSpeeds.bulldozer};
  function add(key,p){
   const body=world.createDynamicBody({position:local(p),angle:-p.yaw,userData:key});
@@ -35,7 +38,7 @@ export function pushTrial({start,vehicles,obstacles=[],bounds}){
  const blade=hull.createFixture(new Box(1.76,.39,new Vec2(0,2.35)),{friction:.53});
  hull.setMassData({mass:kg.bulldozer,center:new Vec2(),I:kg.bulldozer*3.05});
  const pose=map.get(machine);
- Object.assign(pose,{speed:0,load:0,pushing:0,tonnes:0,stalled:false});
+ Object.assign(pose,{speed:0,load:0,pushing:0,tonnes:0,rocks:0,trees:0,rooted:false,stalled:false});
  const wrecks=vehicles.map(p=>{
   const mass=kg[p.body],[w,d]=vehicleSizes[p.type],body=add(p,p);
   if(!mass)throw Error('Missing test mass for '+p.body);
@@ -57,18 +60,24 @@ export function pushTrial({start,vehicles,obstacles=[],bounds}){
  // A vehicle slides free as soon as it loses contact. Reversing never tows.
  function payload(){
   const seen=new Set([hull]);
-  let mass=0;
+  let mass=0,cars=0,rocks=0,trees=0,rooted=false;
   for(const b of seen)for(let e=b.getContactList();e;e=e.next){
    const {contact:c,other}=e;
    if(!c.isTouching()||other===ground||seen.has(other))continue;
    if(b===hull&&c.getFixtureA()!==blade&&c.getFixtureB()!==blade)continue;
    seen.add(other);mass+=other.getMass();
+   const key=other.getUserData(),item=scenery.poses.get(key);
+   if(!item)cars++;
+   else if(key.type==='rock')rocks++;
+   else{trees++;if(!item.loose)rooted=true}
   }
-  pose.pushing=seen.size-1;pose.tonnes=mass/1000;
+  pose.pushing=cars;pose.rocks=rocks;pose.trees=trees;pose.rooted=rooted;
+  pose.tonnes=mass/1000;
  }
+ let best,idle;
  let goal=null,reverse=false,accumulator=0,stuck=0,throttle=0,braking=false;
  function order(point,back=false){
-  goal=point;
+  goal=point;best=Infinity;idle=0;
   reverse=back;
   if(point){
    const heading=Math.atan2(point.x-pose.x,point.z-pose.z);
@@ -100,23 +109,28 @@ export function pushTrial({start,vehicles,obstacles=[],bounds}){
   hull.applyForceToCenter(hull.getWorldVector(new Vec2(side*scale,drive*scale)));
   hull.applyTorque(hull.getInertia()*clamp((-turn-hull.getAngularVelocity())*14,-3.2,3.2));
   world.step(dt,12,6);
+  const settling=scenery.update(dt);
   sync(hull);
   for(const body of wrecks)sync(body);
   payload();
   pose.speed=hull.getLocalVector(hull.getLinearVelocity()).y;
-  const strain=pose.pushing&&!reverse?clamp(drive/limit,0,1):0;
+  const strain=pose.tonnes&&!reverse?clamp(drive/limit,0,1):0;
   pose.load+=(strain-pose.load)*.14;
   const slow=Math.abs(pose.speed)<.13&&Math.abs(hull.getAngularVelocity())<.07;
   if(goal){
    stuck=slow?stuck+dt:0;
-   if(remaining<.18||stuck>.85){
+   // A lodged blade can rock back and forth without ever reaching zero
+   // speed. Allow the initial pivot, then stop trying if distance stalls.
+   if(remaining<best-.12){best=remaining;idle=0}
+   else idle+=dt;
+   if(remaining<.18||stuck>.85||idle>3.8){
     pose.stalled=remaining>=.18;
     goal=null;braking=true;
    }
   }
   if(!goal&&hull.getLinearVelocity().length()<.025&&Math.abs(hull.getAngularVelocity())<.02){
    hull.setAwake(false);pose.speed=0;throttle=0;
-   braking=wrecks.some(b=>b.getLinearVelocity().length()>.025||Math.abs(b.getAngularVelocity())>.02);
+   braking=settling||wrecks.some(b=>b.getLinearVelocity().length()>.025||Math.abs(b.getAngularVelocity())>.02);
    if(!braking)for(const b of wrecks)b.setAwake(false);
   }
  }
@@ -131,7 +145,7 @@ export function pushTrial({start,vehicles,obstacles=[],bounds}){
    if(clear)return {x:x+origin.x,z:y+origin.z,yaw:pose.yaw-side*Math.PI/2};
   }
  }
- return {map,machine,pose,order,backup,exitPoint,
+ return {map,scenery:scenery.poses,machine,pose,order,backup,exitPoint,
   get goal(){return goal},get reverse(){return reverse},
   get moving(){return !!goal||braking},
   advance(seconds){

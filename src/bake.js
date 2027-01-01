@@ -89,12 +89,14 @@ export function raster(geo,yaw,ppm=42,axis='',angle=0,pose){
   const pitch=axis==='x'?angle:pose?.pitch||0,roll=axis==='z'?angle:pose?.roll||0;
   const cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
   const cy=Math.cos(yaw),sy=Math.sin(yaw),pivot=pose?(pose.pivot??.74):0;
+  const twist=pose?.twist||0,ct=Math.cos(twist),st=Math.sin(twist);
   for(let i=0;i<xyz.length;i+=3){
     for(let pass=0;pass<2;pass++){
       const source=pass ? normals : xyz;
       let a=source[i],b=source[i+1],d=source[i+2];
       // Match the WebGL YXZ transform. Normals rotate without translation.
       if(!pass)b-=pivot;
+      if(twist){const x=a*ct+d*st;d=d*ct-a*st;a=x}
       if(roll){const x=a*cz-b*sz;b=a*sz+b*cz;a=x}
       if(pitch){const y=b*cx-d*sx;d=b*sx+d*cx;b=y}
       if(!pass)b+=pivot;

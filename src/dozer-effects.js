@@ -6,17 +6,43 @@ import {rng,TAU} from './valley.js';
 const pitch=.315;
 export function dozerEffects(){
  let marks,bits,rand,last,spacing,scrape,slip,puff;
+ const disturbed=new Set(),landed=new Set();
  function reset(){
+  disturbed.clear();landed.clear();
   marks=[];bits=[];rand=rng(8083);last=null;
   spacing=slip=puff=0;scrape=.16;
  }
  reset();
+ // Emit at the actual break and crown impact. A wreck can hit a tree
+ // several metres to the side of the blade.
+ function scatter(){
+  for(const [item,q] of actors.scenery){
+   if(q.loose&&!disturbed.has(q)){
+    disturbed.add(q);
+    for(let i=0;i<10;i++){
+     const a=rand()*TAU,v=1+rand()*2;
+     bits.push({x:item.x,z:item.z,vx:v*Math.cos(a),vz:v*Math.sin(a),
+      age:0,life:.45+rand()*.42,soil:true});
+    }
+   }
+   if(q.fallen&&!landed.has(q)){
+    landed.add(q);
+    const d=q.scale*(item.type==='tree'?3.5:3);
+    for(let i=0;i<16;i++){
+     const a=rand()*TAU,v=1+rand()*2.5;
+     bits.push({x:q.x+d*Math.sin(q.yaw),z:q.z+d*Math.cos(q.yaw),vx:v*Math.cos(a),vz:v*Math.sin(a),
+      age:0,life:.52+rand()*.43,leaf:i%2?'#91aa38':'#658c32'});
+    }
+   }
+  }
+ }
  function step(p,dt){
   const visible=marks.length||bits.length;
   for(const m of marks)m.age+=dt;
   while(marks.length&&marks[0].age>=5)marks.shift();
   for(let i=bits.length-1;i>=0;i--)if((bits[i].age+=dt)>=bits[i].life)bits.splice(i,1);
   if(p){
+   if(actors.scenery)scatter();
    const {x,z,yaw,speed,load}=p,c=Math.cos(yaw),s=Math.sin(yaw);
    const at=(u,v)=>({x:x+c*u+s*v,z:z-s*u+c*v});
    const travel=last?Math.hypot(x-last.x,z-last.z):0;
@@ -85,15 +111,18 @@ export function dozerEffects(){
   }
   for(const b of bits){
    const t=b.age,f=t/b.life;
-   const at=u=>project({x:b.x+b.vx*u,z:b.z+b.vz*u},b.spark?4.9*u*(b.life-u):.14+u*.7);
+   const at=u=>project({x:b.x+b.vx*u,z:b.z+b.vz*u},b.leaf?4.9*u*(b.life-u)+.7*(1-f):b.spark?4.9*u*(b.life-u):.14+u*.7);
    const pos=at(t);
    if(hidden(pos))continue;
-   if(b.spark){
+   if(b.leaf){
+    g.globalAlpha=1-f*f;g.fillStyle=b.leaf;
+    g.beginPath();g.ellipse(...pos,zoom*.11,zoom*.055,b.vx+7*t,0,TAU);g.fill();
+   }else if(b.spark){
     g.lineCap='round';g.lineWidth=Math.max(1,.085*zoom);
     g.globalAlpha=1-f;g.strokeStyle=f<.5?'#fff3aa':'#f39337';
     g.beginPath();g.moveTo(...pos);g.lineTo(...at(Math.max(0,t-.07)));g.stroke();
    }else{
-    g.globalAlpha=.34*(1-f);g.fillStyle='#e4bf89';
+    g.globalAlpha=.34*(1-f);g.fillStyle=b.soil?'#b88450':'#e4bf89';
     g.beginPath();g.arc(...pos,zoom*(.17+.48*f),0,TAU);g.fill();
    }
   }

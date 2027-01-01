@@ -54,6 +54,17 @@ export function rock(k,l,v=0){
    k.ball(.47,.06,.38,.36,.3,.39,palette[2],6);
  }
 }
+// A dark socket and torn turf stay behind when a root ball or stone moves.
+export function tornSoil(k,l,roots){
+ const r=rng(159);
+ k.ball(0,.014,0,.87,.034,.71,'#785333',9);
+ k.ball(-.08,.026,.06,.64,.046,.49,'#543c28',8);
+ for(let i=0;i<12;i++){
+  const a=i*TAU/12,x=Math.sin(a),z=Math.cos(a),s=.09+r()*.12;
+  k.ball(.81*x,.04,.69*z,s,s*.64,s*.81,i%3?'#91613d':'#ad824d',5);
+  if(roots&&i%3===0)k.rod([x*.67,.06,z*.46],[x*.32,.18,z*.38],.055,light,5);
+ }
+}
 export function pebble(k,l){rock(k,l,1)}
 export function bush(k,l,v=0){
  for(let i=0;i<(l===2?1:5);i++){

@@ -10,9 +10,11 @@ This build tests scenery, scale and camera controls. The proposed 120 km road ta
 
 Choose **Dozer test** at Camp. Tap the survivor, the bulldozer, then the gold arrows across the road. You can queue the push while the survivor boards. Watch the first burned wreck turn against the blade, catch the overturned car and press into the van. **Back up** reverses five metres. Try another approach or tap anywhere in the lit area to steer. Tapping well behind the dozer orders reverse. **Stop** brakes, and **Focus** restores the camera after a drag or zoom.
 
-The controls show speed, the number of vehicles in contact through the blade and their combined mass. The tracks can slip when a pile jams. A tap sets a direct push, so line up with the center of a wreck to shove it or catch the end to turn it. Wrecks stay where they settle even if you get out. **Reset** restores the accident. **Exit test** also removes the temporary dozer and returns to the previous view.
+For a direct tree push, reset, board, zoom out three times and tap the grass past the lone tree to the right of the dozer, below the bus. For a rock, start over and tap beyond the small stone to the left, just above the grove. Tap **Focus** to follow close up. On the gold-arrow route the wrecks can move both a stone and a tree.
 
-This trial covers 26 vehicles on the port approach. It uses the existing vehicle models, with planar rigid bodies for the tracks, blade and wrecks, plus fixed trees, rocks and test limits. Mass, grip and ground resistance are trial values. It does not change the vehicle condition sliders or the Eastport driving test. Soil displacement, vertical stacking and permanent map changes are outside this trial.
+The controls show speed, what is pressing against the blade and the combined mass of the load. The tracks can slip when a pile jams. A tap sets a direct push, so line up with the center of a wreck to shove it or catch the end to turn it. Wrecks, stones and fallen trunks stay where they settle even if you get out. **Reset** restores the accident and surrounding greenery. **Exit test** also removes the temporary dozer and returns to the previous view.
+
+This trial covers 26 vehicles on the port approach. The tracks, blade, wrecks, rocks and trees share a ground-plane simulation. Rocks break free and slide or turn. A light brush can bend a tree without uprooting it. A sustained push can tear it loose and tip it away. The trunk stays solid and the leaves give way. Mass, root strength and grip are trial values. It does not change the vehicle condition sliders or the Eastport driving test. Soil displacement, vertical stacking and permanent map changes are outside this trial.
 
 ## Eastport drive test
 
@@ -101,7 +103,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/kit.js` bakes procedural solids into indexed Three.js geometry. The homes, farm, waterworks and grove modules own the models. Local +Y points up and +Z faces the camera.
 - `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at street scale. The map uses a separate lightweight canvas.
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
-- `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. Both renderers draw the temporary positions without changing the original fleet.
+- `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

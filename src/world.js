@@ -1,5 +1,5 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor} from './driver.js';
+import {actors,driver,eachActor,simulatedWild} from './driver.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
 import {market} from './rural-store.mjs';
@@ -153,7 +153,7 @@ export function world(canvas){
    for(const place of scenery)if(!place.vehicle||!actors.moved.has(place))add(place,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
-     for(const item of chunks.get(i,j))add(item,true);
+     for(const item of chunks.get(i,j))if(!simulatedWild(item))add(item,true);
    ao.instanceMatrix.needsUpdate=true;
    for(const b of batches.values()){
     b.visible=b.count>0;
@@ -188,8 +188,9 @@ export function world(canvas){
  const mobile=[];
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74},type,variant)=>{
-     if(Math.abs(x-cx)>viewWidth/2+6||Math.abs(z-cz)>viewDepth/2+7+lift*RUN/RISE)return;
+   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0},type,variant,footprint)=>{
+     const pad=footprint?12:6;
+     if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
      const geo=model(type,0,variant).geo;
      if(!mobile[count]){
        const mesh=new T.Mesh(geo,m.solid),contact=new T.Mesh(ao.geometry,ao.material.clone());
@@ -200,13 +201,16 @@ export function world(canvas){
      }
      const {mesh,contact}=mobile[count++];
      mesh.visible=contact.visible=true;mesh.geometry=geo;
-     // The vehicle pivots about its center. Its shadow stays on the road.
+     // Trees pivot at their roots. Preserve the original branch orientation
+     // relative to the fall direction even when the trunk starts to tip.
+     mesh.scale.setScalar(s);
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
-     mesh.position.set(x,pivot+lift,z);mesh.translateY(-pivot);
-     const [w,d]=vehicleShadows[type]??[.61,.57];
+     if(twist)mesh.rotateY(twist);
+     mesh.position.set(x,pivot*s+lift,z);mesh.translateY(-pivot*s);
+     const [w,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
      const size=1/(1+.09*lift);
-     contact.position.set(x,.016,z);contact.rotation.y=yaw;
-     contact.scale.set(w*size,1,d*size);contact.material.opacity=ao.material.opacity*size*size;
+     contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.y=yaw;
+     contact.scale.set(w*s*size,1,d*s*size);contact.material.opacity=ao.material.opacity*size*size;
    });
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }

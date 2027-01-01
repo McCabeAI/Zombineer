@@ -1,5 +1,5 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor} from './driver.js';
+import {actors,driver,eachActor,simulatedWild} from './driver.js';
 import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
@@ -55,7 +55,7 @@ export function canvasWorld(canvas){
  const tilted=new WeakMap();
  function get(type,v,a,small,axis='',frame=0,pose){
    const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
-   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot:'');
+   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist:'');
    if(pose&&tilted.get(pose)?.idx===idx)return tilted.get(pose).sprite;
    if(cache.has(idx)){
      const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
@@ -141,7 +141,7 @@ export function canvasWorld(canvas){
   for(const p of scenery)if(!p.vehicle||!actors.moved.has(p))push(p);
   if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
    for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
-    for(const p of chunks.get(i,j))push(p,true);
+    for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
   items.sort((a,b)=>a.depth-b.depth);
   if(actors.person||actors.moved.size)foreground=items;
   count=items.length;
@@ -156,29 +156,32 @@ export function canvasWorld(canvas){
  // foreground pixels overlapping an actor, e.g. a roof along its route.
  function drawActors(g,s){
   const {cam,w,h}=dims,visible=[];
-  eachActor((pose,type,variant)=>{
-   if(Math.abs(pose.x-cam.x)>w/(2*s)+6||Math.abs(pose.z-cam.z)>h/(2*s*RISE)+7+(pose.lift||0)*RUN/RISE)return;
-   visible.push({pose,type,variant});
+  eachActor((pose,type,variant,footprint)=>{
+   const pad=footprint?12:6;
+   if(Math.abs(pose.x-cam.x)>w/(2*s)+pad||Math.abs(pose.z-cam.z)>h/(2*s*RISE)+pad+1+(pose.lift||0)*RUN/RISE)return;
+   const depth=type==='tornSoil'?-Infinity:footprint?pose.z+Math.cos(pose.yaw)*footprint[2]*pose.scale:pose.z;
+   visible.push({pose,type,variant,footprint,depth});
   });
-  visible.sort((a,b)=>a.pose.z-b.pose.z);
-  for(const {pose,type,variant} of visible){
-   const {x,z,yaw,lift=0}=pose,y=z*RISE-lift*RUN;
-   const [u,d]=vehicleShadows[type]??[.61,.57];
+  visible.sort((a,b)=>a.depth-b.depth);
+  for(const {pose,type,variant,footprint,depth} of visible){
+   const {x,z,yaw,lift=0,scale:k=1}=pose,y=z*RISE-lift*RUN;
+   const [u,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
    // Bucket heading before rasterizing so long curves reuse the same art.
    const bins=type==='driver'?24:96;
-   const rotating=pose.pitch||pose.roll;
+   const rotating=footprint||pose.pitch||pose.roll;
    const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
    const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
    const size=1/(1+.09*lift);
-   g.save();g.translate(x,z*RISE);g.scale(size,RISE*size);g.rotate(-a);g.globalAlpha=size*size;
+   g.save();g.translate(x,z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
+   if(reach)g.translate(0,reach);
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.restore();
-   g.drawImage(sprite.c,x-sprite.x,y-sprite.y,sprite.w,sprite.h);
-   const r=Math.max(u,d,sprite.w,sprite.h);
+   g.drawImage(sprite.c,x-sprite.x*k,y-sprite.y*k,sprite.w*k,sprite.h*k);
+   const r=k*Math.max(u,d,sprite.w,sprite.h);
    g.save();g.beginPath();g.rect(x-r,y-r,r*2,r*2);g.clip();
    for(const p of foreground){
-    if(p.low||p.depth<=z)continue;
+    if(p.low||p.depth<=depth)continue;
     const {sprite:b,size:k}=p,left=p.x-b.x*k,top=p.y-b.y*k;
     if(left>x+r||top>y+r||left+b.w*k<x-r||top+b.h*k<y-r)continue;
     g.drawImage(b.c,left,top,b.w*k,b.h*k);
