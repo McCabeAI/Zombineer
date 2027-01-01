@@ -113,12 +113,13 @@ export function createWorld(storage=null){
 
 // IndexedDB keeps typed arrays as they are and writes single tiles. Private
 // windows and some previews refuse it, so the game must run without it.
-export function openStorage(factory=globalThis.indexedDB,wait=3000){
+export function openStorage(factory,wait=3000){
  return new Promise(resolve=>{
   const timer=setTimeout(()=>resolve(null),wait);
   const done=value=>{clearTimeout(timer);resolve(value)};
   try{
-   const ask=factory.open('zombineer-world',2);
+   // Some previews throw on the mere mention of indexedDB.
+   const ask=(factory??globalThis.indexedDB).open('zombineer-world',2);
    // Version 2 lets a cut go below zero. Version 1 tiles read the same.
    ask.onupgradeneeded=e=>{if(!e.oldVersion)ask.result.createObjectStore('world')};
    ask.onerror=()=>done(null);

@@ -6,8 +6,9 @@
 import {regionChunk} from './wilds.js';
 import {TILE,river,width} from './valley.js';
 import {NODE,TILE_NODES} from './world-save.js';
-import {campBounds,stacks,stops,bulk,PERSON,girth,clearSpot,ahead,door,drive,walk} from './camp-ways.js';
+import {campBounds,stacks,stops,bulk,PERSON,girth,clearSpot,ahead,door,drive,walk,snag,shouldered,toBlock,TIPS,LOG} from './camp-ways.js';
 import {quickest} from './crew-choice.js';
+import {fellable} from './crew-trees.js';
 
 // Placeholders. Crew size, work rate, load and the length of a day are
 // undecided. Times are real seconds, haul is the pace with a log against the
@@ -15,12 +16,13 @@ import {quickest} from './crew-choice.js';
 export const PACE={workers:3,haul:.7,chop:8,fall:1.5,trim:6.5,stack:1.1,lift:1.2,bed:7};
 export const SITE={id:'camp-logs',...stacks.woods,reach:26};
 export const YARD=stacks.camp;
-export const LOG={length:2.2,radius:.2},ROW=12,STACK_MAX=ROW*(ROW+1)/2;
+export {LOG};
+export const ROW=12,STACK_MAX=ROW*(ROW+1)/2;
 export const methods={foot:{name:'Axes, carried by hand',needs:['axes']},truck:{name:'Axes and the pickup',needs:['axes','pickup']}};
 const WOOD=new Set(['tree','pine','fir']);
 const HAND=new Set(['fall','trim','carry','stack','load','unload']);
 const DRIVER=new Set(['meet','load','board','drive','unload']);
-const STEPS=new Set(['go','chop','fall','trim','carry','stack','fetch','meet','load','board','drive','unload','home','wait','idle']);
+const STEPS=new Set(['go','chop','fall','trim','carry','stack','fetch','meet','load','board','drive','unload','home','wait','aside','idle']);
 const {hypot,atan2,floor,min,max}=Math;
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const finite=(...n)=>n.every(Number.isFinite);
@@ -41,8 +43,8 @@ export function siteKeys(site=SITE){
 // How a tree comes down: where to stand, which way it falls, and where its
 // log is picked up. heading is where the top lands.
 function cutting(tree){
- const {scale,heading:yaw}=tree,u=Math.sin(yaw),v=Math.cos(yaw),back=girth(tree)+PERSON+.25;
- const on=(along,side)=>({x:tree.x+u*along-v*side,z:tree.z+v*along+u*side});
+ const {scale,heading:yaw,side=1}=tree,u=Math.sin(yaw),v=Math.cos(yaw),back=girth(tree)+PERSON+.25;
+ const on=(along,out)=>({x:tree.x+u*along-v*out*side,z:tree.z+v*along+u*out*side});
  return {yaw,stand:on(-back,0),round:[on(-back,0),on(-.3,girth(tree)+PERSON+.2),on(2.1,.8)],log:on(2.1,0),lift:on(2.1,.8),
   zone:{a:on(1,0),b:on(4.6*scale,0),r:1.9*scale}};
 }
@@ -50,16 +52,41 @@ const toLine=(p,a,b)=>{
  const u=b.x-a.x,v=b.z-a.z,t=max(0,min(1,((p.x-a.x)*u+(p.z-a.z)*v)/(u*u+v*v||1)));
  return hypot(a.x+t*u-p.x,a.z+t*v-p.z);
 };
-// Distance from a point to the edge of a turned rectangle. Zero inside.
-const toBlock=(p,b,[w,d])=>{
- const x=p.x-b.x,z=p.z-b.z,c=Math.cos(b.yaw),s=Math.sin(b.yaw);
- return hypot(max(0,Math.abs(x*c-z*s)-w),max(0,Math.abs(x*s+z*c)-d));
-};
+// A way on foot with a log, giving it more room around whatever it would
+// touch. Null when a log does not fit through.
+const hauls=new Map();
+function haul(from,to,inWay=[]){
+ const id=[from.x,from.z,to.x,to.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join();
+ if(hauls.size>4000)hauls.clear();
+ if(!hauls.has(id))hauls.set(id,carryWay(from,to,inWay));
+ return hauls.get(id);
+}
+function carryWay(from,to,inWay){
+ const extra=[...inWay];
+ for(let tries=0;tries<6;tries++){
+  const way=walk(from,to,extra);if(!way)return null;
+  const n=Math.ceil(measure(way.path).at(-1)/.12);let hit=null;
+  for(let i=0;i<=n&&!hit;i++)hit=snag(along(way.path,i/n));
+  if(!hit)return way;
+  extra.push(block(hit.x,hit.z,hit.yaw,hit.w+.15+tries*.15,hit.d+.15+tries*.15));
+ }
+ return null;
+}
 let choice;
+// The trees the crew may cut, nearest first. choose() takes seconds, so its
+// answer is kept in crew-trees.js and a test checks it still holds.
+export function woods(){
+ if(choice)return choice;
+ const grown=new Map();
+ for(const [x,z] of fellable)for(const p of regionChunk(floor(x/TILE),floor(z/TILE)))grown.set(p.x+','+p.z,p);
+ return choice=fellable.flatMap(([x,z,heading,side])=>{
+  const p=grown.get(x+','+z);if(!p)return [];
+  const {type,scale,yaw,variant}=p;return [{type,x,z,scale,yaw,variant,side,heading}];
+ });
+}
 // Trees the crew can walk to and drop without hitting another trunk, a rock,
 // the stacks or the truck's way.
-export function woods(site=SITE){
- if(choice)return choice;
+export function choose(site=SITE){
  const {x,z,reach:r}=site,{west,east,north,south}=campBounds,found=[],near=[];
  for(let i=floor((x-r-9)/TILE);i<=floor((x+r+9)/TILE);i++)
   for(let j=floor((z-r-9)/TILE);j<=floor((z+r+9)/TILE);j++)
@@ -69,15 +96,15 @@ export function woods(site=SITE){
  for(const p of near){
   if(!WOOD.has(p.type)||dist(p,site)>=r||p.x-river(p.z)<width(p.z)+6||dist(p,YARD)<12||lane.some(q=>dist(q,p)<3))continue;
   const {type,x,z,scale,yaw,variant}=p,away=atan2(x-site.x,z-site.z);
-  for(let k=0;k<15;k++){
-   const tree={type,x,z,scale,yaw,variant,heading:away+Math.ceil(k/2)*(k%2?1:-1)*Math.PI/8},{zone,stand,lift,round}=cutting(tree),{a,b,r}=zone;
+  for(let k=0;k<30;k++){
+   const tree={type,x,z,scale,yaw,variant,side:k%2?-1:1,heading:+(away+Math.ceil((k>>1)/2)*((k>>1)%2?1:-1)*Math.PI/8).toFixed(3)},{zone,stand,lift,round}=cutting(tree),{a,b,r}=zone;
    if(![stand,lift,b].every(inside)||near.some(q=>q!==p&&toLine(q,p,b)<(q.type==='rock'?.8:.3)*q.scale+.3))continue;
    if(lane.some(q=>toLine(q,a,b)<r+1.3)||[['woods',site],['camp',YARD]].some(([n,s])=>[0,.25,.5,.75,1].some(t=>toBlock({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},s,bulk[n])<r)))continue;
-   if(!round.every(clearSpot)||!walk(slots.woods[1],stand)||!walk(lift,slots.woods[1])||!walk(lift,slots.camp[1]))continue;
+   if(snag({...lift,yaw:tree.heading})||!round.every(clearSpot)||!walk(slots.woods[1],stand)||!haul(lift,slots.woods[1])||!haul(lift,slots.camp[1]))continue;
    found.push(tree);break;
   }
  }
- return choice=found.sort((a,b)=>dist(a,site)-dist(b,site));
+ return found.sort((a,b)=>dist(a,site)-dist(b,site));
 }
 const lengths=new WeakMap();
 function measure(path){
@@ -91,27 +118,30 @@ export function along(path,u){
  const a=path[i-1],b=path[i],d=list[i]-list[i-1],t=d?min(1,(far-list[i-1])/d):0;
  return {x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z),yaw:atan2(b.x-a.x,b.z-a.z)};
 }
-// Places to stand, each far enough from the next for two people with logs.
+// Places to stand, each far enough from the next for two people with logs,
+// and far enough back for a log to clear the stack or the bed.
+const REACH=1.35;
 const line=(p,out,offsets)=>offsets.map(s=>ahead(p,out,s));
 export const slots={
- camp:line(YARD,bulk.camp[1]+PERSON+.15,[-1.9,-.95,0,.95,1.9]),
- woods:line(SITE,bulk.woods[1]+PERSON+.1,[-.95,0,.95]),
+ camp:line(YARD,bulk.camp[1]+REACH,[-2.6,-1.3,0,1.3,2.6]),
+ woods:line(SITE,bulk.woods[1]+REACH,[-1.3,0,1.3]),
  rest:[-4.6,-3.6,-2.6].map(x=>({x,z:-15.4})),
- bed:{camp:line(stops.camp,-bulk.pickup[1]-PERSON-.12,[-.5,.5]),woods:line(stops.woods,-bulk.pickup[1]-PERSON-.12,[-.5,.5])},
+ bed:{camp:line(stops.camp,-bulk.pickup[1]-REACH,[.75,-.75]),woods:line(stops.woods,-bulk.pickup[1]-REACH,[-.75,.75])},
 };
 const doors=at=>[door(stops[at],1),door(stops[at],-1)];
 
 // What somebody is doing, or is waiting for room to do.
-const act=w=>w.step==='wait'?w.want:w.step;
-const loaded=w=>w.step==='wait'?w.want==='carry':HAND.has(w.step);
+const paused=w=>w.step==='wait'||w.step==='aside';
+const act=w=>paused(w)?w.want:w.step;
+const loaded=w=>paused(w)?w.want==='carry':HAND.has(w.step);
 function sound(job){
  return (job?.v===2||job?.v===3)&&typeof job.on==='boolean'&&typeof job.pickup==='boolean'&&job.method in methods&&whole(job.goal)&&whole(job.from)&&
   job.truck?.at in stops&&whole(job.truck.load)&&Array.isArray(job.workers)&&job.workers.length>0&&
   job.workers.every(w=>STEPS.has(w?.step)&&finite(w.at?.x,w.at?.z,w.left,w.total)&&w.left>=0&&
    (!['go','chop','fall','trim'].includes(act(w))||w.tree&&WOOD.has(w.tree.type)&&finite(w.tree.x,w.tree.z,w.tree.scale)&&(job.v===2||finite(w.tree.heading)))&&
-   (w.step!=='wait'||STEPS.has(w.want))&&(job.v===2||!['load','unload'].includes(w.step)||[w.out,w.back].every(way=>Array.isArray(way)&&way.length>1&&way.every(p=>finite(p?.x,p?.z)))&&finite(w.there))&&
+   (!paused(w)||STEPS.has(w.want))&&(job.v===2||!['load','unload'].includes(w.step)||[w.out,w.back].every(way=>Array.isArray(way)&&way.length>1&&way.every(p=>finite(p?.x,p?.z)))&&finite(w.there))&&
    (!['carry','stack'].includes(act(w))||(w.to in stacks||w.to==='truck'))&&(w.step!=='drive'||w.to in stops)&&
-   (!['go','carry','fetch','meet','board','home'].includes(w.step)||Array.isArray(w.path)&&w.path.length>1&&w.path.every(p=>finite(p?.x,p?.z))));
+   (!['go','carry','fetch','meet','board','home','aside'].includes(w.step)||Array.isArray(w.path)&&w.path.length>1&&w.path.every(p=>finite(p?.x,p?.z))));
 }
 
 // Where somebody is some seconds from now if nobody interrupts them. They
@@ -119,25 +149,35 @@ function sound(job){
 function where(w,t,pace){
  const done=w.total-w.left+t,u=w.total?min(1,done/w.total):1;
  if(w.step==='drive')return t>=w.left?{...door(stops[w.to],w.side),truck:stops[w.to]}:{truck:drive(w.to).at(done)};
- if(w.path)return along(w.path,u);
+ if(w.path)return {...along(w.path,u),load:loaded(w)||w.step==='fetch'&&u===1,reach:w.step==='carry'&&u===1};
  if(w.step==='load'||w.step==='unload'){
   const half=pace.lift/2,out=w.there,back=w.total-pace.lift-out;
-  if(done<half+out)return {...along(w.out,(done-half)/out),log:true,still:done<half};
-  if(done<2*half+out)return {...along(w.out,1),log:true,still:true};
-  return {...along(w.back,(done-2*half-out)/back),log:false};
+  if(done<half+out)return {...along(w.out,(done-half)/out),load:true,still:done<half,reach:done<half,part:done/half};
+  if(done<2*half+out)return {...along(w.out,1),load:true,still:true,reach:true,part:1+(done-half-out)/half};
+  return {...along(w.back,(done-2*half-out)/back)};
  }
  if(['chop','fall','trim'].includes(w.step)){
   const {yaw,round,zone,log,lift}=cutting(w.tree);
   const rest=w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:0,trim=1-(w.left+rest-t)/pace.trim;
-  if(trim>=1)return {...lift,yaw,log,lift};
+  if(trim>=1)return {...lift,yaw,load:true};
   const on={zone,log,lift,yaw};
   if(trim<.5)return {...round[0],...on};
   return trim<.92?{...on,...along(round,(trim-.5)/.42),walking:true}:{...round[2],...on,yaw:atan2(log.x-lift.x,log.z-lift.z)};
  }
- return {x:w.at.x,z:w.at.z};
+ return {...w.at,load:w.step==='stack'||loaded(w),reach:w.step==='stack'};
 }
-const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:0);
+const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:0);
 function meets(a,b){
+ if(a.load||b.load)for(const [p,q] of [[a,b],[b,a]])if(p.load){
+  // Room to swing a log on or off a pile.
+  if(p.reach&&q.x!==undefined&&hypot(p.x-q.x,p.z-q.z)<(q.load?2.2:1.7))return true;
+  const log=shouldered(p);
+  if(q.x!==undefined&&hypot(p.x-q.x,p.z-q.z)<2.4){
+   if(toBlock(q,log,[.2,1.1])<.42)return true;
+   if(q.load){const other=shouldered(q);if(TIPS.some(t=>toBlock(ahead(other,t),log,[.2,1.1])<.24))return true}
+  }
+  if(q.truck&&TIPS.some(t=>toBlock(ahead(log,t),q.truck,bulk.pickup)<.2))return true;
+ }
  if(a.x!==undefined&&b.x!==undefined&&hypot(a.x-b.x,a.z-b.z)<.88)return true;
  for(const [p,q] of [[a,b],[b,a]]){
   if(p.x!==undefined&&(q.truck&&toBlock(p,q.truck,bulk.pickup)<PERSON||q.zone&&toLine(p,q.zone.a,q.zone.b)<q.zone.r+PERSON))return true;
@@ -154,26 +194,49 @@ function meets(a,b){
 // stand still, which is always safe, and look again in a moment.
 function labor(state,supply,site,pace,wrote=()=>{}){
  const {cut}=state,LOOK=.5;
- const clean=w=>{for(const k of ['path','out','back','there','want'])delete w[k]};
+ const plot=(w,plan)=>({at:w.at,tree:w.tree,to:w.to,...plan,left:plan.total});
+ // Does the log on their shoulder touch anything that stands still?
+ function snagged(w,plan){
+  const mine=plot(w,plan);
+  for(let t=0;;t=min(plan.total,t+.1)){
+   const p=where(mine,t,pace),hit=p.load&&p.yaw!==undefined&&snag(p);
+   if(hit)return hit;
+   if(t>=plan.total)return null;
+  }
+ }
+ const clean=w=>{for(const k of ['path','out','back','there','want','tries'])delete w[k]};
  const enter=(w,step,total,more={})=>{clean(w);Object.assign(w,{step,left:total,total},more)};
  const others=w=>state.job.workers.filter(o=>o!==w);
  // Who stops this plan? Nobody, when it is safe to start.
  function blocker(w,plan){
-  const mine={at:w.at,tree:w.tree,to:w.to,...plan,left:plan.total},end=until(mine,pace);
+  const mine=plot(w,plan),end=until(mine,pace);
   for(const o of others(w)){
    const last=max(end,until(o,pace));
-   for(let t=0;;t=min(last,t+.1)){
-    if(meets(where(mine,t,pace),where(o,t,pace)))return {o,t};
+   for(let t=0;;){
+    const a=where(mine,t,pace),b=where(o,t,pace);
+    if(meets(a,b))return {o,t};
     if(t>=last)break;
+    // Far apart, so look again once they could have come close.
+    const p=a.truck??a,q=b.truck??b,gap=hypot(p.x-q.x,p.z-q.z)-(a.zone||b.zone?16:5.5);
+    t=min(last,t+max(.1,gap/(a.truck||b.truck?20:4)));
    }
   }
   return null;
  }
  function attempt(w,plan){
-  if(blocker(w,plan))return false;
+  if(snagged(w,plan)||blocker(w,plan))return false;
   const {step,total,...more}=plan;enter(w,step,total,more);return true;
  }
- const wait=(w,want)=>enter(w,'wait',LOOK,{want});
+ // Two people can each stand where the other needs to go. After a while one
+ // of them makes room.
+ function wait(w,want){
+  const tries=w.step==='wait'&&w.want===want?(w.tries??0)+1:0;
+  if(tries>=10&&want!=='chop'&&want!=='drive')for(let k=0;k<12;k++){
+   const to=ahead({...w.at,yaw:(k+tries)*2.4},1.4+k*.25),way=clearSpot(to)&&walk(w.at,to);
+   if(way&&attempt(w,{step:'aside',total:way.seconds/pace.haul,path:way.path,want:want==='load'||want==='unload'?'meet':want}))return;
+  }
+  enter(w,'wait',LOOK,{want,tries});
+ }
  // Walk to the first of these places that can be reached without meeting
  // anyone, going around people who are standing still.
  function go(w,step,places,heavy=false){
@@ -181,8 +244,9 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   for(const to of places){
    const inWay=[];
    for(let tries=0;tries<5;tries++){
-    const way=walk(w.at,to,inWay);if(!way)break;
-    const plan={step,total:max(.01,way.seconds/rate),path:way.path},hit=blocker(w,plan);
+    const way=heavy?haul(w.at,to,inWay):walk(w.at,to,inWay);if(!way)break;
+    const plan={step,total:max(.01,way.seconds/rate),path:way.path};
+    const hit=blocker(w,plan);
     if(!hit){const {total,path}=plan;return enter(w,step,total,{path})}
     const {o,t}=hit,a=where(o,max(0,t-.7),pace),b=where(o,t+.7,pace);
     // Step around them where the two of you would have met.
@@ -234,11 +298,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     if(tree||cutters||state.woods)return launch(w,i,'board');
    }
   }
-  // Lend a hand at the truck. Two people fit behind the bed.
-  const hands=rest.filter(o=>['meet','load','unload'].includes(act(o))).length;
-  if(hands===1&&truck.load&&truck.at==='camp'&&dist(w.at,YARD)<30)return launch(w,i,'meet');
   if(tree){w.tree={...tree};return launch(w,i,'go')}
-  if(hands===1&&truck.at==='woods'&&wheels&&state.woods&&truck.load+inbound()<pace.bed&&dist(w.at,site)<30)return launch(w,i,'meet');
   if(method==='foot'&&state.woods>rest.filter(o=>act(o)==='fetch').length)return launch(w,i,'fetch');
   if(!slots.rest.some(p=>dist(w.at,p)<.05))return launch(w,i,'home');
   enter(w,'idle',0);
@@ -254,15 +314,15 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  function finish(w,i){
   const {job}=state,{truck}=job,{step}=w;
-  if(w.path)w.at=w.path.at(-1);
-  if(step==='wait')launch(w,i,w.want);
+  if(w.path){const {x,z,yaw}=along(w.path,1);w.at={x,z,yaw}}
+  if(step==='wait'||step==='aside')launch(w,i,w.want);
   else if(step==='go')launch(w,i,'chop');
   else if(step==='chop'){
    const {type,x,z,scale}=w.tree,record={type,x,z,scale};
    cut.set(name(record),record);wrote('tree',record);enter(w,'fall',pace.fall);
   }else if(step==='fall')enter(w,'trim',pace.trim);
   else if(step==='trim'){
-   w.at=cutting(w.tree).lift;delete w.tree;
+   const {lift,yaw}=cutting(w.tree);w.at={...lift,yaw};delete w.tree;
    // Straight into the bed while the truck is here and has room.
    const here=job.method==='truck'&&truck.at==='woods'&&!job.workers.some(o=>act(o)==='board'||act(o)==='drive');
    w.to=job.method==='foot'?'camp':here&&truck.load+inbound()<pace.bed?'truck':'woods';
@@ -327,7 +387,7 @@ export function treeCrew(world,site=SITE,pace=PACE){
  });
  const crew={site,cut,get job(){return state.job},get logs(){return state.camp},get waiting(){return state.woods},
   get changes(){return changes},get held(){return work.held()},
-  get most(){return max(0,min(supply.length-cut.size,STACK_MAX-state.camp))},
+  get most(){return max(0,min(supply.filter(p=>!cut.has(name(p))).length,STACK_MAX-state.camp))},
   get finished(){return state.job.workers.every(w=>w.step==='idle')},
   has:p=>cut.has(name(p)),advance,pose,plan,left,order,start,pause,reset,equip};
  const at=p=>q=>q?.kind==='logs'&&q.x===p.x&&q.z===p.z;
@@ -424,7 +484,8 @@ export function treeCrew(world,site=SITE,pace=PACE){
   const u=w.total?1-w.left/w.total:1,p=where(w,0,pace);
   // People standing about face what they are working on.
   const face=w.to==='truck'?stops.woods:stacks[w.to]??YARD;
-  return {yaw:atan2(face.x-w.at.x,face.z-w.at.z),...w.step==='drive'&&w.left>0?p.truck:p,u,done:w.total-w.left,act:act(w),loaded:loaded(w)};
+  const turned=p.load||w.path||!['idle','wait'].includes(w.step)?{}:{yaw:atan2(face.x-w.at.x,face.z-w.at.z)};
+  return {...w.step==='drive'&&w.left>0?p.truck:p,...turned,u,done:w.total-w.left,act:act(w),loaded:loaded(w)};
  }
  open();
  return crew;

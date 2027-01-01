@@ -22,7 +22,7 @@ button:active{transform:translateY(2px)}button:disabled{filter:saturate(.3);opac
 #zoom button{font-size:27px;line-height:1}
 #zoom button:first-child{border-radius:14px 14px 6px 6px}
 #zoom button:last-child{border-radius:6px 6px 14px 14px}
-#ruler{position:absolute;bottom:var(--bot);left:var(--edge);height:9px;text-align:center;border:solid #fff8dc;border-width:0 2px 2px;line-height:0;padding-bottom:6px;font-size:13px;white-space:nowrap;text-shadow:1px 1px 2px #1c2e1a;filter:drop-shadow(0 1px 1px #28271b);pointer-events:none}
+#ruler{position:absolute;bottom:var(--bot);left:var(--edge);height:20px;text-align:center;border:solid #fff8dc;border-width:0 0 2px;line-height:14px;background:linear-gradient(#fff8dc,#fff8dc) 0 100%/2px 9px no-repeat,linear-gradient(#fff8dc,#fff8dc) 100% 100%/2px 9px no-repeat;font-size:13px;white-space:nowrap;text-shadow:1px 1px 2px #1c2e1a;pointer-events:none}
 #status{position:absolute;inset:0;background:#203f3c;display:grid;place-content:center;text-align:center;padding:24px;z-index:4}
 output:not(:empty){position:absolute;right:4px;top:4px;background:#0e2119de;padding:5px;font:12px monospace}
 @media(max-width:650px){:root{--right:max(12px,env(safe-area-inset-right));--edge:max(12px,env(safe-area-inset-left))}

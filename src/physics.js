@@ -24,6 +24,21 @@ export function createPhysics(){
   field=world.createCollider(next);
  }
  function box(x,z,w,h,d,yaw=0){fixed(R.ColliderDesc.cuboid(w/2,h/2,d/2).setCollisionGroups(SOLID),x,h/2,z,yaw)}
+ // Solid things that come and go or move by themselves: people, a truck,
+ // the excavator's arm. Call it again and they go to their new places.
+ const visitors=[];
+ function visit(list){
+  list.forEach((s,i)=>{
+   const h=(s.hi-s.lo)/2,size=[s.r??s.w,h,s.r??s.d].join(),v=visitors[i];
+   if(v?.size!==size){
+    if(v)world.removeCollider(v.body,true);
+    const shape=s.r?R.ColliderDesc.cylinder(h,s.r):R.ColliderDesc.cuboid(s.w,h,s.d);
+    visitors[i]={size,body:fixed(shape.setCollisionGroups(SOLID),s.x,s.lo+h,s.z,s.yaw??0)};return;
+   }
+   v.body.setTranslation({x:s.x,y:s.lo+h,z:s.z});v.body.setRotation({x:0,y:Math.sin((s.yaw??0)/2),z:0,w:Math.cos((s.yaw??0)/2)});
+  });
+  while(visitors.length>list.length)world.removeCollider(visitors.pop().body,true);
+ }
  // Level ground all the way round a worksite of half-width r.
  function apron(r,far){
   const m=(r+far)/2,t=(far-r)/2;
@@ -38,5 +53,5 @@ export function createPhysics(){
    .setDensity(0).setFriction(.35).setCollisionGroups(above?ABOVE:SOLID),b);
   return b;
  }
- return {setGround,box,apron,body,step:()=>world.step(),free:()=>world.free()};
+ return {setGround,box,visit,apron,body,step:()=>world.step(),free:()=>world.free()};
 }

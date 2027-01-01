@@ -92,6 +92,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    info='Tools: dump truck ('+n+(n===1?' load':' loads')+'), excavator'+(plan.raise?', shovels':'')+(plan.steep?', tampers':'')+'  ·  '+workers+' people';
   }
   if(working&&plan.haul&&job.waiting&&!ridge.boarding&&!job.paused&&!job.stopped)info='Waiting for the truck  ·  '+info;
+  if(working&&ridge.held>20&&!job.paused&&!job.stopped)info=ridgeDozer.here?'Something is in the way. Try moving the bulldozer.':'Waiting for room to work  ·  '+info;
   if(planning&&plan.crew?.minutes>=480&&!notice)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
   if(working&&job.paused){message='Paused';value('clear','Resume')}
   if(!ridge.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This browser can’t save. Digs last until you close the game.';

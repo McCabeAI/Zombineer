@@ -30,7 +30,8 @@ function survey(extra){
    if(trunk.has(p.type)||p.type==='rock')block(p.x,p.z,walking?girth(p):.48*p.scale);
    else if(size(p)){
     const [w,d]=size(p);
-    stamp({...box(p.x,p.z,p.yaw,w*p.scale,d*p.scale)},radius);
+    // Smoothing a drive can shave a little off this.
+    stamp({...box(p.x,p.z,p.yaw,w*p.scale,d*p.scale)},radius+(walking?0:.35));
    }
   }
   for(let i=Math.floor((west-5)/TILE);i<=Math.floor((east+5)/TILE);i++)
@@ -44,8 +45,8 @@ const {sin,cos,PI,hypot,min,max,floor}=Math;
 // A pickup's place at each end of the run. It faces the way out, so the
 // driver pulls past and backs in, with the bed towards the logs.
 export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
-export const stacks={camp:{x:.6,z:-22.3,yaw:0},woods:{x:28,z:-44.7,yaw:0}};
-export const stops={camp:{x:1,z:-18,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1}};
+export const stacks={camp:{x:.6,z:-22.3,yaw:0},woods:{x:28,z:-45.3,yaw:0}};
+export const stops={camp:{x:1,z:-17.5,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1}};
 export const door=(p,side=1)=>ahead(p,.2,1.8*side);
 const SWING=5,point=({x,z})=>({x,z});
 function backing({x,z,yaw,turn}){
@@ -141,4 +142,39 @@ export function walk(a,b,inWay=[]){
  if(walks.size>4000)walks.clear();
  walks.set(id,way);
  return way;
+}
+
+// A log rides on the right shoulder, sticking out in front and behind.
+export const LOG={length:2.2,radius:.2};
+export const shouldered=p=>({...ahead(p,0,.53),yaw:p.yaw});
+export const TIPS=[-1.1,-.55,0,.55,1.1];
+// Distance from a point to the edge of a turned rectangle. Zero inside.
+export const toBlock=(p,b,[w,d])=>{
+ const x=p.x-b.x,z=p.z-b.z,c=cos(b.yaw),s=sin(b.yaw);
+ return hypot(max(0,Math.abs(x*c-z*s)-w),max(0,Math.abs(x*s+z*c)-d));
+};
+// What stands as high as a shouldered log: [x, z, yaw, half width, half depth].
+let tall;
+function standing(){
+ if(tall)return tall;
+ const {west,east,north,south}=campBounds,add=p=>{
+  const n=trunk.has(p.type)?.32*p.scale:p.type==='rock'&&p.scale>1.3?.8*p.scale:0;
+  if(n)tall.push({x:p.x,z:p.z,yaw:0,w:n,d:n});
+  else if(solid[p.type]&&p.type!=='garden')tall.push({x:p.x,z:p.z,yaw:p.yaw,w:solid[p.type][0]*p.scale,d:solid[p.type][1]*p.scale});
+ };
+ tall=[];places.slice(0,campPlaceCount).forEach(add);
+ for(let i=floor(west/TILE);i<=floor(east/TILE);i++)for(let j=floor(north/TILE);j<=floor(south/TILE);j++)regionChunk(i,j).forEach(add);
+ for(const k of ['camp','woods']){
+  tall.push({...stacks[k],w:bulk[k][0],d:bulk[k][1]},{...stops[k],w:bulk.pickup[0],d:bulk.pickup[1]});
+ }
+ return tall;
+}
+// The first thing a shouldered log would touch, if any. What stands near each
+// two metre square is worked out once.
+const close=new Map();
+export function snag(p){
+ const log=shouldered(p),i=Math.round(log.x/2),j=Math.round(log.z/2),id=i*4096+j;
+ let list=close.get(id);
+ if(!list)close.set(id,list=standing().filter(b=>hypot(b.x-i*2,b.z-j*2)<hypot(b.w,b.d)+3));
+ return list.find(b=>TIPS.some(t=>toBlock(ahead(log,t),b,[b.w,b.d])<LOG.radius+.03));
 }

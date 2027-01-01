@@ -26,6 +26,10 @@ export function laneClear(x,z,yaw,length,{blocks,pad}){
  }
 }
 
+const turning=(p,blocks)=>blocks.every(b=>{
+ const dx=p.x-b.x,dz=p.z-b.z,s=Math.sin(b.yaw),c=Math.cos(b.yaw);
+ return Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-b.w/2),Math.max(0,Math.abs(dx*s+dz*c)-b.d/2))>3.3;
+});
 // Firm dirt on a node, above the original ground.
 export const firm=(soil,p)=>soil.height(p.x,p.z)-soil.looseHeight(p.x,p.z);
 export const missing=(soil,plan)=>plan.steep?plan.points.reduce((kg,p)=>kg+Math.max(0,(p.top-firm(soil,p))*native-soil.looseHeight(p.x,p.z)*loose)*area,0):
@@ -116,6 +120,8 @@ export function nextPass(soil,plan,at,site,avoid=[]){
  found.sort((a,b)=>b.score-a.score);
  for(const f of found.slice(0,200)){
   if(avoid.some(a=>Math.hypot(a.start.x-f.start.x,a.start.z-f.start.z)<.5&&Math.cos(a.yaw-f.yaw)>.97))continue;
+  // Room to turn on the spot before setting off.
+  if(!turning(f.start,site.blocks))continue;
   if(!laneClear(f.start.x,f.start.z,f.yaw,f.length,site)||!level(soil,f.start,f.yaw))continue;
   return guide(soil,plan,pit,f);
  }
@@ -155,7 +161,7 @@ export function route(soil,from,to,{blocks,pad}){
  const free=(x,z)=>{
   for(const b of blocks){
    const dx=x-b.x,dz=z-b.z,bs=Math.sin(b.yaw),bc=Math.cos(b.yaw);
-   if(Math.abs(dx*bc-dz*bs)<b.w/2+2.1&&Math.abs(dx*bs+dz*bc)<b.d/2+2.1)return false;
+   if(Math.abs(dx*bc-dz*bs)<b.w/2+2.6&&Math.abs(dx*bs+dz*bc)<b.d/2+2.6)return false;
   }
   let low=9,high=-9;
   for(const dx of [-1.4,0,1.4])for(const dz of [-1.4,0,1.4]){const y=soil.height(x+dx,z+dz);low=Math.min(low,y);high=Math.max(high,y)}

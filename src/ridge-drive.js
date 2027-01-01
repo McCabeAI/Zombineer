@@ -106,7 +106,7 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    const q={x:p.x+2.55*side*c-.7*s,z:p.z-2.55*side*s-.7*c,yaw:p.yaw-side*Math.PI/2,step:0};
    q.lift=ground(q);
    // Nobody steps down into a pit or into the parked excavator.
-   if(Math.abs(q.lift-p.lift)<1&&Math.hypot(q.x-x,q.z-z)>3)return q;
+   if(Math.abs(q.lift-p.lift)<1&&ridge.space.stands({x:q.x-x,z:q.z-z}))return q;
   }
  }
  action.onclick=()=>{
@@ -135,7 +135,10 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
  center.onclick=focus;
  function open(){
   hud.hidden=false;walk=queued=null;effects.reset();actors.moved.clear();actors.dig=ridge.site;
-  if(!aboard)actors.person=beside()??{x:dozer.pose.x+3.9,z:dozer.pose.z,yaw:-1.9,step:0};
+  if(!aboard){
+   const q=beside();if(q)actors.person=q;
+   else{const s=ridge.space.spot({x:dozer.pose.x-x+3.9,z:dozer.pose.z-z});actors.person={x:s.x+x,z:s.z+z,yaw:-1.9,step:0}}
+  }
   phase=aboard?'run':'person';invalidate();focus();following=aboard;
  }
  function clear(){hud.hidden=person.hidden=cab.hidden=true;actors.person=walk=queued=phase=null;effects.reset()}
@@ -144,7 +147,8 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
   if(walk){
    const a=actors.person;walk.time+=dt;
    const t=Math.min(1,walk.time/1.05);
-   a.x=walk.x+(p.x-walk.x)*t*.62;a.z=walk.z+(p.z-walk.z)*t*.62;a.lift=ground(a);
+   // Up to the step on its side, and in. Never through the tracks.
+   const k=Math.max(0,1-2.05/gap(walk,p));a.x=walk.x+(p.x-walk.x)*t*k;a.z=walk.z+(p.z-walk.z)*t*k;a.lift=ground(a);
    a.step=walk.time*7;a.yaw=Math.atan2(p.x-a.x,p.z-a.z);
    if(t===1){actors.person=walk=null;if(queued){dozer.order(queued);queued=null;following=true}set('run')}
   }

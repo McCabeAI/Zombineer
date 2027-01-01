@@ -13,9 +13,8 @@ export function digInView({cam,w,h}){
 
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
-export function simulatedWild(item){
+export function simulatedWild(item,site=actors.dig){
  if(actors.cut?.(item))return true;
- const site=actors.dig;
  if(site){
   const x=item.x-site.x,z=item.z-site.z;
   if(Math.hypot(x,z)<10.5)return true;
@@ -122,7 +121,7 @@ export function driver(k,lod,frame=0){
   k.cyl(x,y+.205,z,.148,.09,boot,9);
  }
  if(action){
-  const hands=action===1?shovel(k,t):action===6?tamper(k,t):action===4?axe(k,t):action===5?shoulderLog(k,stride):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
+  const hands=action===1?shovel(k,t):action===6?tamper(k,t):action===4?axe(k,t):action===5?shoulderLog(k,stride):action===7?sides.map(s=>[s*.24,1.1,.5]):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
   if(action===3||action===2&&t>0){
    const [,y,z]=hands[0];
    k.ball(0,y+.044,z,.242,.147,.202,'#714127');

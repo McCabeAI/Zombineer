@@ -1,36 +1,28 @@
 import {driveArea} from './drive-route.js';
 import {journey} from './drive-motion.js';
 import {box} from './districts.js';
-import {regionChunk} from './wilds.js';
-import {TILE} from './valley.js';
 import {TRACK_YAW} from './digger.js';
-import {x as sx,z as sz,site as place} from './dig-site.js';
+import {x as sx,z as sz,site as place,truckHome as home} from './dig-site.js';
+import {heapAt,scenery,vehicle} from './solids.js';
 
 // The dump truck that carries dirt between Iron Ridge and the spoil heap
 // across the mine road. It is used when the ground in reach of the machines
 // has too little dirt, or too little room for it. Worksite metres, seconds.
 export const TRUCK_KG=11000,HEAP_KG=45000; // provisional: one load, and what the mine left behind
-export const heapAt={x:-25.6,z:17.5};
-const home={x:-25.6,z:9.6,yaw:Math.PI,turn:1},SWING=5,TICK=.05;
+const SWING=5,TICK=.05;
 const size={half:1.35,length:7.6,bed:1.17},{sin,cos,PI,hypot,min,max,floor,atan2}=Math;
 const gap=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
 const world=p=>({...p,x:p.x+sx,z:p.z+sz}),local=p=>({...p,x:p.x-sx,z:p.z-sz});
 
 const bounds={west:sx-62,east:sx+38,north:sz-34,south:sz+40};
-let area,solid;
-const radius={tree:.48,pine:.48,fir:.48,rock:1,granite:1.9,ore:2.4,peak:8};
-// What stands round the dig. Close in, the crew clears it. See driver.js.
-function standing(){
- if(solid)return solid;solid=[];
- const {west,east,north,south}=bounds;
- for(let i=floor((west-12)/TILE);i<=floor((east+12)/TILE);i++)for(let j=floor((north-12)/TILE);j<=floor((south+12)/TILE);j++)
-  for(const p of regionChunk(i,j))if(radius[p.type]&&!(Math.abs(p.x-sx)<17&&p.z-sz>-11&&p.z-sz<17))solid.push({...local(p),r:radius[p.type]*p.scale});
- return solid;
-}
+let area;
+// What stands round the dig, once the crew has cleared its working room.
+const ground={x:sx,z:sz,cleared:true,hidden:new Set([place.rig,place.truck])};
+const standing=()=>scenery(ground).filter(s=>s.r);
 const roads=()=>area??=driveArea(bounds,({walking,radius:swept,stamp})=>{
  for(const p of standing())stamp({...box(p.x+sx,p.z+sz,0,0,0),terrain:true},swept+p.r);
- if(!walking)stamp(box(heapAt.x+sx,heapAt.z+sz,0,2.5,2.5),swept);
+ if(!walking)stamp(box(sx-25.6,sz+18.4,0,4.5,4.5),swept);
 },{radius:2.3});
 
 // Reverse round a quarter turn into a stop that faces the way out.
@@ -72,7 +64,7 @@ function drive(from,to,moved){
   return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,yaw:a.yaw+atan2(sin(b.yaw-a.yaw),cos(b.yaw-a.yaw))*u};
  }};
 }
-const corners=p=>[-3.8,-1.9,0,1.9,3.8].flatMap(f=>[-1.35,1.35].map(s=>ahead(p,f,s)));
+const corners=(p,k=1)=>[-3.8,-1.9,0,1.9,3.8].flatMap(f=>[-1.35,1.35].map(s=>ahead(p,f*k,s*k)));
 // The excavator, the crew's bulldozer and the truck's own first parking spot.
 function others(dozer){
  const moved=new Map([[place.rig,{x:sx,z:sz,yaw:TRACK_YAW}],[place.truck,{x:bounds.west-60,z:sz,yaw:0}]]);
@@ -111,10 +103,10 @@ function route(haul,moved=others()){
 export const tripMinutes=haul=>{const l=route(haul);return l?(l[0].seconds+l[1].seconds)/60+2:10};
 
 // A truck at work. It goes on by itself; the crew asks it for room or dirt.
-export function createHaul(soil,plan,heap,saved=null){
+export function createHaul(soil,plan,heap,saved=null,space=null){
  const {mode,stop,spot}=plan.haul,[there,back]=route(plan.haul)??[];
  if(!there)throw Error('The truck has no way through');
- let phase=saved?.phase??'home',time=saved?.time??0,load=saved?.load??0,over=false,turns=0;
+ let phase=saved?.phase??'home',time=saved?.time??0,load=saved?.load??0,over=false,turns=0,held=0;
  const seconds={load:14,tip:3.2,drop:3.2};
  const go=p=>{phase=p;time=0;turns++};
  const haul={wanted:()=>0,get phase(){return phase},get load(){return load},get turns(){return turns},
@@ -123,10 +115,18 @@ export function createHaul(soil,plan,heap,saved=null){
   more:()=>heap.kg>1,
   room:kg=>phase==='wait'&&load+kg<=TRUCK_KG+1,
   add(kg){load+=kg},leave(){if(phase==='wait')go('back')},finish(){over=true},advance,
+  // How long something has been standing in its way.
+  get held(){return held},get waiting(){return held>0},
   get loading(){return phase==='load'},
   get pose(){return phase==='there'?there.at(time):phase==='back'?back.at(time):phase==='wait'||phase==='tip'?stop:home}};
+ // The truck never drives into anything. It stops short and waits.
+ const body=p=>vehicle('dumpTruck',p,'truck');
+ const ahead=dt=>{const way=phase==='there'?there:back,now=body(way.at(time));return [dt,dt+.6].every(t=>{const p=way.at(time+t);return !space||space.free(now,body(p))&&corners(p,.8).every(q=>soil.height(q.x,q.z)<.5)})};
+ const roomy=()=>!space||!space.near(spot,2.4,'truck');
  function advance(dt){
-  time+=dt;
+  const tipping=phase==='wait'&&mode==='in'&&!over;
+  if((phase==='there'||phase==='back')&&!ahead(dt)||tipping&&!roomy()){held+=dt;return}
+  held=0;time+=dt;
   if(phase==='home'){
    if(mode==='in'&&load>1)return go('drop');
    if(over)return;
@@ -153,9 +153,12 @@ export function createHaul(soil,plan,heap,saved=null){
 }
 export const parked=()=>home;
 // Two pairs of people with shovels fill the truck from the heap.
-export function loaders(clock){
- return [[-2.1,-4.6,1],[2.1,-4.6,-1],[-2.2,-2.6,1],[2.2,-2.6,-1]].map(([s,f,side],i)=>{
-  const p=ahead(home,f,s),t=(clock*.8+i*.27)%1;
-  return {type:'driver',scale:1,...p,yaw:atan2(heapAt.x-p.x,heapAt.z-p.z)+side*.5*(t>.6),lift:0,variant:10+Math.round(4*(t<.6?t/.6:1-(t-.6)/.4))};
+export function loaders(clock,kg=HEAP_KG){
+ const pile=heapAt(kg);
+ return [[-2.3,1],[2.3,-1],[-2.1,1],[2.1,-1]].map(([s,side],i)=>{
+  // At the edge of the heap, clear of the truck.
+  const d=i<2?pile.r+.5:0,p=d?{x:pile.x+s,z:pile.z-Math.sqrt(max(0,d*d-s*s))}:{x:pile.x+s,z:home.z+2.4};if(d)p.z=min(p.z,13.4);
+  const t=(clock*.8+i*.27)%1;
+  return {type:'driver',scale:1,...p,yaw:atan2(pile.x-p.x,pile.z-p.z)+side*.5*(t>.6),lift:0,variant:10+Math.round(4*(t<.6?t/.6:1-(t-.6)/.4))};
  });
 }

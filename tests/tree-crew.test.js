@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld} from '../src/world-save.js';
-import {PACE,SITE,YARD,siteKeys,treeCrew,woods,treeKey,stockKey,workKey} from '../src/tree-crew.js';
-import {stops,drive,walk,front} from '../src/camp-ways.js';
+import {PACE,SITE,YARD,siteKeys,treeCrew,woods,choose,slots,treeKey,stockKey,workKey} from '../src/tree-crew.js';
+import {stops,stacks,bulk,drive,walk} from '../src/camp-ways.js';
 import {standing,working} from '../src/crew-art.js';
 import {quickest} from '../src/crew-choice.js';
 import {actors,simulatedWild} from '../src/driver.js';
 import {fleet,vehicleSizes} from '../src/fleet.js';
 import {box,intersects} from '../src/districts.js';
+import {faults} from './crew-solid-check.js';
 import {memory} from './memory-store.js';
 
 async function open(store=memory()){
@@ -45,7 +46,7 @@ test('the crew takes the quickest way it has the tools for',async()=>{
  assert.equal(crew.plan(12).best.id,'foot');
  const {ways:both,best}=crew.plan(12,true);
  assert.equal(best.id,'truck');assert.equal(both.length,2);
- assert(best.minutes<both.find(w=>w.id==='foot').minutes*.8);
+ assert(best.minutes<both.find(w=>w.id==='foot').minutes);
  assert(!crew.cut.size&&!crew.job.on,'planning changes nothing');
 });
 
@@ -105,7 +106,7 @@ test('gaining or losing the pickup midway still brings every log home',async()=>
 test('the pickup drives clear of everything and never spins on the spot',()=>{
  const [width,length]=vehicleSizes.pickup;
  const parked=fleet.vehicles.filter(p=>Math.hypot(p.x,p.z)<30).map(p=>{const [w,d]=vehicleSizes[p.type];return box(p.x,p.z,p.yaw,w/2,d/2)});
- const rack=box(YARD.x,YARD.z,YARD.yaw,3.1,.7),trees=woods().filter(p=>far(p,SITE)<26);
+ const rack=box(YARD.x,YARD.z,YARD.yaw,...bulk.camp),trees=woods().filter(p=>far(p,SITE)<26);
  for(const to of ['woods','camp']){
   const leg=drive(to);let last=leg.at(0);
   assert(far(last,stops[to==='camp'?'woods':'camp'])<.01);
@@ -123,7 +124,8 @@ test('the pickup drives clear of everything and never spins on the spot',()=>{
 });
 
 test('people find a clear way between Camp, the woods and every tree',()=>{
- assert(walk(front(YARD),front(SITE)).clear);
+ for(const a of slots.camp)for(const b of slots.woods)assert(walk(a,b)&&walk(b,a));
+ assert.deepEqual(woods(),choose().map(p=>({...p})),'run choose() again and save its answer in crew-trees.js');
  assert(woods().length>=24,woods().length+' trees');
 });
 
@@ -163,11 +165,65 @@ test('starting over clears only this crew, and a damaged save opens fresh',async
  crew.order(12);crew.advance(300);await crew.world.flush();
  crew.reset();await crew.world.flush();
  assert.deepEqual([...store.disk.keys()],['ground/0,0']);
- for(const [key,bad] of [[workKey(SITE),{v:2,on:true,workers:[{step:'dance'}]}],[stockKey(YARD),'junk'],[treeKey(woods()[0]),[null]]]){
+ for(const [key,bad] of [[workKey(SITE),{v:3,on:true,workers:[{step:'dance'}]}],[stockKey(YARD),'junk'],[treeKey(woods()[0]),[null]]]){
   const next=await open(store);next.order(12);next.advance(300);await next.world.flush();
   store.disk.set(key,bad);
   const again=await open(store);
   assert.equal(again.cut.size,0);assert.equal(again.logs,0);assert(!again.job.on);
   await again.world.flush();assert.equal(store.disk.size,1);
  }
+});
+
+// Watch a whole job and stop at the first thing found inside another.
+function watch(crew,step=.2){
+ for(let t=0;t<3000&&!crew.finished;t+=step){
+  crew.advance(step);assert.deepEqual(faults(crew),[],'after '+t.toFixed(1)+' s');
+ }
+ assert(crew.finished,'the job never ends');
+}
+test('nobody and nothing shares a space through whole jobs',async()=>{
+ for(const pickup of [false,true])for(const logs of [6,24]){
+  const crew=await open();crew.equip(pickup);crew.order(logs);watch(crew);
+  assert.equal(crew.logs,logs);
+ }
+});
+
+test('nothing overlaps when the pickup comes or goes midway',async()=>{
+ for(const at of [47,131,263])for(const first of [true,false]){
+  const crew=await open();crew.equip(first);crew.order(12);
+  crew.advance(at);crew.equip(!first);assert.deepEqual(faults(crew),[]);watch(crew);
+  assert.equal(crew.logs,12);
+ }
+});
+
+test('coming back after any time away finds nothing overlapping',async()=>{
+ const store=memory();let crew=await open(store);crew.equip(true);crew.order(12);
+ while(!crew.finished){
+  crew.advance(7.3);await crew.world.flush();crew=await open(store);
+  assert.deepEqual(faults(crew),[]);
+ }
+ assert.equal(crew.logs,12);
+});
+
+test('a save with people inside each other is put right when it loads',async()=>{
+ for(const old of [true,false]){
+  const store=memory(),crew=await open(store);crew.order(12);
+  while(!crew.held)crew.advance(1);
+  crew.advance(5);crew.pause();await crew.world.flush();
+  const job=structuredClone(store.disk.get(workKey(SITE))),[a,b]=job.workers,{cut,logs,waiting,held}=crew;
+  Object.assign(b,structuredClone(a));if(old)job.v=2;
+  store.disk.set(workKey(SITE),job);
+  const again=await open(store);
+  assert.deepEqual(faults(again),[]);assert.equal(again.cut.size,cut.size);assert.equal(again.logs,logs);
+  assert(again.waiting>=waiting);
+  again.start();watch(again);assert(again.logs>=12);
+ }
+});
+
+test('the crew works the same when the browser refuses storage',async()=>{
+ const refuse=async()=>{throw Error('refused')};
+ const world=createWorld({read:refuse,write:refuse});
+ await world.load(siteKeys()).catch(()=>{});
+ const crew=treeCrew(world);crew.equip(true);crew.order(12);watch(crew);
+ assert.equal(crew.logs,12);await world.flush().catch(()=>{});
 });

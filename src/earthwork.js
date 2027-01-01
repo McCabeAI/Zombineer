@@ -83,7 +83,7 @@ export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
 
 // A crew finishes nearby nodes together. Never teleport a scoop from a
 // disconnected mark or remove soil outside the painted columns.
-export function startDig(soil,plan,saved=null,truck=null){
+export function startDig(soil,plan,saved=null,truck=null,space=null){
  if(!plan.crew||plan.error)throw Error('Dig requires a valid plan');
  const manual=plan.crew.name!=='Excavator';
  // A resumed job skips finished columns. Its last check catches any slides.
@@ -108,7 +108,9 @@ export function startDig(soil,plan,saved=null,truck=null){
   load=mass;
   return mass;
  }
- const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined):excavation(soil,take);
+ const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined,space):excavation(soil,take,null,null,space);
+ if(space&&manual){machine.stow(clearBearing(plan));}
+ let started=!space||!manual;
  function next(){
   state.waiting=false;
   if(state.stopped){state.done=true;return}
@@ -127,7 +129,13 @@ export function startDig(soil,plan,saved=null,truck=null){
   if(truck){
    to=plan.haul.spot;
    // A full truck goes, and the excavator waits for it to come back.
-   if(!truck.room(BUCKET_KG)){truck.leave();state.waiting=true;return}
+   if(!truck.room(BUCKET_KG)){
+    // Fold the arm out of the truck's way first.
+    if(space&&!state.waited){state.waited=true;machine.stow(beside(plan.haul.spot))}
+    if(machine.phase==='idle')truck.leave();
+    state.waiting=true;return;
+   }
+   state.waited=false;
   }else to=landingPoint(soil,plan);
   last=from;
   if(!to){state.note='Pile full. Choose a new spot.';state.done=true;return}
@@ -136,20 +144,23 @@ export function startDig(soil,plan,saved=null,truck=null){
    machine.scoop(from);machine.send(to);
   }else{
    handTime=0;
-   state.workers=handCrew(soil,from,to,plan.crew.name==='Hands');
+   state.workers=handCrew(soil,from,to,plan.crew.name==='Hands',space);
   }
  }
  function advance(dt){
   if(state.done)return;
-  if(state.waiting)return next();
+  if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;return next()}
+  if(state.waiting){machine.advance(dt);return machine.phase==='idle'&&next()}
   if(!manual){
    machine.advance(dt);
    if(machine.phase!=='idle')return;
   }else{
    // A compact animation represents a crew pass. Each pass moves the
    // collected soil only once, at the end of the carry.
-   const before=handTime;
-   handTime+=dt/(plan.crew.name==='Hands'?4:3);
+   const before=handTime,after=before+dt/(plan.crew.name==='Hands'?4:3);
+   // People wait for whatever is in their way.
+   if(space&&!space.crew(state.workers,before,Math.min(after,1),load>0)){state.held=(state.held??0)+dt;return}
+   state.held=0;handTime=after;
    if(before<.26&&handTime>=.26)take();
    if(before<.68&&handTime>=.68&&load)soil.dump(to.x,to.z,load);
    for(const worker of state.workers)worker.pose(Math.min(handTime,1),load>0);
@@ -159,20 +170,34 @@ export function startDig(soil,plan,saved=null,truck=null){
   moved+=load;
   next();
  }
- next();
+ if(started)next();
  return state;
+}
+// A quarter turn from where the truck stops.
+export const beside=p=>Math.atan2(p.x,p.z)+Math.PI/2;
+// The widest gap between the places people will work, for a folded arm.
+export function clearBearing(plan,pits=[]){
+ const all=[...plan.points,plan.to,...pits].filter(Boolean).map(p=>Math.atan2(p.x,p.z)).sort((a,b)=>a-b);let best=0,yaw=0;
+ all.forEach((a,i)=>{const d=i?a-all[i-1]:a+2*Math.PI-all.at(-1);if(d>best){best=d;yaw=a-d/2}});
+ return yaw;
 }
 
 // Two workers travel on opposite sides of the path. Bend their routes
 // around the stationary tracks and sample the actual worked surface.
-export function handCrew(soil,a,b,hands){
+export const INNER=3.12; // as close as a person walks to the excavator
+export function handCrew(soil,a,b,hands,space=null){
  const az=Math.atan2(a.x,a.z),delta=Math.atan2(b.x,b.z)-az;
- const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
- return [-1,1].map(side=>{
+ let turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+ const room=hands?.54:.83;
+ const radius=(walk,side)=>{const r=radial(a)+(radial(b)-radial(a))*walk,inner=Math.max(INNER,r-room);return side<0?inner:Math.max(r+room,inner+1)};
+ const way=turn=>Array.from({length:25},(_,i)=>[-1,1].map(side=>{const w=i/24,r=radius(w,side),t=az+turn*w;return {x:Math.sin(t)*r,z:Math.cos(t)*r}})).flat();
+ // Go the other way round when something stands in the short way.
+ if(space&&way(turn).some(p=>!space.stands(p))){const other=turn-Math.sign(turn||1)*2*Math.PI;if(way(other).every(p=>space.stands(p)))turn=other}
+ const crew=[-1,1].map(side=>{
   const person={type:'driver',scale:1,variant:0,pose};
   function pose(t,loaded){
    const walk=t<.26?0:t<.68?(t-.26)/.42:(1-t)/.32;
-   const angle=az+turn*walk,r=radial(a)+(radial(b)-radial(a))*walk+side*(hands?.54:.83);
+   const angle=az+turn*walk,r=radius(walk,side);
    const x=Math.sin(angle)*r,z=Math.cos(angle)*r;
    const yaw=t<.26?az+(side>0?Math.PI:0):angle+Math.sign(turn||1)*(t<.68?1:-1)*Math.PI/2;
    const step=Math.round(2+2*Math.sin(31*walk));
@@ -182,4 +207,5 @@ export function handCrew(soil,a,b,hands){
   }
   pose(0,false);return person;
  });
+ crew.path=way(turn);return crew;
 }

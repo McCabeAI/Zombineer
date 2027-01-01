@@ -45,12 +45,13 @@ test('the truck takes dirt away, across a closed game',async()=>{
  await w.settled();const again=await open(disk);near(again.heap.kg,w.heap.kg);
 });
 
-test('stopping, or starting another job, puts what is on the truck back on the heap',async()=>{
+test('stopping, or starting another job, sends the truck home with what is on it',async()=>{
  const w=await open(memory());begin(w,fetch(w));const was=total(w);
  run(w,()=>w.truck.phase==='there');w.stop();run(w,()=>w.job.done);
  near(total(w),was);assert(w.truck.load>0);
  w.begin(Object.assign(planRaise(w.soil,wall(),1),{ft:1}));
- assert.equal(w.truck,null);near(total(w),was);
+ assert(w.truck,'it does not vanish');near(total(w),was);
+ run(w,()=>!w.truck);assert(w.heap.kg>HEAP_KG-1);run(w,()=>w.job.done);near(total(w),was);
 });
 
 test('the truck arrives and returns without jumping',async()=>{

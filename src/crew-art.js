@@ -1,11 +1,11 @@
 // What the tree crew leaves in the world and how the workers look while on
 // screen. Reads the crew's data and never changes it.
 import {LOG,ROW,YARD,SITE} from './tree-crew.js';
-import {stops} from './camp-ways.js';
+import {stops,stacks,ahead,shouldered} from './camp-ways.js';
 export {makesWay} from './camp-ways.js';
 import {motorModels} from './motorpool.js';
 const bark='#835332',dark='#6a432d',wood='#dba367',ring='#c98f50',iron='#4d626a',gold='#ffba2d';
-const {PI,sin,cos,min,max,round}=Math;
+const {PI,sin,cos,min,max,round,atan2}=Math;
 
 export function stump(k,l,v=0){
  k.cyl(0,.17,0,.43,.34,v?dark:bark,l===2?6:10,0,0,0,.35);
@@ -55,7 +55,7 @@ export function crewPickup(k,l,n=0){
  motorModels.pickup(k,l,0);
  const r=LOG.radius*.96;
  for(let i=0;i<n;i++){
-  const top=i>=4,x=((top?i-4:i)-(top?1:1.5))*.4,y=1.255+r+(top?.345:0),c=i%3?bark:dark;
+  const [x,floor]=bedSpot(i),y=floor+r,c=i%3?bark:dark;
   k.cyl(x,y,-1.24,r,2.16,c,l===2?5:l?7:10,PI/2);
   if(l<2)k.cyl(x,y,-2.33,r*.86,.03,wood,l?7:10,PI/2);
  }
@@ -81,6 +81,26 @@ export function standing(crew){
  for(let n=0;n<crew.waiting;n++)list.push(stacked(SITE,n,6));
  return list;
 }
+const bedSpot=n=>{const top=n>=4;return [((top?n-4:n)-(top?1:1.5))*.4,1.255+(top?.345:0)]};
+// A log on its way between somebody's shoulder and a stack or the bed. It
+// rises over the edge and settles where the next log of that pile lies.
+function handing(crew,w,p,taken){
+ const {truck}=crew.job,bed=n=>{const [x,y]=bedSpot(min(6,n)),at=stops[truck.at];return {...ahead(at,-1.24,x),y,yaw:at.yaw}};
+ const turn=pile=>taken[pile]=(taken[pile]??-1)+1;
+ let u,place;
+ if(w.step==='stack'){
+  u=p.u;place=w.to==='truck'?bed(truck.load+turn('bed')):stacked(stacks[w.to],(w.to==='camp'?crew.logs:crew.waiting)+turn(w.to),w.to==='camp'?ROW:6);
+ }else if(w.step==='load'||w.step==='unload'){
+  if(!p.still)return null;
+  const putting=p.part>=1;u=putting?p.part-1:1-p.part;
+  if(w.step==='load')place=putting?bed(truck.load+turn('bed')):stacked(SITE,crew.waiting,6);
+  else place=putting?stacked(YARD,crew.logs+turn('camp'),ROW):bed(truck.load);
+ }else return null;
+ const v=u*u*(3-2*u),from=shouldered(p),spin=atan2(sin(2*(place.yaw-p.yaw)),cos(2*(place.yaw-p.yaw)))/2;
+ const face=atan2(place.x-p.x,place.z-p.z),look=atan2(sin(face-p.yaw),cos(face-p.yaw));
+ return {yaw:p.yaw+look*min(1,v*2),log:{type:'log',variant:0,scale:1,x:from.x+(place.x-from.x)*v,z:from.z+(place.z-from.z)*v,
+  lift:1.04+(place.y-1.04)*v+.75*sin(PI*v),yaw:p.yaw+spin*max(0,2*v-1),footprint:[.34,1.2,0],handing:true}};
+}
 // Pull back slowly, strike fast, then rest the blade in the trunk.
 function swing(t){
  const u=t/1.15%1;
@@ -88,7 +108,7 @@ function swing(t){
 }
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
- const driver=workers.find(w=>w.step==='drive');
+ const taken={},driver=workers.find(w=>w.step==='drive');
  if(pickup||truck.load||driver){
   const {x,z,yaw}=driver?crew.pose(driver):stops[truck.at];
   parts.push({x,z,yaw,type:'crewPickup',variant:min(7,truck.load)});
@@ -98,10 +118,11 @@ export function working(crew){
   const p=crew.pose(w),{step,tree}=w,at={x:p.x,z:p.z,yaw:p.yaw};
   let frame=0;
   if(['go','fetch','meet','board','home'].includes(step))frame=round(4*sin(p.done*6.6));
-  if(step==='wait'&&p.loaded)frame=52;
+  if(step==='wait'&&p.load)frame=52;
+  if(step==='aside')frame=p.load?50+round(2+2*sin(p.done*5.4)):round(4*sin(p.done*6.6));
   if(step==='carry')frame=50+round(2+2*sin(p.done*5.4));
   if(step==='stack')frame=52;
-  if(step==='load'||step==='unload')frame=p.log?(p.still?52:50+round(2+2*sin(p.done*5.4))):round(4*sin(p.done*6.6));
+  if(step==='load'||step==='unload')frame=p.load?(p.still?52:50+round(2+2*sin(p.done*5.4))):round(4*sin(p.done*6.6));
   if(step==='chop')frame=swing(p.done);
   if(step==='fall'||step==='trim'){
    const trim=step==='trim'?p.u:0,shrink=max(0,min(1,(trim-.4)/.1));
@@ -115,6 +136,8 @@ export function working(crew){
    if(step==='trim'&&trim<.5)frame=swing(p.done);
    if(step==='trim'&&trim>=.5)frame=p.walking?round(4*sin(p.done*6.6)):20;
   }
+  const passing=handing(crew,w,p,taken);
+  if(passing){parts.push(passing.log);at.yaw=passing.yaw;frame=70}
   parts.push({...at,type:'driver',variant:frame});
  }
  return parts;
