@@ -10,8 +10,7 @@ export function digInView({cam,w,h}){
 
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
-export function simulatedWild(item){
- const site=actors.dig;
+export function simulatedWild(item,site=actors.dig){
  if(site){
   const x=item.x-site.x,z=item.z-site.z;
   if(Math.hypot(x,z)<10.5)return true;

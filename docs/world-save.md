@@ -25,6 +25,7 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `thing/<id>` is one object that can move, such as `thing/iron-ridge-dozer`. It holds `body`, what physics needs to carry on, and `pose`, what the renderer needs to draw it without loading physics.
 - Write it about once a second while it moves and again when it comes to rest.
 
+- `thing/iron-ridge-digger` is how the excavator's arm was left, so that nothing is placed inside it on loading. A bulldozer found overlapping something in a save is moved to the nearest clear spot.
 - `thing/iron-ridge-heap` is the dirt heap across the mine road: `{kg}`. It is written once it differs from its starting weight. When a job is over, dirt still on the truck is counted here.
 
 ## Storage

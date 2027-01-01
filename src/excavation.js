@@ -12,9 +12,9 @@ function reachable(p){
 
 // One job moves a bucket, never a copy of a pile. Retain the load while
 // waiting for a destination, then account for each batch until it lands.
-export function excavation(soil=createSoil(),take=null,drop=null,bed=null){
- const state={soil,phase:'idle',arm:{...rest},bucket:0,air:0,fall:[],last:null,repeat:false,
-  from:null,to:null,stopped:false,notice:'',scoop,send,advance,again};
+export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=null){
+ const state={soil,phase:'idle',arm:{...space?.arm??rest},bucket:0,air:0,fall:[],last:null,repeat:false,
+  from:null,to:null,stopped:false,notice:'',scoop,send,advance,again,stow,held:0};
  let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload;
  // A truck bed stands above the ground.
  const top=p=>bed?.(p)??soil.height(p.x,p.z);
@@ -32,6 +32,11 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null){
   begin('aim',.45+.31*Math.abs(wrap(a.yaw-state.arm.yaw)),
    {...a,radius:Math.min(a.radius+.52,REACH_MAX),height:top(p)+.08,curl:.08});
   return true;
+ }
+ // Fold the arm up and leave it over the tracks or wherever nobody works.
+ function stow(yaw){
+  if(Math.abs(wrap(yaw-state.arm.yaw))<.02&&state.arm.radius<3.4)return;
+  begin('stow',1.1+.5*Math.abs(wrap(yaw-state.arm.yaw)),{yaw,radius:3.3,height:1.28,curl:.31});
  }
  function send(p){
   if(!state.from||state.to||!reachable(p))return false;
@@ -84,7 +89,8 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null){
    const rear=to.z< -1.9&&Math.abs(to.x)<3.2;
    const yaw=rear?(to.x<0?1.85:-1.85):state.arm.yaw;
    begin('park',rear?.93:.52,{yaw,radius:3.3,height:Math.max(1.28,top(to)+1),curl:.31});
-  }else if(state.phase==='park'){
+  }else if(state.phase==='stow')state.phase='idle';
+  else if(state.phase==='park'){
    state.phase='idle';
    if(state.repeat)again();
   }
@@ -112,20 +118,26 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null){
   state.bucket=payload*(4-released)/4;
   state.air=payload*(released-landed)/4;
  }
+ function aimAt(arm,time){
+  const t=ease(time/duration);
+  arm.yaw=start.yaw+turn*t;
+  for(const k of ['height','radius','curl'])arm[k]=mix(start[k],finish[k],t);
+  if(state.phase==='aim'||state.phase==='swing'||state.phase==='stow'){
+   const peak=bed&&state.phase!=='swing'?4:state.phase==='aim'?2.35:3.08; // over a truck's sides
+   arm.height+=Math.max(0,peak-(start.height+finish.height)/2)*4*t*(1-t);
+  }
+  if(state.phase==='tip')arm.curl=1-ease(Math.min(1,time/.45));
+ }
  let released=0,landed=0;
  function advance(dt){
   while(dt>0&&state.phase!=='idle'&&state.phase!=='hold'){
-   const step=Math.min(dt,duration-time);dt-=step;
-   time+=step;
-   const t=ease(time/duration),arm=state.arm;
-   arm.yaw=start.yaw+turn*t;
-   for(const k of ['height','radius','curl'])arm[k]=mix(start[k],finish[k],t);
-   if(state.phase==='aim'||state.phase==='swing'){
-    const peak=state.phase==='aim'?2.35:3.08;
-    arm.height+=Math.max(0,peak-(start.height+finish.height)/2)*4*t*(1-t);
-   }
+   const step=Math.min(dt,duration-time,space?.05:Infinity),arm=state.arm,was={...arm};
+   aimAt(arm,time+step);
+   // The arm waits for anyone or anything in its way.
+   if(space&&!space.swing(was,arm)){Object.assign(arm,was);state.held+=dt;return}
+   state.held=0;dt-=step;time+=step;
    if(state.phase==='tip'){
-    arm.curl=1-ease(Math.min(1,time/.45));pour();
+    pour();
    }
    if(time>=duration){released=landed=0;next()}
   }

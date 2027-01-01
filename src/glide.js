@@ -8,13 +8,13 @@ import {vehicleSpeeds} from './vehicle-speeds.js';
 const top=vehicleSpeeds.bulldozer/3.6,STEP=1/30;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
-export function createGlide({start,height,loose,blade}){
+export function createGlide({start,height,loose,blade,free=null}){
  const firm=(x,z)=>height(x,z)-Math.min(.06,loose(x,z));
  const pose={x:start.x,z:start.z,yaw:start.yaw,pitch:0,roll:0,lift:0,pivot:.74,speed:0,slip:0,load:0,tilt:0,
   stuck:false,blocked:false,heavy:false,tipped:false};
- let goal=null,reverse=false,acc=0,best=Infinity,idle=0,resting=false;
+ let goal=null,reverse=false,acc=0,best=Infinity,idle=0,resting=false,held=0;
  function order(p,back=false,forward=false){
-  goal=p;best=Infinity;idle=0;pose.stuck=pose.heavy=false;reverse=back;resting=false;
+  goal=p;best=Infinity;idle=held=0;pose.stuck=pose.heavy=pose.blocked=false;reverse=back;resting=false;
   if(p&&!forward&&Math.cos(Math.atan2(p.x-pose.x,p.z-pose.z)-pose.yaw)<-.75)reverse=true;
  }
  // Rest on the ground under the two ends of both tracks.
@@ -27,7 +27,7 @@ export function createGlide({start,height,loose,blade}){
   pose.tilt=Math.hypot(pose.pitch,pose.roll);
  }
  function step(){
-  const v=pose.speed;
+  const v=pose.speed,was={x:pose.x,z:pose.z,yaw:pose.yaw};
   let target=0,turn=0;
   if(goal){
    const dx=goal.x-pose.x,dz=goal.z-pose.z,far=Math.hypot(dx,dz);
@@ -46,6 +46,8 @@ export function createGlide({start,height,loose,blade}){
   if(!goal&&Math.abs(pose.speed)<.02)pose.speed=0;
   pose.yaw=wrap(pose.yaw+turn*STEP);
   pose.x+=Math.sin(pose.yaw)*pose.speed*STEP;pose.z+=Math.cos(pose.yaw)*pose.speed*STEP;
+  // It stops against anything solid, just as it does in 3D.
+  if(free&&!free(was,pose)){Object.assign(pose,was);pose.speed=0;held+=STEP;if(held>1.2&&goal){goal=null;pose.stuck=pose.blocked=true}}else held=0;
   pose.load=goal&&!reverse?clamp(b.drag/45000,0,1):0;
   seat(.2);resting=!goal&&!pose.speed;
  }

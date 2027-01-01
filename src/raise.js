@@ -1,9 +1,10 @@
 import {createSoil,BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
-import {assignment,handCrew} from './earthwork.js';
+import {assignment,beside,clearBearing,handCrew} from './earthwork.js';
 import {excavation} from './excavation.js';
 import {createTampers} from './tampers.js';
 import {bowls,firm,missing,spare,widen} from './dozer-plan.js';
 import {createOperator} from './operator.js';
+import {TRACK_YAW} from './digger.js';
 import {createGlide} from './glide.js';
 import {createBlade} from './blade.js';
 
@@ -158,7 +159,7 @@ export function spilled(before,after,plan){
 export function rehearse(soil,plan,start,yard){
  const copy=createSoil(soil.layers),trial=prepare({...plan,source:{grown:0,pits:plan.source.pits.map(p=>({...p}))}},plan.busy);
  const blade=createBlade(copy),machine=createGlide({start,height:copy.height,loose:copy.looseHeight,blade});
- const op=createOperator(copy,trial,yard);let time=0;
+ const op=createOperator(copy,trial,yardFor(plan,yard));let time=0;
  return {advance(seconds){
   for(let t=0;t<seconds&&!op.done;t+=1/30){op.drive({machine,blade});machine.advance(1/30);time+=1/30;if(time>1500)break}
   if(!op.done&&time<=1500)return false;
@@ -176,14 +177,22 @@ export function rehearse(soil,plan,start,yard){
  }};
 }
 
+// While the bulldozer works, the arm lies along the tracks on the far side.
+export function stowFor(plan){
+ const all=[...plan.points,...plan.source.pits],side=all.reduce((s,p)=>s+p.x*Math.sin(TRACK_YAW)+p.z*Math.cos(TRACK_YAW),0);
+ return TRACK_YAW+(side>0?Math.PI:0);
+}
+const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3}]}};
+
 // Hands, shovels or the excavator: dig a load from the source, carry it over
 // and shake it out where the shape is lowest.
-export function startFill(soil,plan,saved=null,truck=null){
+export function startFill(soil,plan,saved=null,truck=null,space=null){
  const name=plan.crew.name==='Bulldozer'?'Excavator':plan.crew.name,manual=name!=='Excavator';
  const limit=manual?(name==='Hands'?23:48):BUCKET_KG;
  let time=0,load=0,from,to,last=plan.center??plan.points[0],idle=0,best=missing(soil,plan);
- const packers=plan.steep?createTampers(soil,plan,name==='Hands'):null;
- const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],helpers:packers?.people??[],passes:saved?.passes??0,
+ let packers=null;
+ const pack=()=>{if(plan.steep)packers=createTampers(soil,plan,name==='Hands',space,!manual)};
+ const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get helpers(){return packers?.people??[]},passes:saved?.passes??0,
   get moved(){return Math.max(0,plan.kg-missing(soil,plan))}};
  function take(){
   let kg=0;
@@ -224,7 +233,9 @@ export function startFill(soil,plan,saved=null,truck=null){
   }
   if(kg>1e-6)soil.dump(x,z,kg);else soil.settle();
  }
- const machine=state.machine=excavation(soil,take,drop);
+ const machine=state.machine=excavation(soil,take,drop,null,space);
+ if(space&&manual)machine.stow(clearBearing(plan,plan.source.pits));
+ let started=!space||!manual;
  const end=note=>{state.done=true;state.note=note??''};
  // What the truck still has to bring.
  if(truck)truck.wanted=()=>missing(soil,plan)*1.05-holds(soil,plan.source)-truck.load;
@@ -243,22 +254,27 @@ export function startFill(soil,plan,saved=null,truck=null){
    if(inRing(p)&&kg>most&&spare(soil,p,p.low)>.5){most=kg;from=p}
   }
   if(!from){
-   if(truck&&(!truck.home||truck.wanted()>0&&truck.more())){state.waiting=true;idle=0;return}
+   if(truck&&(!truck.home||truck.wanted()>0&&truck.more())){if(space&&!state.waited)machine.stow(beside(plan.haul.spot));state.waited=state.waiting=true;idle=0;return}
    if(!widen(plan.source))return end('Out of dirt here. Raise it again from another spot.');
    return next();
   }
-  last=to;load=0;state.passes++;
-  if(manual){time=0;state.workers=handCrew(soil,from,to,name==='Hands')}
-  else{machine.scoop(from);machine.send(reachable(to))}
+  last=to;load=0;state.passes++;state.waited=false;
+  if(manual){time=0;state.workers=handCrew(soil,from,to,name==='Hands',space);packers?.follow(to,state.workers.path.map(p=>({...p,r:.95})))}
+  else{const at=reachable(to);const out=p=>{const k=1+.6/Math.hypot(p.x,p.z);return {x:p.x*k,z:p.z*k,r:1.75}};const a=Math.atan2(at.x,at.z),b=Math.atan2(from.x,from.z)-a,side=Math.sign(Math.atan2(Math.sin(b),Math.cos(b))),r=Math.hypot(at.x,at.z);
+   // The bucket comes down toward the spot from the side it was filled on.
+   packers?.follow(to,[out(at),out(from),...[.25,.5].map(t=>out({x:r*Math.sin(a+side*t),z:r*Math.cos(a+side*t)}))]);machine.scoop(from);machine.send(at)}
  }
  const reachable=p=>{const r=Math.hypot(p.x,p.z),k=Math.min(REACH_MAX,Math.max(REACH_MIN,r))/r;return {x:p.x*k,z:p.z*k}};
  function advance(dt){
   if(state.done)return;
-  packers?.advance(dt);
-  if(state.waiting)return next();
+  packers?.advance(dt);if(machine.held>1.5)packers?.aside(machine.arm);else if(state.held>1)packers?.follow(last,undefined,state.held>4);
+  if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;pack();return next()}
+  if(state.waiting){machine.advance(dt);return machine.phase==='idle'&&next()}
   if(!manual){machine.advance(dt);if(machine.phase!=='idle')return}
   else{
-   const was=time;time+=dt/(name==='Hands'?4:3);
+   const was=time,then=was+dt/(name==='Hands'?4:3);
+   if(space&&!space.crew(state.workers,was,Math.min(then,1),load>0)){state.held=(state.held??0)+dt;return}
+   state.held=0;time=then;
    if(was<.26&&time>=.26)take();
    if(was<.68&&time>=.68&&load)drop(to.x,to.z,load);
    for(const w of state.workers)w.pose(Math.min(time,1),load>0);
@@ -266,25 +282,28 @@ export function startFill(soil,plan,saved=null,truck=null){
   }
   next();
  }
- next();return state;
+ if(started){pack();next()}return state;
 }
 
 // The bulldozer does the bulk. If it can't reach a corner, the excavator
 // finishes it. `rig` is the real machine at the worksite.
-export function startPush(soil,plan,rig,saved=null){
- const idle=excavation(soil);let fill=null,count=0;
- let op=saved?.touching?null:createOperator(soil,plan,rig.yard,saved);
+export function startPush(soil,plan,rig,saved=null,space=null){
+ const idle=excavation(soil,null,null,null,space);let fill=null,count=0;
+ if(space)idle.stow(stowFor(plan));
+ let op=saved?.touching?null:createOperator(soil,plan,yardFor(plan,rig.yard),saved);
  const state={dozer:true,advance,done:false,stopped:!!saved?.stopped,note:'',get workers(){return []},
   get machine(){return fill?fill.machine:idle},get touching(){return !!fill},get passes(){return op?.passes??saved?.passes??0},
   // Changes only between passes, when it is safe to save.
   get turn(){return count},get moved(){return Math.max(0,Math.min(plan.kg,plan.kg-missing(soil,plan)))}};
  function touch(){
-  if(!state.stopped&&missing(soil,plan)>plan.kg*.05){fill=startFill(soil,plan);state.dozer=false;return}
+  if(!state.stopped&&missing(soil,plan)>plan.kg*.05){fill=startFill(soil,plan,null,null,space);state.dozer=false;return}
   state.done=true;
  }
  function advance(dt){
   if(state.done)return;
   if(fill){const n=fill.passes;fill.stopped=state.stopped;fill.advance(dt);if(fill.passes!==n||fill.done)count++;if(fill.done){state.done=true;state.note=fill.note}return}
+  // The arm folds away before the bulldozer comes near it.
+  if(idle.phase!=='idle')return idle.advance(dt);
   const n=op.passes;rig.work(op,dt,state.stopped);
   if(op.passes!==n)count++;
   if(op.done){rig.release();count++;touch()}

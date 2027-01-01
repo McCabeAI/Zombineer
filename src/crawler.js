@@ -1,6 +1,7 @@
 // The port bulldozer on real ground. On the flat it drives exactly as
 // dozer.js does, with the same pull, turning and stopping rules. 3D adds only
 // what a flat engine can't: slopes, grip, tipping and getting stuck.
+// The hulls match the solid sizes in solids.js.
 import {createPhysics,STEP} from './physics.js';
 import {vehicleSpeeds} from './vehicle-speeds.js';
 
@@ -21,18 +22,19 @@ const turn=(q,x,y,z)=>{
 const prism=(xs,profile)=>xs.flatMap(x=>profile.map(([z,y])=>[x,y-ORIGIN,z]));
 
 // height(x,z) is the live ground, loose(x,z) the depth of spoil on it.
-export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,blade=null}){
+export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,blade=null,visitors=null}){
  // Loose spoil gives way under the belly, packed earth does not.
  const firm=(x,z)=>height(x,z)-Math.min(.6,loose(x,z));
  const feelers=layout.map(f=>({...f}));
  const physics=createPhysics(),half=(size-1)*cell/2;
  physics.apron(half,reach);physics.setGround(size,cell,firm);
  for(const b of blocks)physics.box(b.x,b.z,b.w,b.h,b.d,b.yaw);
+ let about=visitors?.()??[];physics.visit(about);
  const q=start.q??{x:0,y:Math.sin(start.yaw/2),z:0,w:Math.cos(start.yaw/2)};
  const body=physics.body({x:start.x,y:start.y??height(start.x,start.z)+ORIGIN+.02,z:start.z,q,mass,
   centre:{x:0,y:.18,z:0},inertia:{x:mass*3.4,y:mass*3.3,z:mass*1.45},
   hulls:[{points:prism([-1.45,1.45],[[-2.42,.8],[-1.9,.33],[1.9,.33],[2.42,.8],[2.42,1.15],[-2.42,1.15]])},
-   {points:prism([-.95,.95],[[-1.9,1],[1.5,1],[-1.7,2.75],[.6,2.75]])},
+   {points:prism([-1.05,1.05],[[-2.2,1],[1.6,1],[1.6,2.2],[-.2,2.9],[-2.2,2.9]])},
    {points:prism([-1.78,1.78],[[2.05,.1],[2.74,.1],[2.05,1.3],[2.74,1.3]]),above:true}]});
  const pose={x:start.x,z:start.z,yaw:0,pitch:0,roll:0,lift:0,pivot:ORIGIN,speed:0,slip:0,load:0,tilt:0,stuck:false,blocked:false,heavy:false,tipped:false};
  let stale=0;
@@ -51,7 +53,7 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
  // Is the leading edge up against something solid, rather than the ground?
  function against(){
   const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw),z=reverse?-2.42:2.74;
-  return blocks.some(b=>[-1.7,0,1.7].some(x=>{
+  return [...blocks,...about.map(s=>({x:s.x,z:s.z,yaw:s.yaw??0,w:2*(s.r??s.w),d:2*(s.r??s.d)}))].some(b=>[-1.7,0,1.7].some(x=>{
    const dx=pose.x+x*c+z*s-b.x,dz=pose.z-x*s+z*c-b.z,bs=Math.sin(b.yaw),bc=Math.cos(b.yaw);
    return Math.abs(dx*bc-dz*bs)<b.w/2+.6&&Math.abs(dx*bs+dz*bc)<b.d/2+.6;
   }));
@@ -166,7 +168,7 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
  return {pose,order,backup,
   get goal(){return goal},get reverse(){return reverse},get moving(){return !asleep},
   reshape(){physics.setGround(size,cell,firm);asleep=false;quiet=0;body.wakeUp()},
-  advance(dt){acc+=dt;while(acc+1e-10>=STEP){acc-=STEP;if(!asleep)step()}},
+  advance(dt){if(visitors&&!asleep)physics.visit(about=visitors());acc+=dt;while(acc+1e-10>=STEP){acc-=STEP;if(!asleep)step()}},
   // Enough to put the machine back exactly where it stopped.
   save(){const t=body.translation(),q=body.rotation();return {x:t.x,y:t.y,z:t.z,q:{x:q.x,y:q.y,z:q.z,w:q.w}}},
   free:physics.free};

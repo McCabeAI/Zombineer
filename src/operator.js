@@ -6,7 +6,7 @@ import {BLADE} from './blade.js';
 // shape the player drew. `machine` is either the 3D bulldozer or the plain one.
 export function createOperator(soil,plan,site,saved=null){
  const total=plan.kg,done0=Math.max(40,total*.03);
- let begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=missing(soil,plan),passes=saved?.passes??0,best=left,poor=0;
+ let begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=missing(soil,plan),passes=saved?.passes??0,best=left,poor=0,tries=0;
  const op={done:false,note:'',get phase(){return phase},get pass(){return pass},get passes(){return passes},get peak(){return peak},
   get moved(){return Math.max(0,Math.min(total,total-left))},drive,between:true};
  // Leave the machine back at its parking spot, clear of the work.
@@ -37,8 +37,14 @@ export function createOperator(soil,plan,site,saved=null){
   if(phase==='leave'){
    if(machine.goal)return;
    if(Math.abs(p.speed)>.08)return;
-   if(begun)path.shift();
-   if(!path.length||p.stuck){op.done=true;phase='done';return}
+   if(begun&&!p.stuck)path.shift();
+   // Nosed up against something. Back off and find another way home.
+   if(p.stuck&&path.length){
+    if(++tries>5){op.done=true;phase='done';return}
+    const d=p.yaw+(tries%2?Math.PI:0);
+    path=[{x:p.x+2*Math.sin(d),z:p.z+2*Math.cos(d)},...route(soil,p,site.home,site)??[site.home]];
+   }
+   if(!path.length){op.done=true;phase='done';return}
    machine.order(path[0]);begun=true;return;
   }
   if(phase==='go'){
