@@ -23,7 +23,7 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
  if(phase==='done'&&plan.raise){
   // What most of it came to, not its one highest lump.
   const order=plan.points.filter(p=>!(p.top<plan.level)).sort((a,b)=>site.soil.height(a.x,a.z)-site.soil.height(b.x,b.z)),p=plan.ramp?place(plan.ramp,plan.ramp.run):order[order.length>>1],h=plan.ramp?crestHeight(site.soil,plan.ramp):site.soil.height(p.x,p.z),[u,v]=project(p,h);
-  tag(u,v-18,h>.08?(plan.ramp?compact(h)+' ft':depthLabel(h))+' high':'Level',sky);
+  tag(u,v-(plan.ramp?52:18),h>.08?(plan.ramp?compact(h)+' ft':depthLabel(h))+' high':'Level',sky);
   g.restore();return;
  }
  if(phase==='done'){

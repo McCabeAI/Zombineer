@@ -11,7 +11,8 @@ function reachable(x,z){
  return r>=REACH_MIN-1e-7&&r<=REACH_MAX+1e-7;
 }
 const index=(x,z)=>x+half+(z+half)*size;
-// A road cuts the corner of the grid. Blades keep to the bare earth.
+// A road cuts the corner of the grid. Blades keep to the bare earth, and may
+// only bring spilled dirt back in from outside it.
 const bare=(i,j)=>Math.hypot(i,j)*step<=9.25;
 // The flat map opens this far round the excavator. Cuts must stay inside it.
 const diggable=n=>Math.hypot(n%size-half,Math.floor(n/size)-half)*step<=8.3;
@@ -182,7 +183,7 @@ export function createSoil(saved=null){
   for(let j=Math.max(1-half,Math.ceil((z-r)/step));j<=Math.min(half-1,(z+r)/step);j++)
    for(let i=Math.max(1-half,Math.ceil((x-r)/step));i<=Math.min(half-1,(x+r)/step);i++){
     const dx=i*step-x,dz=j*step-z,v=dx*s+dz*c;
-    if(v>=back&&v<=front&&Math.abs(dx*c-dz*s)<=reach&&open[index(i,j)]&&bare(i,j))use(index(i,j),v,i,j);
+    if(v>=back&&v<=front&&Math.abs(dx*c-dz*s)<=reach&&open[index(i,j)]&&(bare(i,j)||fill[index(i,j)]>0))use(index(i,j),v,i,j);
    }
  }
  // A blade whose face is at x,z clears everything above edge and leaves it
@@ -195,7 +196,7 @@ export function createSoil(saved=null){
    const d=(.4-v)/step,u=i+s*d,w=j+c*d,a=Math.floor(u),b=Math.floor(w),to=[];
    let sum=0;
    for(const [p,q,k] of [[a,b,(a+1-u)*(b+1-w)],[a+1,b,(u-a)*(b+1-w)],[a,b+1,(a+1-u)*(w-b)],[a+1,b+1,(u-a)*(w-b)]]){
-    if(k<1e-6||Math.abs(p)>=half||Math.abs(q)>=half||!bare(p,q))continue;
+    if(k<1e-6||Math.abs(p)>=half||Math.abs(q)>=half||!bare(p,q)&&Math.hypot(p,q)>=Math.hypot(i,j))continue;
     const m=index(p,q);if(open[m]&&!held.has(m)){to.push([m,k]);sum+=k}
    }
    // At the edge of the worksite there is nowhere to put it, so it stays.

@@ -209,11 +209,11 @@ export function terrainEditor({view,camera,screen,invalidate}){
  let mounded=-1;
  function stage(){
   newDig();
-  const at={x:4.5,z:5.5};
-  if(ridge.soil.revision!==mounded){if(!ridge.mound(20000,at))return refresh('The spoil heap is too small');mounded=ridge.soil.revision}
+  const at={x:5.4,z:6};
+  if(ridge.soil.revision!==mounded){if(!ridge.mound(18500,{x:3.4,z:6},{x:7.4,z:6}))return refresh('The spoil heap is too small');mounded=ridge.soil.revision}
   ridgeDozer.park();ridge.setSpeed(0);
   if(!raising)swapKind(true);
-  steep=false;sloping=true;mode='raise';ft=3;way={a:at,b:{x:-3.2,z:5.5}};refresh();focus();invalidate();
+  steep=false;sloping=true;mode='raise';ft=3;way={a:at,b:{x:-2.4,z:6}};refresh();focus();invalidate();
  }
  function reset(){
   ridge.reset();asking=false;

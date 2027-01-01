@@ -241,10 +241,16 @@ export function createWorksite(opening=openStorage()){
   show();
   return true;
  }
- // A mound of loose dirt to work with, brought over from the spoil heap.
- function mound(kg,at){
+ // A mound of loose dirt to work with, brought over from the spoil heap. Given
+ // two spots it is a long one, as if tipped from a truck on the move.
+ function mound(kg,a,b=a){
   if(heap.kg<kg)return false;
-  heap.kg-=kg;soil.dump(at.x,at.z,kg);site.cleared=true;settle();save();return true;
+  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,slope=.66,far=p=>{const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;return Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz)};
+  const nodes=[];for(let x=-9.5;x<=9.5;x+=.25)for(let z=-9.5;z<=9.5;z+=.25){const d=far({x,z});if(d<5)nodes.push({x,z,d})}
+  let low=0,high=5;const want=kg/(.0625*1300);
+  for(let i=0;i<40;i++){const r=(low+high)/2;if(nodes.reduce((n,p)=>n+Math.max(0,r-p.d)*slope,0)<want)low=r;else high=r}
+  let left=kg;for(const p of nodes.sort((p,q)=>p.d-q.d))if(p.d<high&&left>0)left-=soil.fillTo(p.x,p.z,soil.height(p.x,p.z)+(high-p.d)*slope,left);
+  soil.settle();heap.kg-=kg-left;site.cleared=true;settle();save();return true;
  }
  return ridge;
 }

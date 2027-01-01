@@ -45,6 +45,9 @@ export function rampKg(soil,r){
  return kg;
 }
 
+// The lip slumps a little after the blade has gone, so the top is laid on a
+// few inches proud.
+const guided=(r,f)=>({...f,edge:(x,z)=>{const s=along(r,{x,z});return grade(r,s)+PROUD*Math.max(0,Math.min(1,s/r.run*2-1))},along:(x,z)=>x*Math.sin(f.yaw)+z*Math.cos(f.yaw)});
 // The next pass, worked out from where the dirt is now.
 export function rampPass(soil,plan,at,site,avoid=[]){
  const r=plan.ramp,found=[],end=r.run+LANDING;
@@ -69,9 +72,50 @@ export function rampPass(soil,plan,at,site,avoid=[]){
  for(const f of found){
   if(avoid.some(a=>Math.hypot(a.start.x-f.start.x,a.start.z-f.start.z)<.3&&Math.cos(a.yaw-f.yaw)>.998))continue;
   if(!turning(f.start,site.blocks)||!laneClear(f.start.x,f.start.z,f.yaw,f.length,site)||!even(soil,f.start,f.yaw,.3))continue;
-  return {...f,// The lip slumps a little after the blade has gone, so the top is laid on
-   // a few inches proud.
-   edge:(x,z)=>{const s=along(r,{x,z});return grade(r,s)+PROUD*Math.max(0,Math.min(1,s/r.run*2-1))},along:(x,z)=>x*Math.sin(f.yaw)+z*Math.cos(f.yaw)};
+  return guided(r,f);
+ }
+ return null;
+}
+
+// Once the ramp has its shape, the operator cleans up. First the ridges that
+// spilled round the ends of the blade are swept in to the middle and taken up
+// the ramp, then the corners are folded in along the sides, and last the
+// surface is graded from side to side.
+export function tidyPass(soil,plan,site,done){
+ const r=plan.ramp,end=r.run+LANDING,found=[];
+ const line=(s,l,turn,from,to,score,extra)=>{
+  const yaw=r.yaw+turn,sin=Math.sin(yaw),cos=Math.cos(yaw),hub=place(r,s,l),O=hub.x*cos-hub.z*sin,S=hub.x*sin+hub.z*cos;
+  found.push({yaw,o:O,turn,begin:S+from,end:S+to,m0:S,have:score,start:{x:hub.x+(from-BLADE.face)*sin,z:hub.z+(from-BLADE.face)*cos},length:to-from,score,...extra});
+ };
+ if(done.sweeps<9)for(let k=-9;k<=9;k++)for(let s=-3.5;s<=.01;s+=.5)for(const l of [-2.2,-1.6,-1,-.5,0,.5,1,1.6,2.2]){
+  const turn=k*.09,slant=Math.abs(turn)>.25;if(!slant&&Math.abs(turn)>.2||(slant?l*turn>0:Math.abs(l)>1))continue;
+  // A slanting sweep stops before the blade's corner reaches the ramp.
+  if(slant?s>-1.7*Math.sin(Math.abs(turn))-.2:s<-.01)continue;
+  const sin=Math.sin(r.yaw+turn),cos=Math.cos(r.yaw+turn),hub=place(r,s,l);let kg=0,from=null;
+  for(let d=.1;d<9;d+=.25){
+   let row=0;for(let u=-1.6;u<=1.61;u+=.4){const p={x:hub.x-d*sin+u*cos,z:hub.z-d*cos-u*sin},h=soil.looseHeight(p.x,p.z);if(h>.03)row+=h*(slant?Math.min(1,Math.max(0,Math.abs(across(r,p))-.9)):1)}
+   row*=.1*loose;if(row>4){kg+=row;from=-d}
+  }
+  if(from===null||kg<150)continue;
+  if(done.list.some(q=>q.slant===slant&&Math.abs(q.l-l)<(slant?.55:.9)&&Math.abs(q.turn-turn)<(slant?.5:.15)&&kg<q.kg*1.4))continue;
+  line(s,l,turn,from-.8,slant?.25:(end+.5)/Math.cos(turn),kg*(slant?.8:1)*(1-.3*Math.abs(turn)),{key:{slant,s,l,turn,kg},sweep:true});
+ }
+ found.sort((a,b)=>b.score-a.score);
+ // Then fold what trails from the corners in along the sides, slanting inward
+ // where something parked is in the way.
+ if(!found.length)for(const turn of [0,.12,.24,.36,.48])for(const side of [1,-1])for(const l of [2.8,2.4]){
+  if(done.tucks.includes(side))continue;
+  const a=-side*turn,sin=Math.sin(r.yaw+a),cos=Math.cos(r.yaw+a),hub=place(r,-1,side*l);let kg=0,from=null;
+  for(let d=-1;d<7;d+=.25)for(let u=-1.6;u<=1.61;u+=.4){const p={x:hub.x-d*sin+u*cos,z:hub.z-d*cos-u*sin},h=along(r,p)<0?soil.looseHeight(p.x,p.z):0;if(h>.03){kg+=h*.1*loose;from=-d}}
+  if(kg>40)line(-1,side*l,a,from-.8,(r.run+1)/Math.cos(a),-turn,{tuck:side,skim:true});
+ }
+ // Last, skim the surface: both edges, then the middle.
+ const skims=[1,-1,0];
+ if(done.skims<skims.length)line(0,skims[done.skims],0,-3.5,end+.5,0,{skim:true});
+ for(const f of found){
+  if(!turning(f.start,site.blocks)||!laneClear(f.start.x,f.start.z,f.yaw,f.length,site)||!even(soil,f.start,f.yaw,.45))continue;
+  if(f.tuck)done.tucks.push(f.tuck);else if(f.skim)done.skims++;else{done.sweeps++;done.list.push(f.key)}
+  return guided(r,f);
  }
  return null;
 }

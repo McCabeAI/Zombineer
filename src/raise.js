@@ -7,6 +7,7 @@ import {createOperator} from './operator.js';
 import {TRACK_YAW} from './digger.js';
 import {createGlide} from './glide.js';
 import {createBlade} from './blade.js';
+import {armAt,clash,vehicle} from './solids.js';
 
 // Raising ground. The player draws where and how high. The crew finds the
 // dirt, or takes it from where the player says, and the soil is only moved,
@@ -158,7 +159,10 @@ export function spilled(before,after,plan){
 // is how long the work really takes. Spread over frames with advance().
 export function rehearse(soil,plan,start,yard){
  const copy=createSoil(soil.layers),trial=prepare({...plan,source:{grown:0,pits:plan.source.pits.map(p=>({...p}))}},plan.busy);
- const blade=createBlade(copy),machine=createGlide({start,height:copy.height,loose:copy.looseHeight,blade});
+ const still=[...armAt({yaw:stowFor(plan),radius:3.3,height:1.28,curl:.31}),...yard.solids?.()??[]];
+ // It can no more swing through the excavator here than on the real job.
+ const into=p=>clash(vehicle('bulldozer',{...p,lift:0}),still)?.depth??0,free=(a,b)=>{const d=into(b);return d<=.02||d<=into(a)+1e-9};
+ const blade=createBlade(copy),machine=createGlide({start,height:copy.height,loose:copy.looseHeight,blade,free});
  const op=createOperator(copy,trial,yardFor(plan,yard));let time=0;
  return {advance(seconds){
   for(let t=0;t<seconds&&!op.done;t+=1/30){op.drive({machine,blade});machine.advance(1/30);time+=1/30;if(time>1500)break}
@@ -188,7 +192,7 @@ export function stowFor(plan){
  const all=[...plan.points,...plan.source.pits],side=all.reduce((s,p)=>s+p.x*Math.sin(TRACK_YAW)+p.z*Math.cos(TRACK_YAW),0);
  return TRACK_YAW+(side>0?Math.PI:0);
 }
-const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3}]}};
+const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3},...(yard.solids?.()??[]).filter(s=>s.r).map(s=>({x:s.x,z:s.z,yaw:0,w:1.8*s.r,d:1.8*s.r,h:s.hi}))]}};
 
 // Hands, shovels or the excavator: dig a load from the source, carry it over
 // and shake it out where the shape is lowest.

@@ -17,6 +17,8 @@ function plan(w,...args){
  const r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));
  assert.equal(p.error,undefined);return p;
 }
+// Loose dirt left lying behind the low end and off its corners.
+const scraps=(w,r)=>{let kg=0;for(let s=-5;s<-.3;s+=.25)for(let l=-4;l<=4;l+=.25){const q=place(r,s,l);kg+=w.soil.looseHeight(q.x,q.z)*.0625*1300}return kg};
 const dirt=w=>w.soil.looseKg-w.soil.dugKg+w.heap.kg;
 
 // The real machine in 3D, watched from start to finish.
@@ -26,7 +28,7 @@ test('a character pushes a mound into a ramp and drives up it',async()=>{
  const p=plan(w,3);assert.deepEqual([p.crew.name,p.crew.workers],['Bulldozer',1]);assert(p.crew.minutes>0);
  w.begin(p);w.setSpeed(0);assert(w.boarding);
  let n=0,load=0,high=0,slow=0,last=null;
- for(;(!w.job.done||w.boarding)&&n<6000;n++){
+ for(;(!w.job.done||w.boarding)&&n<15000;n++){
   await null;if(n%20===0)await new Promise(setImmediate);
   w.tick(1/30);d.tick(1/30);load=Math.max(load,d.load);
   const q=d.pose,at={x:d.spot.x,z:d.spot.z};
@@ -36,11 +38,14 @@ test('a character pushes a mound into a ramp and drives up it',async()=>{
   if(n%3===0){assert.deepEqual(faults(w.site),[],'step '+n);assert(Math.abs(dirt(w)-HEAP_KG)<.01)}
  }
  assert(w.job.done&&w.job.note==='',w.job.note);
- assert(w.job.passes>=4&&w.job.passes<=12);
+ assert(w.job.passes>=4&&w.job.passes<=22,w.job.passes+' passes');
  assert(load>4000&&slow<2.6,'a full blade slows it, '+slow);
  const h=crestHeight(w.soil,p.ramp);assert(Math.abs(h-.914)<.12,'it came out '+h+' m high');
  // The slope is even all the way, and the machine stood near the top of it.
  for(let s=.5;s<p.ramp.run;s+=.5)for(const l of [-1,0,1]){const q=place(p.ramp,s,l);assert(Math.abs(w.soil.height(q.x,q.z)-s*p.level/p.ramp.run)<.15)}
+ // The spilled ridges went in, and it is level from side to side.
+ assert(scraps(w,p.ramp)<300,Math.round(scraps(w,p.ramp))+' kg left lying about');
+ for(let s=.5;s<p.ramp.run;s+=.25){const y=[-1.25,-.5,0,.5,1.25].map(l=>{const q=place(p.ramp,s,l);return w.soil.height(q.x,q.z)});assert(Math.max(...y)-Math.min(...y)<.1,'uneven at '+s)}
  assert(high>.35,'it only got '+high+' m up');
 });
 
@@ -67,4 +72,22 @@ test('it works from other sides and at other heights, off screen',async()=>{
   for(let n=0;!w.job.done&&n<9000;n++){w.tick(.05);assert.deepEqual(faults(w.site),[])}
   assert.equal(w.job.note,'');assert(Math.abs(crestHeight(w.soil,p.ramp)-p.level)<.15,ft+' ft');
  }
+});
+
+test('the promised time takes boulders and the parked excavator into account',async()=>{
+ const spot=i=>({x:5.9*Math.sin(i*Math.PI/6),z:5.9*Math.cos(i*Math.PI/6)});let built=0;
+ for(const [i,k] of [[2,10],[3,7],[5,9],[9,1],[4,0]]){
+  const at=spot(i),{w}=await open();w.mound(20000,at);
+  const p=draw(w,3,{x:at.x+7*Math.sin(k*Math.PI/6),z:at.z+7*Math.cos(k*Math.PI/6)},at);if(p.error)continue;
+  const r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));if(p.error)continue;
+  w.begin(p);w.setSpeed(3);for(let n=0;!w.job.done&&n<9000;n++)w.tick(.05);
+  assert.equal(w.job.note,'');assert(Math.abs(crestHeight(w.soil,p.ramp)-p.level)<.15,i+'/'+k);built++;
+ }
+ assert(built>=3);
+});
+
+test('a long mound holds the same dirt as a round one',async()=>{
+ const {w}=await open();assert(w.mound(18500,{x:3.4,z:6},{x:7.4,z:6}));
+ assert(Math.abs(w.soil.looseKg-18500)<1);assert(Math.abs(dirt(w)-HEAP_KG)<1e-6);
+ assert(w.soil.height(5.4,6)>1&&w.soil.height(5.4,3.5)<.05);
 });
