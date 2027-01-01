@@ -126,7 +126,7 @@ function clearance(obstacles){
  };
 }
 
-function planTrip(car,target,moved=new Map(),walking=false){
+function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
  const origin=moved.get(car)??car;
  if(!inside(origin)||!inside(target))return null;
  const map=terrain(walking),{base,index,point,step}=map;
@@ -139,6 +139,7 @@ function planTrip(car,target,moved=new Map(),walking=false){
   const [width,length]=vehicleSizes[p.type];
   map.stamp(grid,{...box(x,z,yaw,width*.5,length*.5),vehicle:true},map.radius,0,obstacles);
  }
+ for(const b of extra)map.stamp(grid,b,map.radius,0,obstacles);
  const start=index(origin);
  if(!grid[start])return null;
  const snap=walking?1.5:10;
@@ -230,7 +231,26 @@ function planTrip(car,target,moved=new Map(),walking=false){
  if(!walking)route.clear=clearance(obstacles);
  return route;
 }
-return {planTrip};
+// The open grid point nearest to a place squeezed in beside something, with a
+// clear straight step between the two. Null when the place itself is blocked.
+function doorstep(p,walking=false,extra=[]){
+ if(!inside(p))return null;
+ const {base,index,point,step,obstacles,radius}=terrain(walking),k=index(p),c=point(k);
+ const near=[...obstacles,...extra.map(b=>({...b,pad:radius}))].filter(b=>dist(b,p)<b.rad+b.pad+2);
+ const open=(q)=>near.every(b=>distanceSquared(q,b)>=(b.pad-.06)**2);
+ if(!open(p))return null;
+ if(base[k]&&near.every(b=>distanceSquared(c,b)>=b.pad**2))return p;
+ let best=null,far=1.6;
+ for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
+  const q={x:c.x+i*step,z:c.z+j*step},d=dist(p,q);
+  if(d>=far||!inside(q)||!base[index(q)]||!near.every(b=>distanceSquared(q,b)>=b.pad**2))continue;
+  let clear=true;
+  for(let t=.1;t<1&&clear;t+=.1)clear=open(lerp(p,q,t));
+  if(clear){best=q;far=d}
+ }
+ return best;
+}
+return {planTrip,doorstep};
 }
 
 function surveyCity({walking,radius,stamp}){

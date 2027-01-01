@@ -8,7 +8,14 @@ import {journey} from './drive-motion.js';
 
 export const campBounds={west:-9,east:62,north:-68,south:18};
 // Half width and half depth of what people and trucks must go around.
-const solid={cottage:[2.7,2.2],tank:[1.5,1.5],mill:[2.4,2],garden:[2.7,2.1],well:[1,1],cargo:[1,.8],logs:[1.5,.8],fence:[1.6,.2],sign:[.3,.3],rock:[.9,.9]};
+// Measured from the models, up to head height.
+const solid={cottage:[2.67,2.48],tank:[2.45,1.65],mill:[2.45,3.1],pipe:[2.4,.65],garden:[3.96,2.95],well:[1.24,1.05],cargo:[1.22,1],logs:[1.48,.74],sign:[.8,.3]};
+const fences={3:2.51,4:3.31},size=p=>p.type==='fence'?[fences[p.variant],.2]:solid[p.type];
+export const PERSON=.48;
+// A conifer's skirt reaches the ground. A broad tree can be walked under.
+export const girth=p=>p.type==='rock'||p.type==='bush'?p.scale:p.type==='tree'?.48*p.scale:.95*p.scale;
+// The stacks and the pickup, as half widths and half depths.
+export const bulk={camp:[3.3,1.1],woods:[1.53,1.1],pickup:[1,2.5]};
 const trunk=new Set(['tree','pine','fir']);
 
 function survey(extra){
@@ -20,15 +27,15 @@ function survey(extra){
   }
   for(let z=north;z<=south;z+=2)for(const s of [-.5,0,.5])block(river(z)+width(z)*s,z,width(z)*.55);
   for(const p of places.slice(0,campPlaceCount)){
-   if(trunk.has(p.type))block(p.x,p.z,.48*p.scale);
-   else if(solid[p.type]){
-    const [w,d]=solid[p.type];
+   if(trunk.has(p.type)||p.type==='rock')block(p.x,p.z,walking?girth(p):.48*p.scale);
+   else if(size(p)){
+    const [w,d]=size(p);
     stamp({...box(p.x,p.z,p.yaw,w*p.scale,d*p.scale)},radius);
    }
   }
   for(let i=Math.floor((west-5)/TILE);i<=Math.floor((east+5)/TILE);i++)
    for(let j=Math.floor((north-5)/TILE);j<=Math.floor((south+5)/TILE);j++)
-    for(const p of regionChunk(i,j))if(trunk.has(p.type)||p.type==='rock')block(p.x,p.z,(p.type==='rock'?1:.48)*p.scale);
+    for(const p of regionChunk(i,j))if((trunk.has(p.type)||p.type==='rock'||walking&&p.type==='bush')&&!(walking&&makesWay(p)))block(p.x,p.z,walking?girth(p):(p.type==='rock'?1:.48)*p.scale);
   for(const b of extra(walking))stamp(b,radius);
  },{radius:2.75,stroll:1.3});
 }
@@ -36,12 +43,10 @@ function survey(extra){
 const {sin,cos,PI,hypot,min,max,floor}=Math;
 // A pickup's place at each end of the run. It faces the way out, so the
 // driver pulls past and backs in, with the bed towards the logs.
-const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
-export const stacks={camp:{x:-5.1,z:-20.9,yaw:.2},woods:{x:28,z:-43.9,yaw:0}};
-export const stops={camp:{x:1,z:-18,yaw:PI/2,turn:-1},woods:{x:28,z:-38,yaw:0,turn:1}};
-export const door=(p,side=1)=>ahead(p,.2,1.8*side),tail=p=>ahead(p,-3.15);
-// Where somebody stands to take a log from a stack or add one.
-export const front=p=>ahead(p,1.7);
+export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
+export const stacks={camp:{x:.6,z:-22.3,yaw:0},woods:{x:28,z:-44.7,yaw:0}};
+export const stops={camp:{x:1,z:-18,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1}};
+export const door=(p,side=1)=>ahead(p,.2,1.8*side);
 const SWING=5,point=({x,z})=>({x,z});
 function backing({x,z,yaw,turn}){
  const c={x:x+turn*SWING*cos(yaw),z:z-turn*SWING*sin(yaw)},points=[];
@@ -52,7 +57,7 @@ function backing({x,z,yaw,turn}){
  return {points,metres:SWING*PI/2};
 }
 const area=survey(walking=>[
- box(stacks.camp.x,stacks.camp.z,stacks.camp.yaw,3.2,.95),box(stacks.woods.x,stacks.woods.z,stacks.woods.yaw,1.2,1.15),
+ box(stacks.camp.x,stacks.camp.z,stacks.camp.yaw,...bulk.camp),box(stacks.woods.x,stacks.woods.z,stacks.woods.yaw,...bulk.woods),
  ...walking?Object.values(stops).map(p=>box(p.x,p.z,p.yaw,1.04,2.52)):[]]);
 
 // Leave straight, arrive straight, and round off every turn in between.
@@ -96,25 +101,44 @@ export function drive(to,topKph=130){
  return leg;
 }
 
-// Quickest way on foot, with the seconds an unloaded walk takes.
-const walks=new Map();
-function open(p){
- for(let r=0;r<=2;r+=.5)for(let i=0;i<(r?8:1);i++){
-  const q={x:p.x+r*sin(i*PI/4),z:p.z+r*cos(i*PI/4)},t=area.planTrip(q,{x:q.x+.01,z:q.z},undefined,true);
-  if(t)return q;
- }
+// Bushes, stones and flowers make way for the stacks and the truck.
+let lane;
+export function makesWay(p){
+ if(p.x<-12||p.x>40||p.z>-9||p.z<-50||trunk.has(p.type))return false;
+ lane??=['woods','camp'].flatMap(to=>drive(to).path.filter((_,i)=>i%8===0));
+ return hypot(p.x-stacks.camp.x,p.z-stacks.camp.z)<5.6||hypot(p.x-stacks.woods.x,p.z-stacks.woods.z)<4.4||lane.some(q=>hypot(p.x-q.x,p.z-q.z)<1.9);
 }
-export function walk(a,b){
- const id=[a.x,a.z,b.x,b.z].map(n=>n.toFixed(2)).join();
+
+// Quickest way on foot, with the seconds an unloaded walk takes. Null when
+// there is none. inWay lists people and falling trees to go around.
+const walks=new Map();
+export const clearSpot=p=>!!area.doorstep(p,true);
+export function walk(a,b,inWay=[]){
+ const id=[a.x,a.z,b.x,b.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join();
  if(walks.has(id))return walks.get(id);
- const path=[point(a)],from=open(a),trip=from&&area.planTrip(from,b,undefined,true);
- let seconds=0;
- const add=p=>{const d=hypot(p.x-path.at(-1).x,p.z-path.at(-1).z);if(d>.02)path.push(point(p));return d};
- if(from)seconds+=add(from)/1.3;
- if(trip){for(const p of trip.points.slice(1))path.push(point(p));seconds+=trip.seconds}
- seconds+=add(b)/1.3;
- if(path.length<2)path.push(point(b));
- const way={path,seconds,clear:!!trip};
+ let from=area.doorstep(a,true,inWay),trip=null;
+ const to=from&&area.doorstep(b,true,inWay);
+ const near=to&&hypot(from.x-to.x,from.z-to.z)<.01;
+ if(to&&!near){
+  trip=area.planTrip(from,to,undefined,true,inWay);
+  // Now and then a smoothed path clips a corner. Set off from a step aside.
+  for(let i=0;!trip&&i<8;i++){
+   const q=ahead({...from,yaw:i*PI/4},.5),half=ahead({...from,yaw:i*PI/4},.25);
+   if(area.doorstep(q,true,inWay)!==q||!area.doorstep(half,true,inWay))continue;
+   trip=area.planTrip(q,to,undefined,true,inWay);
+   if(trip)from=q;
+  }
+ }
+ const end=trip?trip.points.at(-1):to;
+ let way=null;
+ if((trip||near)&&hypot(end.x-to.x,end.z-to.z)<.02){
+  const path=[point(a)],steps=hypot(a.x-from.x,a.z-from.z)+hypot(b.x-to.x,b.z-to.z);
+  for(const p of [from,...trip?trip.points.slice(1):[],b])if(hypot(p.x-path.at(-1).x,p.z-path.at(-1).z)>.01)path.push(point(p));
+  if(path.length<2)path.push(point(b));
+  way={path,seconds:steps/1.3+(trip?trip.seconds:0)};
+ }
+ // Detours depend on who stands where, so only the common ways are kept.
+ if(walks.size>4000)walks.clear();
  walks.set(id,way);
  return way;
 }
