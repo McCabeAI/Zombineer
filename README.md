@@ -6,6 +6,14 @@ Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a
 
 This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. Regional trips remain estimates.
 
+## Iron Ridge excavator test
+
+Choose **Dig test** at Camp. Tap the survivor, the excavator, the gold dig target and the mint drop target. You can tap any ground between the dashed lines instead. The operator will hold a loaded bucket until you choose a spot. Tap **Repeat** to build a bigger pile. **Stop repeat** finishes the current bucket.
+
+Tap the mound or its weight, then tap a new site or the old cut. The bucket carries up to 1 m³ or 1,500 kg. Loose soil takes more space, so moving the first 1,500 kg pile again takes a 1,300 kg load and a final 200 kg. These are trial settings. Loose soil spreads down the sides of the pile and can slide into an adjacent hole.
+
+The tracks stay parked at the mine. **Focus** returns to the work area. Reset or exit discards the trial terrain and restores the original vehicle setup.
+
 ## Port dozer test
 
 Choose **Dozer test** at Camp. Tap the survivor, the bulldozer, then the gold arrows across the road. You can queue the push while the survivor boards. Watch the first burned wreck turn against the blade, catch the overturned car and press into the van. **Back up** reverses five metres. Try another approach or tap anywhere in the lit area to steer. Tapping well behind the dozer orders reverse. **Stop** brakes, and **Focus** restores the camera after a drag or zoom.

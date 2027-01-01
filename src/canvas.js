@@ -1,5 +1,7 @@
 import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {diggerModels} from './digger.js';
+import {soilPatch} from './soil-render.js';
 import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
@@ -23,7 +25,7 @@ import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
-const models={driver,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
 const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
@@ -138,12 +140,12 @@ export function canvasWorld(canvas){
     }
     if(s>6&&sprite.vent)dynamic.push({vent:offset(sprite.vent)});
   }
-  for(const p of scenery)if(!p.vehicle||!actors.moved.has(p))push(p);
+  for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
   if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
    for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
     for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
   items.sort((a,b)=>a.depth-b.depth);
-  if(actors.person||actors.moved.size)foreground=items;
+  if(actors.person||actors.moved.size||actors.dig)foreground=items;
   count=items.length;
   g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
   for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
@@ -152,6 +154,20 @@ export function canvasWorld(canvas){
     if(x>x0&&x<x1&&Math.abs(z-10)>2&&Math.abs(z-1)>3)dynamic.push({light:i+1,x,y:z*RISE});
   }
  }
+ const updateSoil=soilPatch();
+ let bed;
+ function drawSoil(g,site){
+   const geo=updateSoil(site.soil),ppm=21;
+   if(geo){
+     const {pixels,width,height,x,y}=raster(geo,0,ppm);
+     const c=bed?.c??sheet(width,height);
+     if(c.width!==width||c.height!==height){c.width=width;c.height=height}
+     c.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+     bed={c,x,y};
+   }
+   const {c,x,y}=bed;
+   g.drawImage(c,site.x-x/ppm,site.z*RISE-y/ppm,c.width/ppm,c.height/ppm);
+ }
  // Composite moving actors over the cached board. Repaint only the
  // foreground pixels overlapping an actor, e.g. a roof along its route.
  function drawActors(g,s){
@@ -159,7 +175,7 @@ export function canvasWorld(canvas){
   eachActor((pose,type,variant,footprint)=>{
    const pad=footprint?12:6;
    if(Math.abs(pose.x-cam.x)>w/(2*s)+pad||Math.abs(pose.z-cam.z)>h/(2*s*RISE)+pad+1+(pose.lift||0)*RUN/RISE)return;
-   const depth=type==='tornSoil'?-Infinity:footprint?pose.z+Math.cos(pose.yaw)*footprint[2]*pose.scale:pose.z;
+   const depth=pose.depth??(type==='tornSoil'?-Infinity:footprint?pose.z+Math.cos(pose.yaw)*footprint[2]*pose.scale:pose.z);
    visible.push({pose,type,variant,footprint,depth});
   });
   visible.sort((a,b)=>a.depth-b.depth);
@@ -190,7 +206,7 @@ export function canvasWorld(canvas){
   }
  }
  function paint(t){
-  const active=actors.person!==null||actors.moved.size>0;
+  const active=actors.person!==null||actors.moved.size>0||!!actors.dig;
   if(repaint){renderBase();repaint=false}
   else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
   hadActors=active;
@@ -204,6 +220,7 @@ export function canvasWorld(canvas){
   g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
   if(active&&s>=.85){
    g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
+   if(actors.dig)drawSoil(g,actors.dig);
    drawActors(g,s);
   }
   g.setTransform(dpr,0,0,dpr,0,0);

@@ -1,10 +1,16 @@
 // A temporary driving session overlays the original fleet. Vehicle identity
 // is the key, so leaving the test restores the exact original arrangement.
-export const actors={person:null,moved:new Map(),scenery:null};
+export const actors={person:null,moved:new Map(),scenery:null,dig:null};
 
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
 export function simulatedWild(item){
+ const site=actors.dig;
+ if(site){
+  const x=item.x-site.x,z=item.z-site.z;
+  if(Math.hypot(x,z)<10.5)return true;
+  if(Math.abs(x)<10.5&&z>0&&z<18&&['tree','pine','fir'].includes(item.type))return true;
+ }
  if(!actors.scenery)return false;
  for(const p of actors.scenery.keys())
   if(p.x===item.x&&p.z===item.z&&p.type===item.type)return true;
@@ -23,6 +29,9 @@ export function eachActor(draw){
   const width=rock?1:broad?2.45:2;
   if(pose.loose)draw(item,'tornSoil',rock?0:1,[1,.93,0]);
   draw(pose,type,variant,[width,Math.max(width,reach+.84),reach]);
+ }
+ if(actors.dig)for(const part of actors.dig.parts){
+  if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.

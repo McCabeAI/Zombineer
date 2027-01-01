@@ -43,7 +43,7 @@ function setup(t){
  return {events,hits,frames,trial,touches};
 }
 
-function openPort(t){
+function openTrial(t,kind='dozer'){
  t.after(()=>el('leave-drive').onclick());
  const {canvas,field,touches}=surfaces(t);
  const node=()=>({dataset:{},setAttribute(){},getAttribute(){},classList:{add(){},remove(){}}});
@@ -53,7 +53,7 @@ function openPort(t){
  let dims;
  const trial=drivingTest(()=>dims,()=>cycle,()=>{});
  const cycle=controller(canvas,(cam,name,w,h)=>{dims={cam,name,w,h}},trial.tap,trial);
- el('test-dozer').onclick();
+ el('test-'+kind).onclick();
  // The browser delivered the touch to the field instead of its button.
  // Use the half-size preview above and allow a little drift at release.
  function tap(x,y){
@@ -62,13 +62,13 @@ function openPort(t){
   contact.clientX+=3;contact.clientY+=2;
   touches.touchmove({changedTouches:[contact]});
   touches.touchend({changedTouches:[contact]});
-  return el('dozer-state').textContent;
+  return el(kind+'-state').textContent;
  }
  return {el,tap,trial};
 }
 
 test('a map tap on the operator selects once, boards by the cab and queues the push',t=>{
- const {el,tap,trial}=openPort(t);
+ const {el,tap,trial}=openTrial(t);
  assert.equal(tap(195,494),'Tap the survivor');
  assert.equal(tap(104,505),'Tap the bulldozer');
  assert.match(el('dozer-detail').textContent,/Survivor selected/);
@@ -81,7 +81,7 @@ test('a map tap on the operator selects once, boards by the cab and queues the p
 });
 
 test('the operator badge, boots and gold ring work with the check and either side of the dozer ring',t=>{
- const {el,tap}=openPort(t);
+ const {el,tap}=openTrial(t);
  for(const [x,y,u,v] of [[104,484,269,512],[104,531,121,512],[85,531,195,448]]){
   assert.equal(tap(x,y),'Tap the bulldozer');
   assert.equal(tap(u,v),'Boarding');
@@ -140,4 +140,26 @@ test('finger drift keeps the first contact, while drags, pinches and cancels nev
  trial.active=false;
  finger('pointerdown');finger('pointermove',162,456);finger('pointerup',162,456);
  assert.equal(hits.length,3);
+});
+
+test('direct field taps can queue a dig during boarding and reload the new pile',t=>{
+ const {el,tap,trial}=openTrial(t,'dig');
+ const run=()=>{for(let i=0;i<66;i++)trial.tick(.1)};
+ assert.equal(tap(195,383),'Tap the survivor');
+ assert.equal(tap(271,401),'Tap the excavator');
+ assert.equal(tap(195,365),'Tap soil to dig');
+ assert.equal(tap(90,426),'Tap where to dump');
+ assert.equal(tap(300,426),'Reaching');
+ run();
+ assert.equal(el('dig-load').textContent,'1.5 t loose');
+ assert.equal(tap(300,415),'Tap where to dump');
+ run();
+ assert.equal(el('dig-load').textContent,'1.3 t loaded');
+ tap(195,383);
+ assert.match(el('dig-detail').textContent,/between the dashed rings/);
+ tap(90,426);run();
+ assert.equal(el('dig-load').textContent,'1.5 t loose');
+ el('dig-reset').onclick();
+ assert.equal(el('dig-state').textContent,'Tap the survivor');
+ assert.equal(el('dig-load').textContent,'');
 });

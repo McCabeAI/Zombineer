@@ -1,0 +1,134 @@
+import {createSoil,REACH_MIN,REACH_MAX,BUCKET_KG} from './soil.js';
+
+const polar=({x,z})=>({yaw:Math.atan2(x,z),radius:Math.hypot(x,z)});
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const mix=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t*t*(3-2*t);
+const rest={yaw:-1.4,radius:4.3,height:.35,curl:.29};
+function reachable(p){
+ const r=p&&Math.hypot(p.x,p.z);
+ return r>=REACH_MIN-1e-7&&r<=REACH_MAX+1e-7;
+}
+
+// One job moves a bucket, never a copy of a pile. Retain the load while
+// waiting for a destination, then account for each batch until it lands.
+export function excavation(){
+ const soil=createSoil();
+ const state={soil,phase:'idle',arm:{...rest},bucket:0,air:0,fall:[],last:null,repeat:false,
+  from:null,to:null,stopped:false,notice:'',scoop,send,advance,again};
+ let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload;
+ const top=p=>soil.height(p.x,p.z);
+ function begin(phase,seconds,end){
+  state.phase=phase;start={...state.arm};duration=seconds;time=0;
+  finish={...start,...end};turn=wrap(finish.yaw-start.yaw);
+ }
+ function scoop(p,repeat=false){
+  if(state.phase!=='idle'||!reachable(p))return false;
+  sourceMass=soil.loose(p.x,p.z);
+  if(!repeat)looseOnly=sourceMass>.01;
+  state.stopped=false;
+  state.from=p;state.to=null;state.notice='';
+  const a=polar(p);
+  begin('aim',.45+.31*Math.abs(wrap(a.yaw-state.arm.yaw)),
+   {...a,radius:Math.min(a.radius+.52,REACH_MAX),height:top(p)+.08,curl:.08});
+  return true;
+ }
+ function send(p){
+  if(!state.from||state.to||!reachable(p))return false;
+  if(top(p)>2.55){state.notice='Pile too high · Choose a lower spot';return false}
+  state.to=p;state.notice='';
+  if(state.phase==='hold')swing();
+  return true;
+ }
+ function again(){
+  if(!state.last||state.phase!=='idle'||state.stopped)return false;
+  const {from,to}=state.last;
+  if(top(to)>2.55){state.notice='Pile too high · Choose a lower spot';state.repeat=false;return false}
+  return scoop(from,true)&&send(to);
+ }
+ function swing(){
+  const a=polar(state.to);
+  height=Math.max(1.65,top(state.to)+1.42);
+  const load=state.bucket/BUCKET_KG;
+  begin('swing',(.46+.35*Math.abs(wrap(a.yaw-state.arm.yaw)))*(1+.22*load),
+   {...a,height,curl:1});
+ }
+ function next(){
+  const {from,to}=state;
+  if(state.phase==='aim'){
+   begin('cut',.57,{...polar(from),height:top(from)-.23,curl:.52});
+  }else if(state.phase==='cut'){
+   state.bucket=soil.scoop(from.x,from.z,looseOnly);
+   if(!state.bucket){
+    state.notice=looseOnly?'Pile cleared':'At digging limit · Pick a new cut';
+    state.repeat=false;state.stopped=true;state.from=state.to=null;
+    begin('park',.52,{height:1.5,curl:.3});
+   }else{
+    begin('lift',.48+.24*state.bucket/BUCKET_KG,{height:Math.max(1.85,top(from)+1.6),curl:1});
+   }
+  }else if(state.phase==='lift'){
+   if(to)swing();else state.phase='hold';
+  }else if(state.phase==='swing'){
+   ground=top(to);payload=state.bucket;
+   begin('tip',.52+Math.sqrt(2*(height-ground)/9.81),{curl:0});
+  }else if(state.phase==='tip'){
+   const left=soil.loose(from.x,from.z);
+   state.last={from,to,kg:payload,pile:soil.loose(to.x,to.z),left,depth:soil.depth(from.x,from.z)};
+   // Don't loop on soil slumping back into the source or merged heaps.
+   if(looseOnly&&left<.01||left>.01&&left>=sourceMass-.01){
+    state.stopped=true;state.repeat=false;
+    state.notice=left<.01?'Pile cleared · Tap a new source':'Soil runs back · Choose a new spot';
+   }
+   state.from=state.to=null;
+   // Lift clear of the new heap so its crest is visible and tappable.
+   const rear=to.z< -1.9&&Math.abs(to.x)<3.2;
+   const yaw=rear?(to.x<0?1.85:-1.85):state.arm.yaw;
+   begin('park',rear?.93:.52,{yaw,radius:3.3,height:Math.max(1.28,top(to)+1),curl:.31});
+  }else if(state.phase==='park'){
+   state.phase='idle';
+   if(state.repeat)again();
+  }
+ }
+ function pour(){
+  // Four releases with independent ballistic flight times. The visible
+  // fragments in each batch divide one fourth of the payload.
+  const fall=Math.sqrt(2*(height-ground)/9.81);
+  state.fall.length=0;
+  for(let i=0;i<4;i++){
+   const t=time-.24-.09*i;
+   if(t<0)continue;
+   const kg=payload/4;
+   if(i>=released)released++;
+   if(t>=fall){
+    if(i>=landed){
+     soil.dump(state.to.x,state.to.z,kg);landed++;
+    }
+   }else for(let j=0;j<4;j++){
+    const a=i*2.4+j*1.57,r=.11+t*(.18+.13*j);
+    state.fall.push({x:state.to.x+Math.cos(a)*r,z:state.to.z+Math.sin(a)*r,
+     lift:height-4.905*t*t+.07*j,scale:(.82+.12*j)*Math.cbrt(payload/BUCKET_KG)});
+   }
+  }
+  state.bucket=payload*(4-released)/4;
+  state.air=payload*(released-landed)/4;
+ }
+ let released=0,landed=0;
+ function advance(dt){
+  while(dt>0&&state.phase!=='idle'&&state.phase!=='hold'){
+   const step=Math.min(dt,duration-time);dt-=step;
+   time+=step;
+   const t=ease(time/duration),arm=state.arm;
+   arm.yaw=start.yaw+turn*t;
+   for(const k of ['height','radius','curl'])arm[k]=mix(start[k],finish[k],t);
+   if(state.phase==='aim'||state.phase==='swing'){
+    const peak=state.phase==='aim'?2.35:3.08;
+    arm.height+=Math.max(0,peak-(start.height+finish.height)/2)*4*t*(1-t);
+   }
+   if(state.phase==='tip'){
+    arm.curl=1-ease(Math.min(1,time/.45));pour();
+   }
+   if(time>=duration){released=landed=0;next()}
+  }
+ }
+ return state;
+}

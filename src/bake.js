@@ -83,6 +83,7 @@ export function raster(geo,yaw,ppm=42,axis='',angle=0,pose){
   const xyz = geo.attributes.position.array;
   if(!xyz.length)return {pixels:new Uint8ClampedArray(4),width:1,height:1,x:0,y:0};
   const normals=geo.attributes.normal.array, colors=geo.attributes.color.array;
+  const graded=geo.attributes.color.itemSize===4;
   const indices=geo.index.array;
   const camera=new Float32Array(xyz.length), sun=new Float32Array(xyz.length);
   const lamps=new Float32Array(xyz.length);
@@ -135,11 +136,21 @@ export function raster(geo,yaw,ppm=42,axis='',angle=0,pose){
       direct*=1-shade*.87;
       shine=(lamps[a+2]*u+lamps[b+2]*v+lamps[c+2]*w)*direct*.12;
     }
-    // The kit has a flat pigment per primitive, with interpolated normals.
-    pixels[4*p]=gamma[Math.min(4095,4095*(colors[a]*(fill+direct*.89)+shine))|0];
-    pixels[4*p+1]=gamma[Math.min(4095,4095*(colors[a+1]*(fill*.955+direct*.787)+shine*.91))|0];
-    pixels[4*p+2]=gamma[Math.min(4095,4095*(colors[a+2]*(fill*.895+direct*.63)+shine*.72))|0];
-    pixels[4*p+3]=255;
+    // Kit solids have a flat pigment. The graded terrain uses vertex RGBA,
+    // including the fade into the existing ground outside the excavation.
+    let r=colors[a],g=colors[a+1],blue=colors[a+2],alpha=1;
+    if(graded){
+      const i=a/3*4,j=b/3*4,k=c/3*4;
+      const grain=.8+.18*((Math.imul(p^Math.imul(p,p)>>>6,0x6c8e9cf5)>>>24)/255);
+      r=grain*(u*colors[i]+v*colors[j]+w*colors[k]);
+      g=grain*(u*colors[i+1]+v*colors[j+1]+w*colors[k+1]);
+      blue=grain*(u*colors[i+2]+v*colors[j+2]+w*colors[k+2]);
+      alpha=u*colors[i+3]+v*colors[j+3]+w*colors[k+3];
+    }
+    pixels[4*p]=gamma[Math.min(4095,4095*(r*(fill+direct*.89)+shine))|0];
+    pixels[4*p+1]=gamma[Math.min(4095,4095*(g*(fill*.955+direct*.787)+shine*.91))|0];
+    pixels[4*p+2]=gamma[Math.min(4095,4095*(blue*(fill*.895+direct*.63)+shine*.72))|0];
+    pixels[4*p+3]=255*alpha;
   });
   contact(scene,pixels,ppm);
   return {pixels,width,height,x,y};

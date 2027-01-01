@@ -1,5 +1,7 @@
 import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {diggerModels} from './digger.js';
+import {soilPatch,groundOpening} from './soil-render.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
 import {market} from './rural-store.mjs';
@@ -19,7 +21,7 @@ import {scenery,extras} from './scenery.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={driver,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={driver,...diggerModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
@@ -63,6 +65,26 @@ export function world(canvas){
  shade.receiveShadow=true;
  ground.add(shade);
  scene.add(ground);
+ const opening=groundOpening(m.ground,m.shade),updateSoil=soilPatch();
+ let bed;
+ function drawSoil(site){
+   opening(site);
+   if(bed)bed.visible=!!site;
+   if(!site)return;
+   const geo=updateSoil(site.soil);
+   if(!geo)return;
+   if(!bed){
+     // Reuse the same light and grain as the machinery. Alpha is confined
+     // to the falloff at the edge. Draw it before contact shadows.
+     const mat=m.solid.clone();
+     mat.onBeforeCompile=m.solid.onBeforeCompile;
+     Object.assign(mat,{side:T.FrontSide,transparent:true,alphaTest:.01});
+     bed=new T.Mesh(geo,mat);
+     bed.receiveShadow=true;bed.renderOrder=-1;scene.add(bed);
+   }
+   // Keep the apron between the map and the contact shadows at .016 m.
+   bed.position.set(site.x,.008,site.z);
+ }
  const chunks=new ChunkCache(500,regionChunk),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
  const spot=softSpot();
  const ao=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
@@ -150,7 +172,7 @@ export function world(canvas){
       ao.setMatrixAt(ao.count++,contact);
     }
    }
-   for(const place of scenery)if(!place.vehicle||!actors.moved.has(place))add(place,false);
+   for(const place of scenery)if(!actors.dig?.hidden?.has(place)&&(!place.vehicle||!actors.moved.has(place)))add(place,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))if(!simulatedWild(item))add(item,true);
@@ -200,7 +222,7 @@ export function world(canvas){
        mobile.push({mesh,contact});
      }
      const {mesh,contact}=mobile[count++];
-     mesh.visible=contact.visible=true;mesh.geometry=geo;
+     mesh.visible=true;mesh.geometry=geo;
      // Trees pivot at their roots. Preserve the original branch orientation
      // relative to the fall direction even when the trunk starts to tip.
      mesh.scale.setScalar(s);
@@ -208,6 +230,7 @@ export function world(canvas){
      if(twist)mesh.rotateY(twist);
      mesh.position.set(x,pivot*s+lift,z);mesh.translateY(-pivot*s);
      const [w,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
+     contact.visible=w>0&&d>0;
      const size=1/(1+.09*lift);
      contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.y=yaw;
      contact.scale.set(w*s*size,1,d*s*size);contact.material.opacity=ao.material.opacity*size*size;
@@ -215,6 +238,7 @@ export function world(canvas){
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }
  function paint(t){
+   drawSoil(actors.dig);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
     mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');
