@@ -61,10 +61,15 @@ const jobs={
 for(const [name,plan] of Object.entries(jobs))test('nothing overlaps while '+name,async()=>{const g=await open();work(g,plan(g.w))});
 
 test('nothing overlaps while the player drives the bulldozer through the work',async()=>{
- const g=await open();await g.d.bring();let n=0;
+ const g=await open();await g.d.bring();let n=0,tows=0;
  const spots=[[-3,8],[-7,2],[5,5],[-9,-4],[0,7],[8,0],[6.5,10.6],[10,9]];
  const p=planRaise(g.w.soil,wall(),2,null,'all',no,true);
- work(g,p,i=>{if(i%90===0){const s=spots[Math.min(n++,spots.length-1)];g.d.order({x:x+s[0],z:z+s[1]})}});
+ work(g,p,i=>{if(i%90===0){const s=spots[Math.min(n++,spots.length-1)];g.d.order({x:x+s[0],z:z+s[1]})}
+  // Left stuck in a pit under the arm, it holds the crew up until the player
+  // does what the message asks and moves it.
+  if(g.w.held>7&&g.d.pose.stuck&&i>700){g.d.tow();tows++}
+ });
+ assert(tows<3,'towed '+tows+' times');
 });
 
 test('a save with the bulldozer inside the excavator is pulled apart when it loads',async()=>{
@@ -99,4 +104,17 @@ test('a browser that will not even let storage be named still opens the game',as
  Object.defineProperty(globalThis,'indexedDB',{configurable:true,get(){throw Error('blocked')}});
  try{assert.equal(await openStorage(),null)}
  finally{if(was)Object.defineProperty(globalThis,'indexedDB',was);else delete globalThis.indexedDB}
+});
+
+test('the people who pack walk on, keep out from under the bucket, pack each load and walk off',async()=>{
+ const g=await open(),p=planRaise(g.w.soil,wall(),3,null,'all',no,true);let far=0,last=null,inside=0,start=null;
+ work(g,p,()=>{
+  const now=g.w.space.gang;start??=now;
+  if(last)now.forEach((q,i)=>{far=Math.max(far,Math.hypot(q.x-last[i].x,q.z-last[i].z))});last=now;
+  if(now.some(q=>p.points.some(s=>Math.hypot(s.x-q.x,s.z-q.z)<1.25)))inside++;
+ });
+ assert(far<.6,'nobody jumps: '+far);assert(inside>60,'they go in to pack: '+inside);
+ for(let i=0;i<900;i++){g.w.tick(.05);clear(g.w.site)}
+ assert.equal(g.w.space.gang.length,2,'nobody vanishes');
+ for(const q of [...start,...g.w.space.gang])assert(Math.hypot(q.x,q.z)>11,'they come from and go back to the side');
 });

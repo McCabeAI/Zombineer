@@ -5,8 +5,8 @@ import {WALK as pace,STRIDE} from './pace.js';
 const turns=[0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.75,-1.75];
 export const standby={x:9.9,z:12.2,yaw:-2.4};
 // `space` knows where the solid things are. They go round those, always.
-export function createHand(soil,from=standby,space=null){
- const person={type:'driver',scale:1,variant:0,x:from.x,z:from.z,yaw:from.yaw??standby.yaw,lift:0};
+export function createHand(soil,from=standby,space=null,who=null){
+ const person=who??{type:'driver',scale:1,variant:0,x:from.x,z:from.z,yaw:from.yaw??standby.yaw,lift:0};
  let to=null,after=null,stride=0,spent=0,bias=0,path=null,wait=0;
  // The nearest heading to straight there that stays on easy ground. Keeps to
  // the side it started round, and after a while just climbs through.

@@ -30,17 +30,17 @@ function backing({x,z,yaw,turn}){
  const c={x:x+turn*SWING*cos(yaw),z:z-turn*SWING*sin(yaw)},points=[];
  for(let i=12;i>=0;i--){
   const a=yaw+turn*i/12*PI/2;
-  points.push({x:c.x-turn*SWING*cos(a),z:c.z+turn*SWING*sin(a),speed:2.1,offroad:true,avoiding:false});
+  points.push({x:c.x-turn*SWING*cos(a),z:c.z+turn*SWING*sin(a),speed:2.6,offroad:true,avoiding:false});
  }
  return {points,metres:SWING*PI/2};
 }
 function line(from,end,yaw,moved){
  const trip=roads().planTrip(ahead(from,3),ahead({...end,yaw},-5),moved);
  if(!trip)return null;
- const raw=[from,...trip.points,{...end,speed:2.1,offroad:true}],points=[{x:from.x,z:from.z,speed:2.1}];
+ const raw=[from,...trip.points,{...end,speed:4.2,offroad:true}],points=[{x:from.x,z:from.z,speed:4.2}];
  for(let i=1;i<raw.length;i++){
   const a=raw[i-1],b=raw[i],n=Math.ceil(gap(a,b)/.5);
-  for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,speed:b.speed??2.1,offroad:b.offroad??true,avoiding:false});
+  for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,speed:b.speed??4.2,offroad:b.offroad??true,avoiding:false});
  }
  for(let pass=0;pass<50;pass++)for(let i=2;i<points.length-3;i++){
   const a=points[i-1],b=points[i],c=points[i+1];

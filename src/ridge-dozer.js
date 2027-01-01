@@ -6,7 +6,7 @@ import {createGlide} from './glide.js';
 import {createBlade,BLADE} from './blade.js';
 import {ridge,speeds} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
-import {clash,freeSpot,scenery,vehicle} from './solids.js';
+import {CLIMB,clash,freeSpot,scenery,vehicle} from './solids.js';
 
 // The bulldozer at Iron Ridge. It lives in the saved world like the ground.
 // 3D physics loads only when it has to move or the soil under it does.
@@ -40,7 +40,7 @@ export function createRidgeDozer(site=ridge){
  const clear=p=>freeSpot(body,p,others(),{ok:q=>q.x>pad.west&&q.x<pad.east&&q.z>pad.north&&q.z<pad.south})??p;
  // A shade bigger than life, because thirty thousand pounds sinks in a little.
  const near=()=>[...scenery({...site.site,dozer:machine}).filter(s=>s.r&&Math.abs(s.x)<20&&Math.abs(s.z)<20),
-  ...around().filter(s=>s.lo<3.2&&s.of!=='heap').map(s=>s.r?{...s,r:s.r+.15}:s)];
+  ...around().map(s=>s.of==='excavator'&&s.r?{...s,lo:s.lo-CLIMB}:s).filter(s=>s.lo<3.2&&s.of!=='heap').map(s=>s.r?{...s,r:s.r+.15}:s)];
  const driven=()=>!!site.job?.dozer&&!site.job.done;
  dozer.ready=site.ready.then(async()=>{
   const {world}=site;

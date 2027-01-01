@@ -54,7 +54,12 @@ export function overlaps(list,slack=.05){
  return found;
 }
 
-export const person=(p,of=p)=>[ball(of,p.x,p.z,PERSON,p.lift||0,(p.lift||0)+1.75)];
+export const person=(p,of=p)=>[{...ball(of,p.x,p.z,PERSON,p.lift||0,(p.lift||0)+1.75),who:true}];
+// How far a bulldozer can rise on fresh dirt while something hangs over it.
+export const CLIMB=.9;
+// Nobody stands under a boom or a loaded bucket, however high it is. Counting
+// the arm as reaching the ground keeps people out from under it.
+export const overhead=list=>list.map(s=>s.of==='excavator'&&s.r?{...s,lo:-9,over:true}:s);
 export function vehicle(type,p,of=type){
  const [w,d]=vehicleSizes[type],y=p.lift||0;
  if(type==='bulldozer')return [box(of,p,1.78,.35,y,y+1.35,2.4),box(of,p,1.48,2.3,y,y+1.35,-.2),box(of,p,1.05,1.9,y,y+2.2,-.3),box(of,p,1.05,1,y,y+2.9,-1.2)];
