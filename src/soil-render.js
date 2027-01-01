@@ -82,6 +82,12 @@ export function soilPatch(){
     const strata=Math.sin(h*13+f.edge*.8),tone=(.84+.21*strata+f.fleck*.22)*Math.max(.16,1+h*.9);
     red=mix(red,.36*tone,below);green=mix(green,.151*tone,below);blue=mix(blue,.059*tone,below);
    }
+   // Packed earth shows the layers it was built in.
+   const built=clamp((h-fill[k])*9);
+   if(built){
+    const tone=(.9+.13*Math.sin(h*42)+f.fleck*.14)*(.8+.2*clamp(h));
+    red=mix(red,.43*tone,built);green=mix(green,.2*tone,built);blue=mix(blue,.083*tone,built);
+   }
    if(loose){
     // Loose, dark spoil. The toe of a sliding heap can cross the apron.
     const tone=(.54+.63*clamp(h*1.15))*(1+f.fleck*.81+f.grain*.33);
@@ -95,6 +101,8 @@ export function soilPatch(){
    const run=2*soil.step,len=Math.hypot(nx,run,nz);
    nx/=len;nz/=len;
    let ny=run/len;
+   // Its steep sides read darker than its top.
+   const side=1-.5*clamp((h-fill[k])*9)*clamp(1.6*(1-ny));if(side<1)c.setXYZ(k,red*side,green*side,blue*side);
    // Broken clods catch more light than the compacted apron. Vary only the
    // surface normals so the visible mound and bucket always meet at grade.
    if(h>0){

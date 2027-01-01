@@ -2,6 +2,7 @@ import {BUCKET_KG,REACH_MIN,REACH_MAX,NATIVE_DENSITY,LOOSE_DENSITY} from './soil
 import {planBank,landingPoint} from './bank.js';
 import {excavation} from './excavation.js';
 
+const TRUCK_LOAD=11000;
 export const depths=[1,2,3,5,7];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const radial=p=>Math.hypot(p.x,p.z);
@@ -50,7 +51,7 @@ export function assignment(kg,haul,tools){
  return options.sort((a,b)=>a.minutes-b.minutes)[0];
 }
 
-export function planDig(soil,cells,ft,bank=null,tools='all'){
+export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
  const depth=ft*.3048,points=[];
  let kg=0,x=0,z=0;
  for(const p of cells.values()){
@@ -62,7 +63,18 @@ export function planDig(soil,cells,ft,bank=null,tools='all'){
  if(!kg)return {error:cells.size?'Already at this depth':'Draw between the rings',points,kg};
  const center={x:x/kg,z:z/kg};
  const plan={kg,depth,points,center,graded:points.some(p=>p.grade!==undefined)};
- planBank(soil,plan,bank);
+ const away=bank&&Math.hypot(bank.x,bank.z)>8.2&&tools==='all';
+ if(!away)planBank(soil,plan,bank);
+ // No room for the pile, or the player wants it gone: the truck takes it.
+ if(truck&&tools==='all'&&(away||plan.error&&!bank)){
+  const haul=truck(plan,'out');
+  if(haul){
+   const trips=haul.trips=Math.ceil(kg/TRUCK_LOAD);
+   const base=assignment(kg,4,'all');
+   return {...plan,error:undefined,stackedKg:0,to:haul.spot,radius:1.5,haul,crew:{name:'Excavator',workers:2,minutes:base.name==='Excavator'?base.minutes+trips*haul.minutes:16+Math.ceil(kg/BUCKET_KG)*.5+trips*haul.minutes}};
+  }
+  if(away)plan.error='No way in for the truck. Choose a closer spot.';
+ }
  if(plan.error)return plan;
  const {to}=plan;
  const haul=points.reduce((s,p)=>s+distance(p,to),0)/points.length;
@@ -71,7 +83,7 @@ export function planDig(soil,cells,ft,bank=null,tools='all'){
 
 // A crew finishes nearby nodes together. Never teleport a scoop from a
 // disconnected mark or remove soil outside the painted columns.
-export function startDig(soil,plan,saved=null){
+export function startDig(soil,plan,saved=null,truck=null){
  if(!plan.crew||plan.error)throw Error('Dig requires a valid plan');
  const manual=plan.crew.name!=='Excavator';
  // A resumed job skips finished columns. Its last check catches any slides.
@@ -96,8 +108,9 @@ export function startDig(soil,plan,saved=null){
   load=mass;
   return mass;
  }
- const machine=state.machine=excavation(soil,take);
+ const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined):excavation(soil,take);
  function next(){
+  state.waiting=false;
   if(state.stopped){state.done=true;return}
   // The previous drop can settle old fill back into a finished column.
   // Recheck grade and trim it, but never loop on a collapsing slope.
@@ -111,7 +124,12 @@ export function startDig(soil,plan,saved=null){
    const d=square(p,last);
    if(d<best){best=d;from=p}
   }
-  last=from;to=landingPoint(soil,plan);
+  if(truck){
+   to=plan.haul.spot;
+   // A full truck goes, and the excavator waits for it to come back.
+   if(!truck.room(BUCKET_KG)){truck.leave();state.waiting=true;return}
+  }else to=landingPoint(soil,plan);
+  last=from;
   if(!to){state.note='Pile full. Choose a new spot.';state.done=true;return}
   load=0;
   if(!manual){
@@ -123,6 +141,7 @@ export function startDig(soil,plan,saved=null){
  }
  function advance(dt){
   if(state.done)return;
+  if(state.waiting)return next();
   if(!manual){
    machine.advance(dt);
    if(machine.phase!=='idle')return;

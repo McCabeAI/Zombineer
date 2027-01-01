@@ -7,7 +7,8 @@ export const NODE=.25,TILE_NODES=64;
 const CELLS=TILE_NODES**2;
 // A tenth of a millimetre stores every preset depth exactly and reaches
 // 21 ft in either direction from the original surface.
-const UNIT=10000,MAX=65535;
+// Firm earth built up above it is a negative cut, down to -10 ft.
+const UNIT=10000,MAX=65535,HALF=32768;
 const mod=(a,n)=>((a%n)+n)%n;
 export const tileKey=(tx,tz)=>'ground/'+tx+','+tz;
 export const nodeAt=metres=>Math.round(metres/NODE);
@@ -71,7 +72,7 @@ export function createWorld(storage=null){
    if(!(tile instanceof Uint16Array)||tile.length!==CELLS*2)throw Error('Damaged ground tile');
    overlap(x0,z0,size,tx,tz,(n,m)=>{
     if(tile[m]||tile[m+CELLS])found=true;
-    cut[n]=tile[m]/UNIT;fill[n]=tile[m+CELLS]/UNIT;
+    cut[n]=(tile[m]<<16>>16)/UNIT;fill[n]=tile[m+CELLS]/UNIT;
    });
   });
   return found?{cut,fill}:null;
@@ -89,7 +90,7 @@ export function createWorld(storage=null){
    const key=tileKey(tx,tz),old=data.get(key),tile=old?old.slice():new Uint16Array(CELLS*2);
    let changed=false;
    overlap(x0,z0,size,tx,tz,(n,m)=>{
-    const c=Math.min(MAX,Math.round(cut[n]*UNIT));
+    const c=Math.max(-HALF,Math.min(HALF-1,Math.round(cut[n]*UNIT)))&MAX;
     if(tile[m]!==c||tile[m+CELLS]!==top[n]){tile[m]=c;tile[m+CELLS]=top[n];changed=true}
    });
    if(!changed)return;
@@ -117,8 +118,9 @@ export function openStorage(factory=globalThis.indexedDB,wait=3000){
   const timer=setTimeout(()=>resolve(null),wait);
   const done=value=>{clearTimeout(timer);resolve(value)};
   try{
-   const ask=factory.open('zombineer-world',1);
-   ask.onupgradeneeded=()=>ask.result.createObjectStore('world');
+   const ask=factory.open('zombineer-world',2);
+   // Version 2 lets a cut go below zero. Version 1 tiles read the same.
+   ask.onupgradeneeded=e=>{if(!e.oldVersion)ask.result.createObjectStore('world')};
    ask.onerror=()=>done(null);
    ask.onsuccess=()=>{
     const db=ask.result;

@@ -21,7 +21,7 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
  }
  if(phase==='done'&&plan.raise){
   // What most of it came to, not its one highest lump.
-  const order=[...plan.points].sort((a,b)=>site.soil.height(a.x,a.z)-site.soil.height(b.x,b.z)),p=order[order.length>>1],h=site.soil.height(p.x,p.z),[u,v]=project(p,h);
+  const order=plan.points.filter(p=>!(p.top<plan.level)).sort((a,b)=>site.soil.height(a.x,a.z)-site.soil.height(b.x,b.z)),p=order[order.length>>1],h=site.soil.height(p.x,p.z),[u,v]=project(p,h);
   tag(u,v-18,h>.08?depthLabel(h)+' high':'Level',sky);
   g.restore();return;
  }
@@ -102,7 +102,7 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
   g.strokeStyle=color;g.lineWidth=2;g.stroke();g.setLineDash([]);
   if(phase==='plan'){
    if(plan.stackedKg)v-=s*RUN*Math.max(0,site.soil.height(plan.to.x,plan.to.z));
-   const label=plan.raise?(stroke?.moving?'Dig here':'Dirt from here'):plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
+   const label=plan.haul&&!stroke?.moving?(plan.raise?'Truck brings dirt':'Truck takes it away'):plan.raise?(stroke?.moving?'Dig here':'Dirt from here'):plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
    const cy=v-(plan.stackedKg?39:Math.max(39,Math.min(68,r*RISE+13)));
    const cx=clamp(u,49,dims.w-49);
    g.beginPath();g.moveTo(u,v);g.lineTo(cx,cy);g.strokeStyle=ink;g.lineWidth=3;g.stroke();

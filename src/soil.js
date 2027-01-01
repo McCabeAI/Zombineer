@@ -80,6 +80,15 @@ export function createSoil(saved=null){
   fill[n]+=kg/(area*loose);looseKg+=kg;revision++;return kg;
  }
 
+ // Tamp the loose soil on a node down to firm earth, no higher than `top`.
+ // Firm earth is denser, so it sinks, and it stands up on its own. Above the
+ // original ground it is stored as a cut of less than nothing.
+ function pack(x,z,top){
+  const n=index(Math.round(x/step),Math.round(z/step));
+  const h=Math.min(fill[n],Math.max(0,top+cut[n])*native/loose),kg=h*area*loose;
+  if(!open[n]||!(kg>0))return 0;
+  fill[n]=Math.max(0,fill[n]-h);cut[n]-=kg/(area*native);looseKg-=kg;dugKg-=kg;revision++;return kg;
+ }
  // A tap near the toe of a heap selects its connected mass. A bucket can
  // only take material near the teeth, even if two heaps have run together.
  function pile(x,z){
@@ -219,7 +228,7 @@ export function createSoil(saved=null){
   settle();revision++;
   return kg;
  }
- return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,fillTo,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,fillTo,pack,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,ahead,
   get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

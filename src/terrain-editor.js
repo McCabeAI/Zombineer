@@ -17,7 +17,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
  const kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
  let site,phase,cells,edges,bank,ramp,stroke,handle,plan,job,mode,ft,high,notice,dirty,asking=false;
  // Raise keeps its own marks, so the eraser works on either kind.
- let raising=false,trial=null;
+ let raising=false,steep=false,slope=null,trial=null;
  let undo=[],choices=[];
  function focus(){
   const {w,h}=view(),short=h<=540;
@@ -26,8 +26,8 @@ export function terrainEditor({view,camera,screen,invalidate}){
   camera().frame({x,z:z+(bottom-top)/(2*zoom*RISE),zoom});
  }
  function bound(cam,w,h){
-  return {x:clamp(cam.x,x-12,x+12),z:clamp(cam.z,z-14,z+14),
-   zoom:clamp(cam.zoom,Math.min(w/32,h/26),Math.max(62,w/11))};
+  return {x:clamp(cam.x,x-32,x+12),z:clamp(cam.z,z-14,z+14),
+   zoom:clamp(cam.zoom,Math.min(w/52,h/26),Math.max(62,w/11))};
  }
  function update(){
   const planning=phase==='plan',working=phase==='work';
@@ -53,7 +53,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
     else if(plan.checking){message='Working out the job…';info=area+' ft²  ·  '+pounds(plan.total)+' of dirt'}
     else if(plan.crew){
      const {name,workers,touch}=plan.crew,other=plan.options.find(o=>o.name!==name);
-     info='Tools: '+name.toLowerCase().replace('hands','bare hands')+(touch?', then excavator':'')+'  ·  '+workers+(workers===1?' operator':' workers')+
+     info='Tools: '+name.toLowerCase().replace('hands','bare hands')+(touch?', then excavator':plan.steep&&name!=='Hands'?', 2 hand tampers':'')+'  ·  '+workers+(workers===1?' operator':plan.steep?' people':' workers')+
       (other?'  ·  '+other.name+': '+duration(other.minutes):'');
     }
    }
@@ -70,6 +70,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
     b.style.setProperty('--cut',(5+d*2)+'px');b.setAttribute('aria-pressed',String(d===ft));
    });
    choices[0].parentNode.toggleAttribute('data-up',raising);
+   slope.hidden=!raising;slope.disabled=!ft;slope.setAttribute('aria-pressed',String(steep&&!!ft));
    for(const id of ['dig','raise','smooth','erase'])el(id).setAttribute('aria-pressed',String(mode===id));
    undoButton.disabled=!undo.length;
    run.disabled=!plan.crew||!!stroke||!!plan.checking;
@@ -77,7 +78,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    value('run',raising?'Start work':plan.graded?'Start grade':'Start dig');value('clear',cells.size?'Clear':'Reset');
   }else{
    const done=phase==='done',pct=Math.min(.99,job.moved/plan.kg);
-   message=done?job.note||(job.stopped?'Work stopped':plan.raise?(plan.ft?'Ground raised':'Hole filled'):plan.graded?'Grade complete':'Dig complete'):job.stopped?'Finishing this load':(job.touching?'Excavator':plan.crew.name)+'  ·  '+(plan.raise?(plan.ft?'Raising '+plan.ft+' ft':'Filling'):plan.graded?'Grading':plan.ft+' ft')+'  ·  '+Math.floor(100*pct)+'%';
+   message=done?job.note||(job.stopped?'Work stopped':plan.raise?(plan.ft?(plan.steep?'Wall built':'Ground raised'):'Hole filled'):plan.graded?'Grade complete':'Dig complete'):job.stopped?'Finishing this load':(job.touching?'Excavator':plan.crew.name)+'  ·  '+(plan.raise?(plan.steep?'Steep '+plan.ft+' ft':plan.ft?'Raising '+plan.ft+' ft':'Filling'):plan.graded?'Grading':plan.ft+' ft')+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking final '+(plan.raise?'height':'depth'):pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
    bar.value=pct;
@@ -85,12 +86,19 @@ export function terrainEditor({view,camera,screen,invalidate}){
    clearButton.disabled=false;
    value('speed',speeds[ridge.speed]+'×');value('run',done?(plan.raise?'New job':'New dig'):'Stop');value('clear',done?'Reset':'Pause');
   }
+  // Say so when a truck is part of it, and where the dirt comes from or goes.
+  if(planning&&plan.crew&&plan.haul){
+   const n=plan.haul.trips,{workers}=plan.crew;
+   info='Tools: dump truck ('+n+(n===1?' load':' loads')+'), excavator'+(plan.raise?', shovels':'')+(plan.steep?', tampers':'')+'  ·  '+workers+' people';
+  }
+  if(working&&plan.haul&&job.waiting&&!ridge.boarding&&!job.paused&&!job.stopped)info='Waiting for the truck  ·  '+info;
   if(planning&&plan.crew?.minutes>=480&&!notice)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
   if(working&&job.paused){message='Paused';value('clear','Resume')}
   if(!ridge.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This browser can’t save. Digs last until you close the game.';
   bar.hidden=el('speed').hidden=!working;
   value('message',message);value('info',info);
  }
+ const truck=(p,way)=>ridge.haulFor(p,way,ridgeDozer.spot);
  function refresh(note=''){
   dirty=true;notice=note;asking=false;
   edges=outline(cells,site.soil.step);
@@ -102,11 +110,11 @@ export function terrainEditor({view,camera,screen,invalidate}){
     else plan={raise:true,level:ft*.3048,points:[],kg:0,error:'Lift your finger when it’s right'};
     return update();
    }
-   plan=planRaise(site.soil,cells,ft,bank,kit.value,p=>ridgeDozer.here&&ridgeDozer.overlaps(p));
+   plan=planRaise(site.soil,cells,ft,bank,kit.value,p=>ridgeDozer.here&&ridgeDozer.overlaps(p),steep,truck);
    if(!plan.error&&plan.points.some(p=>ridgeDozer.overlaps(p)))Object.assign(plan,{error:'The bulldozer is parked there. Move it first.',crew:null});
    return update();
   }
-  plan=planDig(site.soil,cells,ft,bank,kit.value);
+  plan=planDig(site.soil,cells,ft,bank,kit.value,truck);
   // Nobody digs under a parked machine or buries it.
   if(!plan.error&&(plan.points.some(p=>ridgeDozer.overlaps(p))||ridgeDozer.overlaps(plan.to,plan.radius*.8)))
    Object.assign(plan,{error:'Move the bulldozer or the pile first.',crew:null});
@@ -138,15 +146,18 @@ export function terrainEditor({view,camera,screen,invalidate}){
     };
     row.append(b);return b;
    });
+   slope=document.createElement('button');slope.className='earth-steep';slope.textContent='Steep';
+   slope.onclick=()=>{steep=!steep;mode='raise';refresh(steep?'Packed hard so the sides stand up':'Loose dirt with sloping sides')};
+   row.append(slope);
   }
   hud.hidden=false;leave.textContent='Exit editor ×';
   actors.moved.clear();actors.person=null;
   site=actors.dig=ridge.site;
-  ft=3;high=1;raising=false;trial=null;kit.value='all';
+  ft=3;high=1;raising=steep=false;trial=null;kit.value='all';
   if(ridge.job){
-   ({job,plan}=ridge);phase=job.done?'done':'work';ft=plan.ft;raising=!!plan.raise;
+   ({job,plan}=ridge);phase=job.done?'done':'work';ft=plan.ft;raising=!!plan.raise;steep=!!plan.steep;
    mode='dig';undo=[];stroke=bank=ramp=handle=null;notice='';dirty=true;
-   cells=cellsFor(plan.points,site.soil.step);
+   cells=cellsFor(plan.points.filter(p=>!(p.top<plan.level)),site.soil.step);
    edges=outline(cells,site.soil.step);update();
   }else newDig();
   invalidate();focus();

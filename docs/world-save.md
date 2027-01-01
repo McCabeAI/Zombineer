@@ -6,7 +6,7 @@
 
 - Nodes sit every 0.25 m on one grid for the whole map. World node = `Math.round(metres / 0.25)` on X and Z.
 - A tile is 64 × 64 nodes, 16 m on a side. Its key is `ground/<tx>,<tz>` with `tx = floor(nodeX / 64)`.
-- A tile is a `Uint16Array` of 8,192 values, 16 KB. The first 4,096 are the depth cut below the original surface. The next 4,096 are loose soil lying on top of that cut. Index within a layer is `x + z * 64`.
+- A tile is a `Uint16Array` of 8,192 values, 16 KB. The first 4,096 are the depth cut below the original surface, read as signed 16-bit numbers. A negative cut is packed earth standing above the original surface: it is firm, weighs the same as undisturbed ground and does not slide. The next 4,096 are loose soil lying on top of that cut. Index within a layer is `x + z * 64`.
 - Values are tenths of a millimetre. Surface height relative to the original ground is `fill - cut`.
 - A tile with no changes left is deleted.
 
@@ -17,13 +17,16 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `work/<id>` is plain data that is enough to carry on a job. It is written together with the ground at the end of each whole step, in one transaction.
 - Jobs advance from the main loop whether or not they are on screen. The renderer only reads the result.
 - Work pauses while the game is closed and resumes from the last whole step. A step that was under way is redone, so soil is never lost or doubled.
-- A raise job also keeps its finished `level` in metres and its `source`: the pits it takes dirt from and how far they have been opened up. The next bulldozer pass is worked out from the ground, so no route or half-finished pass is stored.
+- A raise job also keeps its finished `level` in metres and its `source`: the pits it takes dirt from and how far they have been opened up. The next bulldozer pass is worked out from the ground, so no route or half-finished pass is stored. `steep` marks a packed wall, and each of its points then carries `top`, its finished height.
+- A job that uses the truck also keeps `haul`, where the truck stops and tips, and `truck`, its phase, the seconds into that phase and its load in kilograms. The route is worked out again on loading.
 
 ## Things
 
 - `thing/<id>` is one object that can move, such as `thing/iron-ridge-dozer`. It holds `body`, what physics needs to carry on, and `pose`, what the renderer needs to draw it without loading physics.
 - Write it about once a second while it moves and again when it comes to rest.
 
+- `thing/iron-ridge-heap` is the dirt heap across the mine road: `{kg}`. It is written once it differs from its starting weight. When a job is over, dirt still on the truck is counted here.
+
 ## Storage
 
-One IndexedDB database, `zombineer-world` version 1, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. An older build then refuses to open a newer save and leaves it alone.
+One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.

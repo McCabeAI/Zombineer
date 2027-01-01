@@ -51,7 +51,7 @@ function start(){
    const bar=scaleBar(cam.zoom,w);
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
- let simulationTime=0;
+ let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
@@ -62,6 +62,8 @@ function start(){
    ridge.watched=digInView(dims);
    const dug=ridge.tick(Math.min(5,passed));
    const worked=ridgeDozer.tick(span)||dug;
+   // The crew has made room for the truck, so the stones there are gone.
+   if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
    const moving=trial.active&&trial.tick(span)||worked&&digInView(dims);
    simulationTime=now;
    if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){

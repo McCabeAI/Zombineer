@@ -381,6 +381,9 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
 #terrain-hud:not([data-phase=plan]) #earth-undo{display:none}
 .earth-card{grid-template-columns:minmax(0,1fr)}
 #earth-smooth{flex:1.24}
+.earth-depths .earth-steep{flex:1.2}
+.earth-depths .earth-steep:before{display:none}
+.earth-depths .earth-steep[hidden]{display:none}
 .earth-depths[data-up] button:before{align-self:flex-end;margin-bottom:10px;background:#8fe3ff}
 @media(max-width:430px),(max-height:540px) and (max-width:715px){
  #earth-dig svg{display:none}
