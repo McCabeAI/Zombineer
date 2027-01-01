@@ -1,0 +1,247 @@
+import {district,box} from './districts.js';
+import {fleet,vehicleSizes} from './fleet.js';
+import {sites} from './region.js';
+import {TILE} from './valley.js';
+import {regionChunk} from './wilds.js';
+
+const {x:cx,z:cz}=sites.city;
+export const driveBounds={west:cx-250,east:cx+350,north:cz-210,south:cz+210};
+const {west,east,north,south}=driveBounds;
+const {min,max,ceil,floor,round,hypot,abs}=Math;
+const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
+const main=30/3.6;
+const cache=new Map();
+function distanceSquared(p,b){
+ const x=p.x-b.x,z=p.z-b.z;
+ const u=max(0,abs(x*b.c-z*b.s)-b.w),v=max(0,abs(x*b.s+z*b.c)-b.d);
+ return u*u+v*v;
+}
+
+// Metre grid for cars, half metres on foot. Costs are seconds per metre.
+// Inflate obstacles by the swept radius so even a rotating wagon fits.
+function terrain(walking){
+ if(cache.has(walking))return cache.get(walking);
+ const step=walking?.5:1,w=1+(east-west)/step,h=1+(south-north)/step;
+ const radius=walking?.48:2.68;
+ const base=new Float32Array(w*h).fill(1/(walking?1.6:2.1));
+ // Blocking a cell with a wreck changes its travel cost, not its surface.
+ const paved=walking?null:new Uint8Array(w*h);
+ const obstacles=[];
+ const index=p=>round((p.z-north)/step)*w+round((p.x-west)/step);
+ const point=k=>({x:west+(k%w)*step,z:north+floor(k/w)*step});
+ function stamp(grid,b,pad,cost=0,blocks=obstacles){
+  if(!cost)blocks.push({...b,pad});
+  const r=b.rad+pad;
+  const x0=max(0,ceil((b.x-r-west)/step)),x1=min(w-1,floor((b.x+r-west)/step));
+  const z0=max(0,ceil((b.z-r-north)/step)),z1=min(h-1,floor((b.z+r-north)/step));
+  for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
+   if(distanceSquared({x:west+i*step,z:north+j*step},b)>pad*pad)continue;
+   grid[j*w+i]=min(grid[j*w+i],cost);
+   if(cost)paved[j*w+i]=1;
+  }
+ }
+ const city=district('city');
+ if(!walking){
+  for(const b of city.segments){
+   const {r,kind}=b.road;
+   const speed=kind==='main'?main:kind==='avenue'?6.4:4.7;
+   // Keep wheels on the asphalt and blend in the highway at either end.
+   stamp(base,{...b,x:b.x+cx,z:b.z+cz,d:r-.8},0,1/speed);
+  }
+  stamp(base,box(cx,cz,0,360,2.7),0,1/main);
+  // The north/south through road bends inside town. Only its ends
+  // extend in straight lines from the city survey to the test boundary.
+  stamp(base,box(cx,cz-207,0,2,4),0,1/6.4);
+  stamp(base,box(cx,cz+202,0,2,9),0,1/6.4);
+ }
+ for(const b of city.lots)stamp(base,{...b,x:b.x+cx,z:b.z+cz},radius);
+ const block=(x,z,r)=>stamp(base,{...box(x,z,0,0,0),terrain:true},radius+r);
+ block(cx+city.common.x,cz+city.common.z,5.3);
+ for(const p of city.items)if(['tree','fir','pine'].includes(p.type))block(cx+p.x,cz+p.z,.48*p.scale);
+ for(let i=floor((west-5)/TILE);i<=floor((east+5)/TILE);i++)
+  for(let j=floor((north-5)/TILE);j<=floor((south+5)/TILE);j++)
+   for(const p of regionChunk(i,j))if(['tree','fir','pine','rock'].includes(p.type))block(p.x,p.z,(p.type==='rock'?1:.48)*p.scale);
+ const map={base,paved,index,point,w,h,step,stamp,radius,obstacles};
+ cache.set(walking,map);
+ return map;
+}
+
+// A* with the fastest possible speed and octile distance as a lower bound.
+// Values in the heap are (cell, estimated total seconds) pairs.
+function search(grid,map,start,goal,fastest,target,snap){
+ const {w,h,step}=map,from=new Int32Array(grid.length).fill(-1);
+ const time=new Float64Array(grid.length).fill(Infinity),done=new Uint8Array(grid.length);
+ const heap=[],gx=goal%w,gz=floor(goal/w);
+ function queue(k,seconds,prev){
+  time[k]=seconds;from[k]=prev;
+  const a=abs(k%w-gx),b=abs(floor(k/w)-gz);
+  const score=seconds+(max(a,b)+.41421356*min(a,b))*step/fastest;
+  let i=heap.length;
+  while(i){
+   const parent=(i-1)>>1;
+   if(heap[parent].score<=score)break;
+   heap[i]=heap[parent];i=parent;
+  }
+  heap[i]={k,score};
+ }
+ queue(start,0,-1);
+ let nearest=-1;
+ while(heap.length){
+  const k=heap[0].k,last=heap.pop();
+  if(heap.length){
+   let i=0;
+   for(let j=1;j<heap.length;j=2*i+1){
+    if(j+1<heap.length&&heap[j+1].score<heap[j].score)j++;
+    if(heap[j].score>=last.score)break;
+    heap[i]=heap[j];i=j;
+   }
+   heap[i]=last;
+  }
+  if(done[k])continue;
+  if(k===goal){nearest=k;break}
+  // A gap between wrecks can be clear yet disconnected from the road.
+  // Prefer the closest reachable stop if the requested one is isolated.
+  if(abs(k%w-gx)<=snap/step+1&&abs(floor(k/w)-gz)<=snap/step+1){
+   const d=dist(map.point(k),target);
+   if(d<snap){snap=d;nearest=k}
+  }
+  done[k]=1;
+  const x=k%w,z=floor(k/w);
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+   if(x+dx<0||x+dx>=w||z+dz<0||z+dz>=h)continue;
+   const j=k+dz*w+dx;
+   if(done[j]||!grid[j])continue;
+   if(dx&&dz&&(!grid[k+dx]||!grid[k+dz*w]))continue;
+   const seconds=time[k]+step*(dx&&dz?Math.SQRT2:1)*(grid[k]+grid[j])*.5;
+   if(seconds<time[j])queue(j,seconds,k);
+  }
+ }
+ if(nearest===-1)return null;
+ const nodes=[];
+ for(let i=nearest;i!==-1;i=from[i])nodes.push({...map.point(i),time:time[i]});
+ return nodes.reverse();
+}
+
+function inside(p){
+ return p&&p.x>=west&&p.x<=east&&p.z>=north&&p.z<=south;
+}
+
+// A skid leaves the planned line. Reuse nearby footprints across physics
+// steps, but test the exact centre against the same clearance as trace().
+function clearance(obstacles){
+ let near,anchor;
+ return (x,z)=>{
+  const p={x,z};
+  if(!inside(p))return false;
+  if(!anchor||abs(x-anchor.x)>8||abs(z-anchor.z)>8){
+   anchor=p;
+   near=obstacles.filter(b=>max(abs(x-b.x),abs(z-b.z))<=8+b.rad+b.pad);
+  }
+  return near.every(b=>distanceSquared(p,b)>=(b.pad-.11)**2);
+ };
+}
+
+export function planTrip(car,target,moved=new Map(),walking=false){
+ const origin=moved.get(car)??car;
+ if(!inside(origin)||!inside(target))return null;
+ const map=terrain(walking),{base,index,point,step}=map;
+ const grid=base.slice(),obstacles=map.obstacles.slice();
+ for(const p of fleet.vehicles){
+  if(p===car)continue;
+  const {x,z,yaw}=moved.get(p)??p;
+  if(x<west-12||x>east+12||z<north-12||z>south+12)continue;
+  const [width,length]=vehicleSizes[p.type];
+  map.stamp(grid,{...box(x,z,yaw,width*.5,length*.5),vehicle:true},map.radius,0,obstacles);
+ }
+ const start=index(origin);
+ if(!grid[start])return null;
+ const snap=walking?1.5:10;
+ let goal=index(target),end=target;
+ if(!grid[goal]||obstacles.some(b=>distanceSquared(target,b)<b.pad*b.pad)){
+  let best=snap;
+  const r=ceil(best/step),centre=point(goal);
+  let found=false;
+  for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+   const p={x:centre.x+i*step,z:centre.z+j*step},d=dist(p,target);
+   if(inside(p)&&d<best&&grid[index(p)]){
+    best=d;goal=index(p);end=p;found=true;
+   }
+  }
+  if(!found)return null;
+ }
+ const nodes=search(grid,map,start,goal,walking?1.6:main,target,snap);
+ if(!nodes)return null;
+ if(index(nodes.at(-1))!==goal)end=nodes.at(-1);
+ const points=[{x:origin.x,z:origin.z}];
+ let seconds=0,metres=0;
+ // A clear shortcut is only useful when it is at least as fast as the
+ // original road route. Integrate its time across surface boundaries.
+ function trace(a,b,emit=false){
+  const length=dist(a,b),samples=ceil(length/(step*.3));
+  if(length<.00001)return 0;
+  // Grid centres are safe, but a shortcut can shave the corner of a
+  // parked car. Check the swept line against nearby rotated footprints.
+  const x=(a.x+b.x)/2,z=(a.z+b.z)/2,dx=abs(a.x-b.x)/2,dz=abs(a.z-b.z)/2;
+  // Only the final vehicle path needs the extra 0.9 m around each swept
+  // footprint. Ordinary buildings and roadside planting do not count.
+  const margin=emit&&!walking ? .9 : 0;
+  const near=obstacles.filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
+  let time=0,previous,passing,dirt;
+  function append(p){
+   const segment={x:p.x,z:p.z,speed:1/previous};
+   if(!walking){
+    segment.offroad=dirt;
+    segment.avoiding=passing;
+   }
+   points.push(segment);
+  }
+  for(let i=0;i<samples;i++){
+   // The nearest cell centre can be blocked even when this part of
+   // the cell is clear. Use the footprint for clearance at its edge.
+   const p=lerp(a,b,(i+.5)/samples),k=index(p),cost=grid[k]||1/(walking?1.6:2.1);
+   const offroad=emit&&!walking&&!map.paved[k];
+   let avoiding=false;
+   for(const q of near){
+    const d2=distanceSquared(p,q);
+    if(d2<(q.pad-.11)**2)return Infinity;
+    if(margin&&(q.vehicle||q.terrain&&offroad)&&d2<(q.pad+margin)**2)avoiding=true;
+   }
+   if(emit&&i&&(cost!==previous||avoiding!==passing||offroad!==dirt))append(lerp(a,b,i/samples));
+   time+=cost*length/samples;
+   previous=cost;passing=avoiding;dirt=offroad;
+  }
+  if(emit){
+   append(b);
+   seconds+=time;metres+=length;
+  }
+  return time;
+ }
+ nodes[0]={...points[0],time:0};
+ if(nodes.length===1)nodes.push({time:0});
+ Object.assign(nodes.at(-1),{x:end.x,z:end.z});
+ const line=[nodes[0]];
+ for(let i=0;i<nodes.length-1;){
+  let j=min(nodes.length-1,i+36);
+  while(j>i+1&&trace(nodes[i],nodes[j])>nodes[j].time-nodes[i].time+.015)j--;
+  line.push(nodes[j]);i=j;
+ }
+ // Trim each bend with a quadratic arc when all chords are clear.
+ const path=[line[0]];
+ for(let i=1;i<line.length-1;i++){
+  const a=line[i-1],b=line[i],c=line[i+1];
+  const l=dist(a,b),r=dist(b,c),cut=min(walking?.7:5,l*.45,r*.45);
+  const u=lerp(b,a,cut/l),v=lerp(b,c,cut/r);
+  const arc=[u];
+  for(let t=.2;t<1;t+=.2)arc.push(lerp(lerp(u,b,t),lerp(b,v,t),t));
+  arc.push(v);
+  if(arc.slice(1).every((p,j)=>Number.isFinite(trace(arc[j],p))))path.push(...arc);
+  else path.push(b);
+ }
+ path.push(line.at(-1));
+ for(let i=1;i<path.length;i++)if(!Number.isFinite(trace(path[i-1],path[i],true)))return null;
+ if(points.length<2)return null;
+ const route={points,seconds,metres};
+ if(!walking)route.clear=clearance(obstacles);
+ return route;
+}

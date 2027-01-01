@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSoil} from '../src/soil.js';
+import {depths,paint,planDig,startDig} from '../src/earthwork.js';
+
+const west={x:-5,z:0},east={x:5,z:0},south={x:0,z:5};
+const step=createSoil().step;
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} should be near ${b}`);
+function mark(a,b=a){
+ const cells=new Map();
+ paint(cells,a,b,step);
+ return cells;
+}
+function finish(job){
+ for(let i=0;i<800&&!job.done;i++)job.advance(.25);
+ assert(job.done);
+ assert.equal(job.note,'');
+}
+
+test('slow and fast swipes paint the same ground, skip the tracks and erase cleanly',()=>{
+ const a={x:-9,z:0},b={x:9,z:0};
+ const fast=mark(a,b),slow=new Map();
+ for(let x=-9;x<9;x+=step)paint(slow,{x,z:0},{x:x+step,z:0},step);
+ assert.deepEqual(fast,slow);
+ assert(fast.size>20);
+ for(const {x,z} of fast.values())assert(Math.hypot(x,z)>=3.2&&Math.hypot(x,z)<=7.25);
+ assert.equal(paint(fast,b,a,step),false);
+ assert(paint(fast,west,west,step,true));
+ assert(fast.size<slow.size);
+ assert(paint(fast,west,west,step));
+ assert.deepEqual(fast,slow);
+});
+
+test('each preset deepens only the painted cells, keeping earlier soil in the world',()=>{
+ const soil=createSoil(),cells=mark(west);
+ assert.deepEqual(depths,[1,2,3,5,7]);
+ assert(planDig(soil,cells,1).to);
+ for(const ft of depths){
+  const plan=planDig(soil,cells,ft);
+  close(plan.depth,ft*.3048);
+  const job=startDig(soil,plan);
+  finish(job);
+  close(job.moved,plan.kg);
+  for(const {x,z} of cells.values())close(soil.depth(x,z),ft*.3048);
+  close(soil.dugKg,cells.size*step**2*ft*.3048*1650);
+  close(soil.looseKg,soil.dugKg);
+  assert(planDig(soil,cells,ft).error);
+ }
+});
+
+test('the preview counts both loose soil and the ground beneath it once',()=>{
+ const soil=createSoil(),a=soil.cutTo(-5,0,.3048,500);
+ soil.dump(5,0,a);
+ const cells=mark(east),plan=planDig(soil,cells,1,south);
+ close(plan.kg,a+cells.size*step**2*.3048*1650);
+ const job=startDig(soil,plan);
+ finish(job);
+ close(job.moved,plan.kg);
+ close(soil.loose(0,5),plan.kg);
+ close(soil.loose(5,0),0);
+ close(soil.dugKg,soil.looseKg);
+});
+
+test('a small scrape avoids machine setup and each available crew stops after its transfer',()=>{
+ const spot=new Map([[0,west]]);
+ assert.equal(planDig(createSoil(),spot,1,east).crew.name,'Shovels');
+ for(const [tools,name] of [['all','Excavator'],['shovels','Shovels'],['hands','Hands']]){
+  const soil=createSoil(),plan=planDig(soil,mark(west),5,east,tools);
+  assert.equal(plan.crew.name,name);
+  const job=startDig(soil,plan);
+  for(let i=0;i<40&&!soil.dugKg;i++)job.advance(.1);
+  assert(soil.dugKg>0&&soil.looseKg===0);
+  job.stopped=true;
+  finish(job);
+  assert(job.moved>0&&job.moved<plan.kg);
+  close(soil.loose(5,0),job.moved);
+  close(soil.dugKg,soil.looseKg);
+  const rev=soil.revision;
+  job.advance(10);
+  assert.equal(soil.revision,rev);
+ }
+});
+
+test('an overlapping bank or a full ring without a safe bank cannot start',()=>{
+ const soil=createSoil(),ring=new Map();
+ const at=i=>({x:5.25*Math.cos(i*Math.PI/12),z:5.25*Math.sin(i*Math.PI/12)});
+ for(let i=0;i<24;i++)paint(ring,at(i),at(i+1),step);
+ for(const plan of [planDig(soil,mark(west),1,west),planDig(soil,ring,1)]){
+  assert(plan.error);
+  assert.throws(()=>startDig(soil,plan));
+ }
+ assert.equal(soil.revision,0);
+});
+
+test('a second cut under a pile finishes after loose soil slides back into the marked area',()=>{
+ const soil=createSoil();
+ finish(startDig(soil,planDig(soil,mark(west),1,east)));
+ const dig=planDig(soil,mark(east),1,south);
+ finish(startDig(soil,dig));
+ for(const {x,z} of dig.points)close(soil.depth(x,z),.3048);
+ close(soil.looseKg,soil.dugKg);
+});

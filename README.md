@@ -1,0 +1,131 @@
+# Zombineer
+
+[Play the published Step 1 build](https://mccabeai.github.io/Zombineer/)
+
+Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a named place to visit it or double-tap open terrain to inspect the ground. Compare the open lots in **Briar**, the curved shopping street and residential lanes in **Millbank**, and the skyline in **Eastport**. Zoom out to see the edges of the neighborhoods. Public roads connect to other roads, including at the edge of each settlement. Short private paths still lead to individual homes and farm buildings. Ordinary towns have no guard towers.
+
+This build tests scenery, scale and camera controls. The regional route is about 75 miles long. The map estimates three days on foot at 3.1 mph for eight hours a day, or four hours by truck at about 19 mph.
+
+## Terrain editor
+
+At Camp, choose **Terrain editor** to try a dig at Iron Ridge. **Dig** starts selected. Choose 1, 2, 3, 5 or 7 feet below the original surface. Drag one finger between the dashed rings to mark a cut in gold. Keep painting to widen it. **Erase** trims a mark and the curved arrow undoes the last stroke or pile move. Pan with two fingers, pinch to zoom and tap the crosshair to recenter.
+
+Choose **Smooth** and drag across a step in either direction. The crew trims high spots to meet the existing depths. On level ground, drag from the shallow end toward the selected depth. A longer stroke makes a gentler ramp. Check the arrow and end depths, then tap **Start grade**. This pass only cuts soil. It cannot fill a low spot.
+
+Drag the green **Move pile** handle to choose another spot. After **New dig**, mark the next cut and drag its handle onto the first mound until it says **Stack here**. Check the combined weight and footprint. Leave room for the pile to spread clear of the cut.
+
+The estimate includes the weight, carrying distance and time to prepare the equipment. **All tools** lets the crew compare the excavator, shovels and hands. To test a shortage, choose **Shovels** or **No tools**. The two workers make smaller trips by hand. One operator handles the excavator. The trial uses provisional work rates and a separate equipment supply from the regional vehicle settings.
+
+Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** holds the job. **Stop** finishes the current load. A large job may need several smaller cuts so each pile has room. The crew checks for loose soil that slides back into the cut. A new dig retains the previous terrain, and marking an existing pile moves its soil before cutting the ground below. **Reset**, exiting the editor and reloading the page discard the worksite.
+
+## Iron Ridge excavator test
+
+Choose **Dig test** at Camp. Tap the survivor, the excavator, the gold dig target and the mint drop target. You can tap any ground between the dashed lines instead. The operator will hold a loaded bucket until you choose a spot. Tap **Repeat** to build a bigger pile. **Stop repeat** finishes the current bucket.
+
+Tap the mound or its weight, then tap a new site or the old cut. The bucket holds up to 1.31 cubic yards or 3,307 lb, whichever comes first. Loose soil takes up more space, so moving that first 3,307 lb pile again takes two loads of 2,866 lb and 441 lb. These are trial settings. Loose soil spreads down the sides of the pile and can slide into an adjacent hole.
+
+The tracks stay parked at the mine. **Focus** returns to the work area. Reset or exit discards the trial terrain and restores the original vehicle setup.
+
+## Port dozer test
+
+Choose **Dozer test** at Camp. Tap the survivor, the bulldozer, then the gold arrows across the road. You can queue the push while the survivor boards. Watch the first burned wreck turn against the blade, catch the overturned car and press into the van. **Back up** reverses about 16 feet. Try another approach or tap anywhere in the lit area to steer. Tapping well behind the dozer orders reverse. **Stop** brakes, and **Focus** restores the camera after a drag or zoom.
+
+For a direct tree push, reset, board, zoom out three times and tap the grass past the lone tree to the right of the dozer, below the bus. For a rock, start over and tap beyond the small stone to the left, just above the grove. Tap **Focus** to follow close up. On the gold-arrow route the wrecks can move both a stone and a tree.
+
+The controls show speed in mph, what is pressing against the blade and the combined weight in US tons (2,000 lb each). The tracks can slip when a pile jams. A tap sets a direct push, so line up with the center of a wreck to shove it or catch the end to turn it. Wrecks, stones and fallen trunks stay where they settle even if you get out. **Reset** restores the accident and surrounding greenery. **Exit test** also removes the temporary dozer and returns to the previous view.
+
+This trial covers 26 vehicles on the port approach. The tracks, blade, wrecks, rocks and trees share a ground-plane simulation. Rocks break free and slide or turn. A light brush can bend a tree without uprooting it. A sustained push can tear it loose and tip it away. The trunk stays solid and the leaves give way. Mass, root strength and grip are trial values. It does not change the vehicle condition sliders or the Eastport driving test. Soil displacement, vertical stacking and permanent map changes are outside this trial.
+
+## Eastport drive test
+
+Choose **Drive test** at Camp. Tap the survivor, the gold ring or the number above the hard hat. You can also use **Select survivor** at the bottom. Tap a car with a green check, then a destination. You can choose the destination while the survivor walks to the car. The default settings give you a taxi beside the survivor and a sedan farther north. Changing the car mix can leave Eastport without a working car.
+
+**City view** shows the test area. Try the highway on the far right to see how the driver handles the pileup. The route planner compares estimated travel time on roads and open ground and avoids obstacles. If the destination is blocked, the driver can stop up to 33 feet away. Turns, acceleration and braking affect the trip time.
+
+Tap **Faster** repeatedly before departure or on the move. **Slower** brings the driver back toward safe cruise. The display shows the vehicle’s top speed, the speed you ordered and your actual speed in mph. Above cruise, crash risk builds with distance and rises on turns, off road and near obstacles. A hard corner can send the tail sliding out. The driver can recover or spin out.
+
+At **Reckless**, the driver brakes late. Try the highway at full throttle. Tap **Slower** when you see **Brake now** to give the car room to slow down before the detour. Hit a rough shoulder fast enough and the car will go airborne, roll and slide. Low-speed crashes stay upright. Once the car stops, get out to try another working car or reset the test. The next trip starts at cruise unless you ask for more speed.
+
+**Vehicles** lists trial top speeds for each model. Damage and eligibility still determine which cars can run. Crashes last only until you reset or exit the test.
+
+Drag to look around, then tap **Focus** to follow again. After stopping, tap another destination or **Get out**. **Reset** starts over. **Exit test** restores your view and all vehicle positions. This test covers one survivor and cars within an area of Eastport roughly 1,970 feet wide and 1,380 feet deep. It has no fuel, repairs, pushing or saved trips.
+
+## Vehicle condition
+
+Tap **Vehicles** and choose a type. Adjust **Destroyed**, **Fixable** and **Already functioning**. The sliders always add up to 100%. Set the two ends first and the rest will be fixable. The numbers beside each percentage show how many whole vehicles that gives you. Change several types, then tap **Apply**. Changes are saved in this browser when local storage is available. **×** discards the draft. **Reset all** followed by **Apply** restores the trial values.
+
+**Already functioning** stops at the number of upright vehicles with intact or lightly worn bodies in that group. Each step moves one vehicle. The panel shows the maximum count and the percentage rounded to two decimals. Older settings above the limit put the excess in **Fixable**. A slider cannot stand a bike up or remove visible damage.
+
+Turn on **Show condition on map** and zoom in to see red crosses for destroyed vehicles, yellow plus signs for repairable ones and green checks for working ones. Use **Region → Sites → Northpine Mart** to see a disabled quad. The sliders set mechanical condition for review. An intact-looking machine may still need repairs. The percentages are provisional.
+
+The mix covers ordinary vehicles, including military vehicles outside maintained sites. Trucks include pickups, vans, freight, buses and emergency vehicles. Dump trucks count as construction equipment. Existing crash scenes, permanent wrecks and maintained fleets stay fixed. Trailer and cultivator attachments have no engine and are excluded. A change leaves vehicle locations, loads, hitches and work sites in place.
+
+## Scenery review
+
+On the review branch, tap **Region → Estate** to see the northern grounds. **Region → Sites → Mirror Lake** includes close views of the gate, mansion, power plant and turnoff. The perimeter towers are decorative. The turbines turn in WebGL. Combat and power distribution are outside this pass.
+
+The new inlet runs from the north edge to Mirror Lake. Roads from Northpine and Millbank meet the shore loop, which crosses two bridges. The numbered cottages have their own docks. Select a cottage in Sites or zoom in and tap its number.
+
+Open the standalone build on this branch for the latest changes. From camp, follow the bridge west to Riverbend Campground. A loop drive serves seven pitches. Follow the walking trails past the lodge to the old fire lookout or the riverside picnic area. This is a park lookout. The military sites have their own defensive towers.
+
+Under **Region → Sites → Near camp**, choose **Riverbend Campground**, **Alder Brook** or **Iron Ledge**. The eastern road runs through the nearby village, past the general store. The western road passes the exposed ore. Briar and Iron Ridge stay in their original locations.
+
+Choose **Region → Sites → Industry** to inspect Northwood Lumber in the forest northeast of Millbank. Southeast of Lowford, follow the factory road from Lowford Works to Lowford Dam. The spillway still carries the river past the idle powerhouse. Cross the dam westbound to reach the lake road. It follows the shoreline over two bridges and connects to the road through Salt Dunes.
+
+Select **Region → Sites** to jump to the outlet mall, Briar outpost, overrun base, port or any of the twelve highway stops. Zoom in from Region for smaller map labels. The outpost is west of Briar. Follow the road from Millbank toward Eastport to reach the mall, then take the coastal highway from the city past the ruined base to the docks.
+
+The outpost and ruined installation each have a long, narrowing approach with towers. The occupied site uses Briar as its size reference. The ruined site uses Millbank. The outlet mall has separate parking fields, angled shopfronts and a glass rotunda. Near the port, follow the old residential streets past a pub, a burnt dealership and a tow yard to the fish market, cold store and piers.
+
+Abandoned buildings range from faded storefronts with doors standing open to gutted shells with exposed floors. The condition of a building stays the same at every zoom. The military sites show their intended condition through their architecture. Vehicles are parked, abandoned or wrecked. The rest of the world stays still during the driving test.
+
+Choose **Region → Sites → Port Crash** to start at the back of the evacuation line. The bus has torn through both lanes. Follow the skid marks west to see where it first hit the line, or pan east along the queue to the port office. **Region → Sites → Port** takes you to the other end.
+
+Most abandoned cars show fresh damage, from a caved-in trunk or a buckled hood to a blown tire and an exposed engine. The vehicles at Camp also need attention. Many farm and construction machines still have their loads. These are visual clues only. Repairs and salvage come later.
+
+From **City**, follow the main road about 890 feet east. An overturned box truck lies across both lanes. At **Region → Sites → Overrun Base**, look for the blown turret by the northwest hangar and a tanker on its side near the approach road. Each wreck is a separate stationary object. Overturned cars have their own footprint and undercarriage. A burned body and a car with a dented nose show different kinds of damage.
+
+Zoom in at **City** for taxis, buses and emergency vehicles. Follow the road east toward the military base and port. At **Town**, look between the barns and the fields for farm equipment. **Region → Sites** leads to the lumber mill, factories, fuel stops and outpost. The position and condition of each vehicle stay fixed across reloads.
+
+### Jobs left unfinished
+
+At **Town**, follow the farm lane west from Briar’s larger barnyard. A tractor has a flatbed loaded with hay. The lane bends toward a combine stopped between standing grain and stubble. At **Region → Sites → Oak Hollow**, look west of the barns for a tractor with its cultivator in the soil. **Slate** has an unhitched trailer. These are separate stationary models. Towing and harvesting are outside this pass.
+
+At **Region → Mine**, look on either side of the entrance for the bulldozer, excavation and dump trucks. In **Lowford Works**, follow the loop west past the crane to see the foundation cut near the houses. The nearer farms in **Alder Brook** and **Fernwick** still have ordinary vehicles. Tractors, combines, implements, excavators, bulldozers, dump trucks and forklifts all sit at least 15 miles from Camp in this layout.
+
+## Play offline
+
+Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js and Planck.js, both licenses, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
+
+## Rebuild
+
+Use Node 24 or later. Edit the modules in `src/`, the page in `src/shell.html` or `style.css`. From the repository root run
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+Commit the regenerated `index.html` alongside any source changes. The tests compare the checked-in file with a fresh build.
+
+## Controls
+
+Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms toward a specific point. Mouse drag, scroll, arrow keys and plus/minus work on desktop. Shortcuts 1 through 4 jump to Camp, Region, Town (Briar) and City (Eastport). Region also offers Mine, Millbank, Dunes and Coast. Tapping the same destination again resets its framing.
+
+## How the world works
+
+- `src/region.js` places settlements, the mine, roads, the river, lakes and coastline using metric coordinates internally. The site markers in `src/atlas.js` and the detailed landmarks share coordinates. Road widths and settlement symbols are exaggerated at map scale.
+- `src/landmarks.js` places roadside sites against the highway centerlines. The terrain, map, camera and both renderers use those same plots. `src/retail.js`, `src/forts.js` and `src/harbor.js` define the ground plans and modular architecture.
+- `src/decay.js` selects a condition from each address and builds the weathered materials and ruptured walls. `src/scenery.js` filters out loose objects after placement to preserve the underlying settlement layouts.
+- `src/relief.js` and `src/canopy.js` draw the regional terrain. Locally, `src/terrain.js` paints roads, banks and the ground for both renderers. Hills are illustrated relief with rock formations at street level. There is no grade or earthmoving simulation yet.
+- `src/valley.js` defines the camp and rural layout. The other villages reuse Briar’s road plan, with different planting and occupied lots. `src/streets.js` shares the local approaches with the regional roads. `src/districts.js` places homes, shops and larger buildings along those streets using rotated footprints. `src/urban.js` draws sidewalks, paths and greens around the buildings. `src/wilds.js` streams deterministic chunks about 105 feet across. Eviction removes cached scenery without changing the seed.
+- The field and orchard layouts stay fixed as the camera moves. Add `?growth=6` or `?growth=9` to the page URL to compare the same terrain with different produce. These are seeded scenery previews. There is no running clock or harvest mechanic.
+- `src/kit.js` bakes procedural solids into indexed Three.js geometry. The homes, farm, waterworks and grove modules own the models. Local +Y points up and +Z faces the camera.
+- `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at street scale. The map uses a separate lightweight canvas.
+- `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
+- `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
+- `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
+
+## Review
+
+The tests cover geometry, local and regional road ends, mixed housing, height transitions, dry placement, connected roads, bridge clearance, travel scale, chunk eviction, focal zoom, map labels and tap targets. For a manual check, compare the town and city, inspect the mine and coast, then return to the original camp. Check that the buildings and trees return in place. Performance and multi-touch feel still need a physical iPhone check.

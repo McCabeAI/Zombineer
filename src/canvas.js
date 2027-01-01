@@ -1,0 +1,248 @@
+import {vehicleShadows} from './fleet.js';
+import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {diggerModels} from './digger.js';
+import {soilPatch} from './soil-render.js';
+import {groundDetail} from './sand-track.js';
+import {orchard} from './orchard.mjs';
+import {paddock} from './paddock.mjs';
+import {market} from './rural-store.mjs';
+import {fallow} from './rural-field.mjs';
+// Same orthographic projection, terrain and 3D meshes for devices with no GPU.
+// Cache rasterized models in local space. Movement only recomposites visible
+// instances, with independent 3D rotation of the sails, wheel and smoke.
+import {createKit} from './kit.js';
+import * as homes from './homes.js';
+import * as farm from './farm.js';
+import * as works from './waterworks.js';
+import * as grove from './grove.js';
+import {ChunkCache,TILE,TAU} from './valley.js';
+import {channel as river,bank as width} from './region.js';
+import {landmarkModels,shadows} from './landmarks.js';
+import {extras,scenery} from './scenery.js';
+import {regionChunk} from './wilds.js';
+import {painter} from './terrain.js';
+import {annotations,pinAt} from './atlas.js';
+import {RISE,RUN,pitchAt} from './camera.js';
+import {raster} from './bake.js';
+import {sheet} from './landscape.js';
+const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
+export function canvasWorld(canvas){
+ const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+ const board=sheet(1,1),g=board.getContext('2d',{alpha:false,willReadFrequently:true}),ground=painter(g);
+ const chunks=new ChunkCache(540,regionChunk),cache=new Map(),modelCache=new Map();
+ let hits=[],moving=false,wasMoving=false,foreground=[],hadActors=false;
+ let moved=true,dims,base,dpr,count=0,repaint=true,dynamic=[];
+ function view(cam,w,h,travel=false){
+   wasMoving=moving;moving=travel;
+   dpr=Math.min(2,devicePixelRatio,Math.sqrt(2200000/(w*h)));
+   if(!dims||dims.w!==w||dims.h!==h){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+    board.width=Math.round(canvas.width*1.18);board.height=Math.round(canvas.height*1.18);
+    base=null;
+   }
+   dims={cam,w,h};moved=true;
+   const factor=base?cam.zoom/base.cam.zoom:0;
+   // Use the existing margins for short drags and a small change of scale.
+   repaint=!base||(cam.zoom<groundDetail)!==(base.cam.zoom<groundDetail)||wasMoving!==moving||factor<.86||factor>1.19||
+     Math.abs(base.cam.x-cam.x)*cam.zoom+.5*w>base.w*factor*.5||
+     Math.abs(base.cam.z-cam.z)*cam.zoom*pitchAt(cam.zoom)+.5*h>
+       base.h*factor*.5*pitchAt(cam.zoom)/pitchAt(base.cam.zoom);
+ }
+ // A curved street has many more distinct viewing angles than a grid.
+ // Limit the cache by pixel area as well as item count on software devices.
+ let cachePixels=0;
+ const urbanTypes=new Set(['highrise','townhouse','residence','green','storefront','car','lamp','litter','bench']);
+ // A tumbling car needs only its most recent projection. Keep the board cache intact.
+ const tilted=new WeakMap();
+ function get(type,v,a,small,axis='',frame=0,pose){
+   const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
+   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist:'');
+   if(pose&&tilted.get(pose)?.idx===idx)return tilted.get(pose).sprite;
+   if(cache.has(idx)){
+     const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
+   }
+   if(!modelCache.has(key)){
+     const k=createKit();const vent=models[type](k,lod,v);
+     modelCache.set(key,{geo:k.finish(),vent});
+   }
+   const {geo,vent}=modelCache.get(key);
+   const building=Object.hasOwn(landmarkModels,type);
+   const big=['peak','mesa','mine','highrise'].includes(type);
+   const ppm=small===2?4:small?12:axis?38:building?21:urbanTypes.has(type)?(big?19:25):big?30:42;
+   const {pixels,width,height,x,y}=raster(geo,a,ppm,axis,-frame*TAU/48,pose);
+   const c=sheet(width,height);
+   c.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+   const b={c,x:x/ppm,y:y/ppm,w:width/ppm,h:height/ppm,vent};
+   if(pose){tilted.set(pose,{idx,sprite:b});return b}
+   cachePixels+=width*height;
+   while(cache.size&&(cache.size>570||cachePixels>21000000)){
+     const oldest=cache.keys().next().value,entry=cache.get(oldest);
+     cachePixels-=entry.c.width*entry.c.height;
+     cache.delete(oldest);
+   }
+   cache.set(idx,b);return b;
+ }
+ const shadow=sheet(96,96),ctx=shadow.getContext('2d');
+ const gradient=ctx.createRadialGradient(48,48,0,48,48,48);
+ gradient.addColorStop(0,'#252512d0');gradient.addColorStop(.58,'#2b27176d');gradient.addColorStop(1,'#23322100');
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,96,96);
+ function renderBase(){
+  base={cam:dims.cam,w:board.width/dpr,h:board.height/dpr};
+  const {cam,w,h}=base,{zoom:s}=cam;
+  const rise=pitchAt(s);
+  const x0=cam.x-w/(2*s),x1=cam.x+w/(2*s),z0=cam.z-h/(2*s*rise),z1=cam.z+h/(2*s*rise);
+  const far=w/s>510||h/s>394;
+  const local=!far&&(!moving||s>5);
+  const items=[],close=s>=11;
+  g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
+  ground({x0,x1,z0,z1},s,far);dynamic=[];foreground=[];
+  if(s<.13){count=0;return}
+  function push(p,wild=false){
+    const {x,z,type,variant:v}=p;
+    if(p.unlisted&&s<groundDetail)return;
+    const edge=p.cull??(p.site?26:0);
+    if(x<x0-14-edge||x>x1+14+edge||z<z0-11-edge||z>z1+49+edge)return;
+    if((s<.85||moving)&&!wild&&!p.site&&!['green','storefront','residence','townhouse','highrise','barn','market','cottage','mine','tank','mill','windmill','bridge'].includes(type))return;
+    if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;
+    if(wild&&s<3.4&&(type==='bush'||type==='rock'))return;
+    if(wild&&s<5&&x<x0-3)return;
+    const size=type==='pebble'?.29*p.scale:p.scale;
+    const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
+    const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
+    const sprite=get(type,p.visual??v,yaw,simple?2:!close);
+    if(!sprite)return;
+    const shadowSize=sizes[type]??shadows[type];
+    if(p.vehicle&&s>1.25){
+      const [u,d]=vehicleShadows[type];
+      g.save();g.translate(x,z);g.rotate(-yaw);
+      g.drawImage(shadow,-u,-d,u*2,d*2);
+      if(s>5)g.drawImage(shadow,-u,-d,u*2,d*2);
+      g.restore();
+    }else if(shadowSize&&s>1.25){
+      const [u,d]=shadowSize, r=u*size,b=d*size;
+      g.drawImage(shadow,x-r*.68,z-b*1.4,r*2.26,b*2.31);
+      if(s>7){g.globalAlpha=.56;g.drawImage(shadow,x-r,z-b,r*2,b*2);g.globalAlpha=1;}
+    }
+    // The lantern is built on the angled deck. Composite it after that
+    // deck even when the last pier segment's center is closer to the camera.
+    // Draw the worked soil below both halves of a tractor rig. Draw loads
+    // after their carrier even when both have the same anchor.
+    const depth=p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z;
+    // Low vegetation and loose stones are ground detail. Redrawing them
+    // over a moving vehicle would put grass on the roof of the cab.
+    items.push({x,y:z*RISE,depth,sprite,size,low:wild&&['grass','flowers','pebble','bush'].includes(type)});
+    const offset=([a,b,c])=>[x+(a*Math.cos(yaw)+c*Math.sin(yaw))*size,b*size,z+(c*Math.cos(yaw)-a*Math.sin(yaw))*size];
+    if(s>2.5&&(type==='mill'||type==='windmill')){
+      const mill=type==='mill';
+      const [X,Y,Z]=offset(mill?[-3.22,1.22,0]:[0,6.55,2.68]);
+      dynamic.push({x:X,y:Z*RISE-Y*RUN,mill,yaw,size,small:!close});
+    }
+    if(s>6&&sprite.vent)dynamic.push({vent:offset(sprite.vent)});
+  }
+  for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
+  if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
+   for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
+    for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
+  items.sort((a,b)=>a.depth-b.depth);
+  if(actors.person||actors.moved.size||actors.dig)foreground=items;
+  count=items.length;
+  g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
+  for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
+  if(s>4&&x0<10&&x1>-36)for(let i=0;i<110;i++){
+    const z=z0+(z1-z0)*(i*.61803%1),x=river(z)+Math.sin(i*25.7)*width(z)*.71;
+    if(x>x0&&x<x1&&Math.abs(z-10)>2&&Math.abs(z-1)>3)dynamic.push({light:i+1,x,y:z*RISE});
+  }
+ }
+ const updateSoil=soilPatch();
+ let bed;
+ function drawSoil(g,site){
+   const geo=updateSoil(site.soil),ppm=21;
+   if(geo){
+     const {pixels,width,height,x,y}=raster(geo,0,ppm);
+     const c=bed?.c??sheet(width,height);
+     if(c.width!==width||c.height!==height){c.width=width;c.height=height}
+     c.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+     bed={c,x,y};
+   }
+   const {c,x,y}=bed;
+   g.drawImage(c,site.x-x/ppm,site.z*RISE-y/ppm,c.width/ppm,c.height/ppm);
+ }
+ // Composite moving actors over the cached board. Repaint only the
+ // foreground pixels overlapping an actor, e.g. a roof along its route.
+ function drawActors(g,s){
+  const {cam,w,h}=dims,visible=[];
+  eachActor((pose,type,variant,footprint)=>{
+   const pad=footprint?12:6;
+   if(Math.abs(pose.x-cam.x)>w/(2*s)+pad||Math.abs(pose.z-cam.z)>h/(2*s*RISE)+pad+1+(pose.lift||0)*RUN/RISE)return;
+   const depth=pose.depth??(type==='tornSoil'?-Infinity:footprint?pose.z+Math.cos(pose.yaw)*footprint[2]*pose.scale:pose.z);
+   visible.push({pose,type,variant,footprint,depth});
+  });
+  visible.sort((a,b)=>a.depth-b.depth);
+  for(const {pose,type,variant,footprint,depth} of visible){
+   const {x,z,yaw,lift=0,scale:k=1}=pose,y=z*RISE-lift*RUN;
+   const [u,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
+   // Bucket heading before rasterizing so long curves reuse the same art.
+   const bins=type==='driver'?24:96;
+   const rotating=footprint||pose.pitch||pose.roll;
+   const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
+   const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
+   const size=1/(1+.09*lift);
+   g.save();g.translate(x,z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
+   if(reach)g.translate(0,reach);
+   g.drawImage(shadow,-u,-d,u*2,d*2);
+   g.drawImage(shadow,-u,-d,u*2,d*2);
+   g.restore();
+   g.drawImage(sprite.c,x-sprite.x*k,y-sprite.y*k,sprite.w*k,sprite.h*k);
+   const r=k*Math.max(u,d,sprite.w,sprite.h);
+   g.save();g.beginPath();g.rect(x-r,y-r,r*2,r*2);g.clip();
+   for(const p of foreground){
+    if(p.low||p.depth<=depth)continue;
+    const {sprite:b,size:k}=p,left=p.x-b.x*k,top=p.y-b.y*k;
+    if(left>x+r||top>y+r||left+b.w*k<x-r||top+b.h*k<y-r)continue;
+    g.drawImage(b.c,left,top,b.w*k,b.h*k);
+   }
+   g.restore();
+  }
+ }
+ function paint(t){
+  const active=actors.person!==null||actors.moved.size>0||!!actors.dig;
+  if(repaint){renderBase();repaint=false}
+  else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
+  hadActors=active;
+  moved=false;
+  const {cam,w,h}=dims,s=cam.zoom;
+  const g=display;
+  g.resetTransform();
+  const factor=s/base.cam.zoom;
+  const rise=pitchAt(s),dx=(base.cam.x-cam.x)*s*dpr,dy=(base.cam.z-cam.z)*s*rise*dpr;
+  const bw=board.width*factor,bh=board.height*factor*rise/pitchAt(base.cam.zoom);
+  g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
+  if(active&&s>=.85){
+   g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
+   if(actors.dig)drawSoil(g,actors.dig);
+   drawActors(g,s);
+  }
+  g.setTransform(dpr,0,0,dpr,0,0);
+  hits=annotations(g,cam,w,h);
+  g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
+  for(const {x,y,vent,mill,yaw,size:r,small,light} of dynamic){
+    if(vent){
+      for(let i=0;i<6;i++){
+        const u=((t*.32+i/6+Math.abs(vent[0]))%1);
+        g.fillStyle='rgba(255,248,220,'+(.62*(1-u))+')';g.beginPath();
+        g.arc(vent[0]+1.4*u*u,vent[2]*RISE-vent[1]*RUN-2.4*u,.16+.42*u,0,TAU);g.fill();
+      }
+    }else if(light){
+      const a=Math.sin(t*2.3+light*14);if(a<=0)continue;
+      g.fillStyle='rgba(221,255,247,'+.68*a+')';g.beginPath();
+      g.ellipse(x,y+.33*Math.sin(t+light),.23*a,.034,.02,0,TAU);g.fill();
+    }else{
+      const f=Math.floor(t*(mill?.54:.31)*48/TAU)%(mill?8:12);
+      const b=get(mill?'wheel':'sails',0,yaw,small,mill?'x':'z',f);
+      g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
+    }
+  }
+ }
+ return {view,paint,invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
+}
