@@ -36,14 +36,14 @@
   <path d="M2 19V12h7V6h8l4 13Z" fill="#ffefad"/><path d="M11 9h4l2 5h-6Z" fill="#548783"/>
   <path d="m18 17 7-15 8 3 4 15h-3l-4-12-3-1-6 12Z" fill="#ffdf76"/><path d="M37 18v6l-4 3-8-3 6-1 3-5Z" fill="#58605b"/>
  </svg>Dig test</button>
- <button id="tree-crew" aria-controls="crew" disabled><svg viewBox="0 0 34 30" aria-hidden="true"><path d="m8 27 14-17" stroke="#8b4c28" stroke-width="4"/><path d="M17 5q7-5 12 1l-5 9q-1-6-9-6Z" fill="#dbe7df"/></svg>Tree crew</button>
- <section id="crew" aria-label="Tree crew" hidden>
-  <small>TREE CREW</small><button id="crew-close" aria-label="Hide tree crew">×</button>
-  <strong id="crew-goal"></strong>
-  <div id="crew-amount"><button id="crew-less" aria-label="Fewer logs">−</button><button id="crew-more" aria-label="More logs">+</button></div>
-  <span id="crew-time"></span><span id="crew-how"></span><span id="crew-now" aria-live="polite"></span>
-  <label><select id="crew-kit" aria-label="What Camp has, for testing"><option value="">Test: no truck</option><option value="pickup">Test: working pickup</option></select></label>
-  <div><button id="crew-run">Start</button><button id="crew-other">See crew</button></div>
+ <button id="work-open" aria-controls="work" disabled><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="4" y="4" width="22" height="24" rx="4" fill="#fff6d6"/><path d="M10 2h10v5H10z" fill="#5f8a88"/><path d="m8 13 2 2 3-4m3 2h6M8 21l2 2 3-4m3 2h6" stroke="#8b4c28" stroke-width="2.2"/></svg>Work</button>
+ <section id="work" role="dialog" aria-labelledby="work-title" hidden>
+  <div class="work-head"><h2 id="work-title">Work</h2><span id="work-free"></span><button id="work-close" aria-label="Close the work list">×</button></div>
+  <div class="work-body">
+   <ol id="work-rows"></ol>
+   <div id="work-rest" hidden></div>
+  </div>
+  <div class="work-note" hidden><span id="work-note" aria-live="polite"></span><button id="work-undo">Undo</button></div>
  </section>
  <section id="drive-test" aria-label="Eastport driving test" hidden>
   <div id="drive-field" role="group" aria-label="Eastport streets"></div>

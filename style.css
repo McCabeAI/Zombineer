@@ -435,37 +435,57 @@ main:has(#terrain-hud:not([hidden],[data-phase=plan])) #ruler{bottom:calc(var(--
 #ridge-hud .drive-actions button{padding:0 3px;white-space:nowrap}
 @media(max-width:480px){#ridge-hud .drive-actions button{font-size:12px;min-width:0}}
 
-/* The tree crew card stays up across the map so progress can be checked. */
-#tree-crew{
+/* The list of work. Jobs run top to bottom in the player's order. */
+#work-open{
  position:absolute;z-index:1;right:var(--right);top:calc(max(14px,env(safe-area-inset-top)) + 272px);
- width:123px;padding:0 6px;font-size:14px;border-radius:14px;border:2px solid #172e30;color:#432b1c;text-shadow:0 1px #fff3;
+ width:123px;padding:0 6px;font-size:15px;border-radius:14px;border:2px solid #172e30;color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728
 }
-#tree-crew svg{width:25px}
-#tree-crew[hidden],.testing :is(#tree-crew,#crew),main:has(#route:not([hidden])) #tree-crew,#crew[hidden],#crew [hidden]{display:none}
-#crew{
- position:absolute;z-index:1;left:var(--edge);top:calc(max(16px,env(safe-area-inset-top)) + 52px);width:204px;
- display:grid;gap:3px;padding:9px 10px 10px 12px;border:2px solid #112928;border-radius:17px;
- background:linear-gradient(155deg,#2c5754,#142f30 85%);box-shadow:inset 0 1px #96b7a9,0 4px #112726,0 6px 16px #172b2877
+#work-open svg{width:25px}
+.testing #work-open,main:has(#route:not([hidden])) #work-open,body.working #work-open,#work[hidden],#work [hidden]{display:none}
+#terrain-hud:not([hidden]):not([data-phase=plan]) ~ #work-open{display:flex}
+#work{
+ position:absolute;z-index:5;left:50%;transform:translateX(-50%);width:min(460px,100% - 16px);
+ top:max(10px,env(safe-area-inset-top));bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;
+ color:#fff3d2;background:linear-gradient(155deg,#2c5754,#142f30 85%);border:2px solid #112928;border-radius:20px;
+ box-shadow:inset 0 1px #96b7a9,0 4px #112726,0 10px 30px #0b1e1caa;font-variant-numeric:tabular-nums;overflow:hidden
 }
-#crew small{color:#ffcf63;font-size:11px;letter-spacing:1.25px;font-weight:900}
-#crew strong{font-size:18px;font-weight:850;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
-#crew span{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
-#crew #crew-now{color:#79f5c4}
-#crew[data-on=false] #crew-now{color:#ffda78}
-#crew label{position:relative;margin-top:4px}
-#crew label:after{content:"▾";position:absolute;right:9px;top:50%;transform:translateY(-50%);pointer-events:none;color:#87f0c7}
-#crew-kit{width:100%;min-height:44px;appearance:none;padding:0 22px 0 9px;font:700 13px inherit;font-family:inherit;color:#e8f6ea;background:#183b3b;border:1px dashed #7fa79a;border-radius:10px}
-#crew #crew-amount{margin:2px 0}
-#crew #crew-amount button{font-size:22px;line-height:1}
-#crew-close{position:absolute;right:3px;top:3px;min-width:44px;min-height:44px;font-size:22px;background:none;border:0;box-shadow:none}
-#crew div{display:flex;gap:5px;margin-top:6px}
-#crew div button{flex:1;min-height:44px;min-width:0;padding:0 4px;font-size:13px;border-radius:10px}
-#crew[data-on=false] #crew-run{color:#432b1c;text-shadow:0 1px #ffeda5;background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619}
-@media(max-width:365px){#tree-crew{width:108px;font-size:12px}#crew{width:178px}#crew strong{font-size:16px}#crew :is(span,#crew-kit){font-size:12px}}
-@media(max-height:540px){
- #tree-crew{top:62px;right:calc(var(--right) + 387px)}
- main:has(#crew:not([hidden])) #tree-crew{display:none}
-}
-@media(max-width:650px) and (min-height:541px) and (max-height:720px){main:has(#route:not([hidden])) #crew{top:calc(max(16px,env(safe-area-inset-top)) + 105px)}}
-@media(min-width:551px) and (max-height:540px){main:has(#route:not([hidden])) #crew{left:calc(var(--edge) + 88px)}}
+.work-head{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 17px;border-bottom:1px solid #0f2d2d;background:linear-gradient(#477471a3,#18343622)}
+.work-head h2{margin:0;font-size:23px;font-weight:900;letter-spacing:-.6px;text-shadow:0 2px #0f292a}
+#work-free{flex:1;font-size:13px;color:#bfe0cf;text-align:right}
+#work-close{width:46px;font-size:25px;border-radius:12px}
+.work-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px;-webkit-overflow-scrolling:touch}
+#work-rows{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.job{background:#183b3b;border:1px solid #0f2a2a;border-radius:14px;box-shadow:inset 0 1px #547a72;padding:6px 8px 8px 2px;transition:transform .16s}
+.job.held{position:relative;z-index:2;transition:none;background:#24514f;box-shadow:0 8px 20px #0009,inset 0 1px #8fb5a8}
+.job-top{display:flex;align-items:center}
+.job button{background:none;border:0;box-shadow:none;border-radius:10px}
+.job .job-grip{min-width:38px;min-height:52px;padding:0;color:#8db3a6;cursor:grab;touch-action:none}
+.job-grip svg{width:20px;stroke:currentColor}
+.job-icon{width:32px;flex:none;margin-right:8px}.job-icon svg{display:block;width:32px;fill:none;stroke:#32261d;stroke-width:1.5;stroke-linejoin:round}
+.job .job-body{flex:1;min-width:0;min-height:52px;padding:0;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left}
+.job-body strong{font-size:17px;font-weight:850;letter-spacing:-.3px}
+.job-body span{font-size:13px;font-weight:700;color:#cfe3d6}
+.job-steps{display:flex;align-items:center;flex:none}
+.job-steps b{width:25px;text-align:center;font-size:19px}
+#work .step{min-width:44px;min-height:44px;padding:0;font-size:23px;line-height:1;color:#fff6dc;background:linear-gradient(#467775,#275556);border:1px solid #112c2d;box-shadow:inset 0 1px #8baea1,inset 0 -3px #193e41;border-radius:12px}
+.job-bar{height:6px;margin:1px 2px 0 38px;border-radius:4px;background:#0e2728;overflow:hidden}
+.job-bar i{display:block;height:100%;border-radius:4px;background:#79d5a5}.job-bar[data-low=true] i{background:#ff9a63}
+.job-crew{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0 38px;font-size:13px}
+.who{padding:3px 9px 4px;border-radius:20px;background:#2f5f5c;color:#f3f4dc}
+.who.coming{background:none;box-shadow:inset 0 0 0 1.5px #5f8d85}
+.who.came{background:#8fe3a4;color:#173a2a;text-shadow:none}.who.went{background:#ff9d7c;color:#4b1d10;text-shadow:none}
+.job-crew .none{padding:3px 2px;color:#ffd984}
+.job-more:not(:empty){margin:9px 0 0 38px;padding-top:7px;border-top:1px solid #31605b}
+.job-more p{margin:7px 0;font-size:13px;line-height:1.35;color:#d8e8dc}
+.level{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:50px;padding-left:9px;font-size:14px;border-radius:12px}
+.level.now{background:#2b5b57}
+.level select{appearance:none;-webkit-appearance:none;height:38px;padding:0 9px;font:800 16px inherit;font-family:inherit;color:#ffe49d;background:#102e2f;border:1px solid #55827a;border-radius:9px;text-align:center}
+#work .see{width:100%;margin-top:8px;font-size:15px;background:#234c4b;border:1px solid #55827a}
+#work-rest{display:grid;gap:3px;margin-top:12px;padding:0 6px 0 12px;font-size:13px;color:#b7cfc3}
+.quiet{display:flex;align-items:center;justify-content:space-between;min-height:48px}.quiet strong{color:#eaf1de;font-size:15px;margin-right:5px}
+.work-note{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 16px;background:#102a2b;border-top:1px solid #47736c;font-size:14px;line-height:1.3}
+.work-note span{flex:1}#work-undo{min-width:74px;border-radius:12px;color:#432b1c;text-shadow:none;background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619}
+@media(max-width:365px){#work-open{width:108px}.job-icon{display:none}.job .job-grip{min-width:34px}}
+@media(max-height:540px){#work-open{top:62px;right:calc(var(--right) + 387px)}}
+@media(prefers-reduced-motion:reduce){.job{transition:none}}
