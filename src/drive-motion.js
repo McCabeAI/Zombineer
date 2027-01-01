@@ -1,4 +1,4 @@
-// Positions in metres, velocities in m/s. Only the controls use km/h.
+// Positions in metres, velocities in m/s. Speed steps use km/h internally.
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const angle=t=>Math.atan2(Math.sin(t),Math.cos(t));

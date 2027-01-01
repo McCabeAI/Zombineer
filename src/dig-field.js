@@ -1,7 +1,7 @@
+import {pounds,depthLabel} from './units.js';
 import {RISE,RUN,worldAt,clamp} from './camera.js';
 import {REACH_MIN,REACH_MAX} from './soil.js';
 
-export const mass=kg=>kg>=1000?(kg/1000).toFixed(2).replace(/0$/,'')+' t':Math.round(kg)+' kg';
 const gold='#ffcf4c',mint='#74f4c3',ink='#183435';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function suggestion(job){
@@ -82,11 +82,11 @@ export function digGuides(site,g,dims,screen){
    g.fillStyle=color;g.fillText(label,x,cy);
   };
   g.font='bold 12px system-ui';g.textAlign='center';g.textBaseline='middle';
-  if(depth>.01)tag(from,depth.toFixed(2)+' m',gold);
+  if(depth>.01)tag(from,depthLabel(depth),gold);
   else if(dist(from,to)>3){
-   if(left>.01)tag(from,mass(left),gold);
+   if(left>.01)tag(from,pounds(left),gold);
   }
-  tag(to,mass(pile),mint);
+  tag(to,pounds(pile),mint);
  }
  g.restore();
 }

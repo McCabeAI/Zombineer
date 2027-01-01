@@ -1,3 +1,4 @@
+import {mph,speedLabel,feetLeft} from './units.js';
 import {clamp,RISE,RUN,worldAt} from './camera.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
@@ -110,7 +111,7 @@ export function drivingTest(view,camera,invalidate){
    pace.hidden=!show;hud.classList.toggle('has-pace',show);
   }
   if(!show)return;
-  const target=(level?'Target ':'Cruise ')+steps[level]+' km/h';
+  const target=(level?'Target ':'Cruise ')+mph(steps[level])+' mph';
   const severity=level===4?4:!driving?Math.min(3,level):!ride.risk?0:
    ride.risk>.12?4:ride.risk>.035?3:ride.risk>.009?2:1;
   const warning=urgent?'Brake now':level===4?'Reckless':['No crash risk','Low crash risk','Moderate risk','High crash risk','Severe risk'][severity];
@@ -130,7 +131,7 @@ export function drivingTest(view,camera,invalidate){
  function status(){
   const name=labels[chosen?.type];
   const title='Eastport  ·  ';
-  const vehicle=chosen&&name+'  ·  Top '+chosen.topKph+' km/h';
+  const vehicle=chosen&&name+'  ·  Top '+mph(chosen.topKph)+' mph';
   hud.dataset.phase=phase;
   pick.hidden=phase!=='person';
   center.setAttribute('aria-pressed',String(following));
@@ -138,10 +139,10 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='car')message(title+'2 / 3','Tap a working car',notice||(!cars.some(ready)?'No working cars. Exit and adjust Vehicles.':ready(taxi)?'Choose a car with a green check':'Find a green check in City view'));
   if(phase==='destination')message(vehicle+'  ·  3 / 3','Tap a destination',notice||(walk?'Walking to the '+name.toLowerCase()+' · Choose a stop now':'Try City view for a longer trip'));
   if(phase==='driving')message(vehicle,ride.reverse?'Reversing':Math.abs(ride.pose.skid)>.16?'Skidding':'Driving',
-   Math.round(ride.speed*3.6)+' km/h  ·  '+Math.ceil(ride.remaining)+' m left  ·  '+Math.ceil(ride.seconds)+' s');
+   speedLabel(ride.speed)+'  ·  '+feetLeft(ride.remaining)+'  ·  '+Math.ceil(ride.seconds)+' s');
   if(phase==='arrived')message(vehicle,goal?.near?'Parked nearby':'Arrived',notice||'Tap another stop or get out');
   if(phase==='impact')message(vehicle,ride.pose.airborne?'Airborne':wreck.kind,
-   Math.round(ride.impact.speed*3.6)+' km/h at impact · Lost control');
+   speedLabel(ride.impact.speed)+' at impact · Lost control');
   if(phase==='crashed')message(vehicle,wreck.kind,notice||name+' disabled · Get out or reset');
   el('get-out').hidden=phase!=='crashed'&&phase!=='arrived'&&!(phase==='destination'&&!walk);
   speedPanel();

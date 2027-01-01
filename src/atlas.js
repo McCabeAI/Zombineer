@@ -1,3 +1,4 @@
+import {miles} from './units.js';
 import {countySites,sites,landings,along,crossing,walkingDay,coast,extent} from './region.js';
 import {landmarks,temporarySites} from './landmarks.js';
 import {district} from './districts.js';
@@ -104,7 +105,7 @@ export function annotations(g,cam,w,h){
    g.fillStyle=ink;g.beginPath();g.arc(x,y,5,0,PI*2);g.fill();g.fillStyle=amber;g.beginPath();g.arc(x,y,2.8,0,PI*2);g.fill();
    if(i&&i<3&&!sm){
     g.strokeStyle=ink;g.lineWidth=1.6;g.beginPath();g.moveTo(x,y+4);g.lineTo(x,y+18);g.stroke();
-    label(g,40*i+' km',x,y+27,ink,11);
+    label(g,miles(walkingDay*i),x,y+27,ink,11);
    }
   }
  }

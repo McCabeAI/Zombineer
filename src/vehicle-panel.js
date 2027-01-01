@@ -1,3 +1,4 @@
+import {mph} from './units.js';
 import {fleet} from './fleet.js';
 import {RISE} from './camera.js';
 import {adjust,assignConditions,categories,counts,runningLimit,settings,share,states} from './vehicle-mix.js';
@@ -14,12 +15,12 @@ const el=id=>document.getElementById(id);
 // List each design once, even when the group also has overturned examples.
 function showSpeeds(group){
  const note=el('class-note'),heading=document.createElement('strong');
- heading.textContent='Top speeds by model (km/h)';
+ heading.textContent='Top speeds by model (mph)';
  note.replaceChildren(heading);
  const models=[...new Set(group.map(p=>p.body))].sort((a,b)=>vehicleSpeeds[b]-vehicleSpeeds[a]);
  for(const body of models){
   const entry=document.createElement('span'),value=document.createElement('b');
-  value.textContent=vehicleSpeeds[body];
+  value.textContent=mph(vehicleSpeeds[body]);
   entry.append(vehicleNames[body].replaceAll(' ','\u00a0')+'\u00a0',value);
   note.append(entry);
   if(body!==models.at(-1))note.append(' · ');

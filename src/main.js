@@ -1,3 +1,4 @@
+import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
 import {canvasWorld} from './canvas.js';
@@ -5,7 +6,7 @@ import {world} from './world.js';
 import {controller,limits} from './camera.js';
 import {trip} from './region.js';
 const route=document.querySelector('#route');
-document.querySelector('#travel').textContent=Math.round(trip.length/1000)+' km  ·  '+Math.round(trip.days)+' days on foot  ·  '+Math.round(trip.hours)+' h by truck';
+document.querySelector('#travel').textContent=miles(trip.length)+'  ·  '+Math.round(trip.days)+' days on foot  ·  '+Math.round(trip.hours)+' h by truck';
 let canvas=document.querySelector('canvas');
 const status=document.querySelector('#status');
 const debug=new URLSearchParams(location.search).has('stats');
@@ -43,8 +44,8 @@ function start(){
    for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.place===name));
    const {min,max}=limits(w,h);
    plus.disabled=cam.zoom>=max-.001;minus.disabled=cam.zoom<=min+1e-7;
-   const size=[20000,10000,5000,2000,1000,500,200,50,20,10,5,2,1,.5,.25].find(n=>n*cam.zoom<Math.min(w*.21,94))||.25;
-   ruler.textContent=size>=1000?size/1000+' km':size+' m';ruler.style.width=Math.round(size*cam.zoom)+'px';
+   const bar=scaleBar(cam.zoom,w);
+   ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
  let simulationTime=0;
  function loop(now){
@@ -77,7 +78,7 @@ function start(){
      if(debug){
        frames++;const {calls,triangles,chunks}=map.stats();
        if(now-since>950){
-         stats.textContent=[Math.round(1000*frames/(now-since))+' fps',Math.round(cost/frames)+'ms',calls+' calls',map===region?'Canvas':triangles+' tris',chunks+' chunks',dims.w+'×'+dims.h,'x '+dims.cam.x.toFixed(1)+' z '+dims.cam.z.toFixed(1),dims.cam.zoom.toFixed(1)+' px/m'].join(' · ');
+         stats.textContent=[Math.round(1000*frames/(now-since))+' fps',Math.round(cost/frames)+'ms',calls+' calls',map===region?'Canvas':triangles+' tris',chunks+' chunks',dims.w+'×'+dims.h,'x '+feet(dims.cam.x).toFixed(1)+' ft z '+feet(dims.cam.z).toFixed(1)+' ft',(dims.cam.zoom/feet(1)).toFixed(1)+' px/ft'].join(' · ');
          frames=0;cost=0;since=now;
        }
      }

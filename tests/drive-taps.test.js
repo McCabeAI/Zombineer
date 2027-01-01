@@ -151,14 +151,14 @@ test('direct field taps can queue a dig during boarding and reload the new pile'
  assert.equal(tap(90,426),'Tap where to dump');
  assert.equal(tap(300,426),'Reaching');
  run();
- assert.equal(el('dig-load').textContent,'1.5 t loose');
+ assert.equal(el('dig-load').textContent,'3,307 lb loose');
  assert.equal(tap(300,415),'Tap where to dump');
  run();
- assert.equal(el('dig-load').textContent,'1.3 t loaded');
+ assert.equal(el('dig-load').textContent,'2,866 lb loaded');
  tap(195,383);
  assert.match(el('dig-detail').textContent,/between the dashed rings/);
  tap(90,426);run();
- assert.equal(el('dig-load').textContent,'1.5 t loose');
+ assert.equal(el('dig-load').textContent,'3,307 lb loose');
  el('dig-reset').onclick();
  assert.equal(el('dig-state').textContent,'Tap the survivor');
  assert.equal(el('dig-load').textContent,'');

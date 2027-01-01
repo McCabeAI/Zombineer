@@ -1,9 +1,10 @@
+import {pounds} from './units.js';
 import {RISE,clamp} from './camera.js';
 import {actors} from './driver.js';
 import {fleet} from './fleet.js';
 import {createDigger} from './digger.js';
 import {excavation} from './excavation.js';
-import {digGuides,location,mass,pickSoil,suggestion} from './dig-field.js';
+import {digGuides,location,pickSoil,suggestion} from './dig-field.js';
 
 const el=id=>document.getElementById('dig-'+id);
 const rig=fleet.vehicles.find(p=>p.area==='mine'&&p.type==='excavator');
@@ -54,15 +55,15 @@ export function digTest({view,camera,invalidate,target,place,screen,survivorBox}
    title=to||step==='park'?stages[step]:from?'Tap where to dump':'Tap soil to dig';
    if(step==='idle'){
     detail=last?'Tap a pile to move it or dig a new cut':'Try the gold target or tap between the rings';
-    if(last)load=mass(soil.looseKg)+' loose';
+    if(last)load=pounds(soil.looseKg)+' loose';
    }else if(from&&!to){
     detail=last?'Choose a pile, open ground or a cut':'Try the mint target or tap between the rings';
    }else{
     detail=repeat?'Stop repeat finishes the current bucket':'Repeat runs the same dig and dump';
    }
    if(step!=='idle'){
-    load=air>.01?mass(air)+' falling':bucket>.01?mass(bucket)+' loaded':'';
-    if(!load&&step==='park'&&last)load=mass(last.kg)+' moved';
+    load=air>.01?pounds(air)+' falling':bucket>.01?pounds(bucket)+' loaded':'';
+    if(!load&&step==='park'&&last)load=pounds(last.kg)+' moved';
    }
    label=repeat?'Stop repeat':to||last&&!from?'Repeat':from?'Dump here':'Dig here';
   }

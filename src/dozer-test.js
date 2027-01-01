@@ -1,3 +1,4 @@
+import {mph,speedLabel,feetLeft,bladeLoad} from './units.js';
 import {clamp,RISE,worldAt} from './camera.js';
 import {actors} from './driver.js';
 import {portTrial,portBounds,firstPush} from './port-trial.js';
@@ -42,7 +43,7 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
   const p=sim.pose,run=phase==='run',moving=sim.moving||!!queued;
   const busy=moving||!!walk;
   const value=(id,str)=>{if(el(id).textContent!==str)el(id).textContent=str};
-  const stage=phase==='person'?'1 / 3':phase==='board'?'2 / 3':'Top '+sim.machine.topKph+' km/h';
+  const stage=phase==='person'?'1 / 3':phase==='board'?'2 / 3':'Top '+mph(sim.machine.topKph)+' mph';
   value('stage','Port  ·  Bulldozer  ·  '+stage);
   let title='Tap the survivor',detail='Look for the yellow hard hat',label='Select survivor';
   if(phase==='board'){
@@ -65,12 +66,12 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
     title=sim.reverse?'Reversing':p.rooted?'Uprooting':p.load>.8?'Losing grip':
      count?'Pushing '+count+' '+kind+(count===1?'':'s'):
      Math.abs(p.speed)<.2?'Lining up':'Driving';
-    const left=Math.ceil(distance(p,sim.goal))+' m left';
-    detail=count&&!sim.reverse?p.tonnes.toFixed(1)+' t against the blade  ·  '+left:left;
+    const left=feetLeft(distance(p,sim.goal));
+    detail=count&&!sim.reverse?bladeLoad(p.tonnes)+' against the blade  ·  '+left:left;
    }
   }
   value('state',title);value('detail',notice||detail);
-  value('speed',run&&!walk?Math.round(Math.abs(p.speed)*3.6)+' km/h':'');
+  value('speed',run&&!walk?speedLabel(p.speed):'');
   value('action',label);
   const movingFlag=String(busy),warning=String(run&&(p.stalled||p.load>.8));
   if(hud.dataset.moving!==movingFlag)hud.dataset.moving=movingFlag;
