@@ -127,7 +127,9 @@ export function canvasWorld(canvas){
     // Draw the worked soil below both halves of a tractor rig. Draw loads
     // after their carrier even when both have the same anchor.
     const depth=p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z;
-    items.push({x,y:z*RISE,depth,sprite,size});
+    // Low vegetation and loose stones are ground detail. Redrawing them
+    // over a moving vehicle would put grass on the roof of the cab.
+    items.push({x,y:z*RISE,depth,sprite,size,low:wild&&['grass','flowers','pebble','bush'].includes(type)});
     const offset=([a,b,c])=>[x+(a*Math.cos(yaw)+c*Math.sin(yaw))*size,b*size,z+(c*Math.cos(yaw)-a*Math.sin(yaw))*size];
     if(s>2.5&&(type==='mill'||type==='windmill')){
       const mill=type==='mill';
@@ -176,7 +178,7 @@ export function canvasWorld(canvas){
    const r=Math.max(u,d,sprite.w,sprite.h);
    g.save();g.beginPath();g.rect(x-r,y-r,r*2,r*2);g.clip();
    for(const p of foreground){
-    if(p.depth<=z)continue;
+    if(p.low||p.depth<=z)continue;
     const {sprite:b,size:k}=p,left=p.x-b.x*k,top=p.y-b.y*k;
     if(left>x+r||top>y+r||left+b.w*k<x-r||top+b.h*k<y-r)continue;
     g.drawImage(b.c,left,top,b.w*k,b.h*k);

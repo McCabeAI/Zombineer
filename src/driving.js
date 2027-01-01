@@ -3,6 +3,7 @@ import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
 import {wreckMotion} from './crash.js';
 import {skidEffects} from './skid-effects.js';
+import {dozerTest} from './dozer-test.js';
 import {actors} from './driver.js';
 import {driveBounds,planTrip} from './drive-route.js';
 import {journey,speedSteps} from './drive-motion.js';
@@ -36,7 +37,7 @@ function carBox(car,dims){
  const p=pose(car),s=dims.cam.zoom,[x,y]=screen(p,dims);
  const [w,d]=vehicleSizes[car.type],c=Math.abs(Math.cos(p.yaw)),a=Math.abs(Math.sin(p.yaw));
  const half=Math.max(24,(w*c+d*a)*s/2+5),depth=(w*a+d*c)*s*RISE/2;
- const [,marker]=screen(p,dims,1.8);
+ const [,marker]=screen(p,dims,car.type==='bulldozer'?2.9:1.8);
  return {left:x-half,right:x+half,top:Math.min(marker-pinOffset-20,y-depth-1.5*RUN*s),bottom:y+depth+12};
 }
 
@@ -65,6 +66,7 @@ export function drivingTest(view,camera,invalidate){
   field.append(button);
   return button;
  }
+ const port=dozerTest({view,camera,invalidate,target,place,screen,survivorBox,carBox});
  const survivor=target('Select survivor on map',selectSurvivor);
  const handles=cars.filter(canRun).map(car=>[car,target('Board '+labels[car.type].toLowerCase(),()=>{
   if(phase==='car'&&ready(car))board(car);
@@ -155,12 +157,20 @@ export function drivingTest(view,camera,invalidate){
   following=false;
   invalidate();camera().frame(home());set('person');
  }
- el('test-drive').onclick=()=>{
+ function enter(dozer){
+  section.setAttribute('aria-label',dozer?'Port bulldozer test':'Eastport driving test');
+  field.setAttribute('aria-label',dozer?'Port approach':'Eastport streets');
+  hud.hidden=dozer;
   saved=view();section.hidden=false;
   document.querySelector('main').classList.add('testing');
-  reset();
- };
+  if(dozer)port.reset();else reset();
+ }
+ el('test-drive').onclick=()=>enter(false);
+ el('test-dozer').onclick=()=>enter(true);
  el('leave-drive').onclick=()=>{
+  if(port.active)port.clear();
+  survivor.hidden=true;
+  for(const [,button] of handles)button.hidden=true;
   section.hidden=true;
   document.querySelector('main').classList.remove('testing');
   actors.person=null;effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=null;
@@ -230,6 +240,7 @@ export function drivingTest(view,camera,invalidate){
    camera().frame({x:start.x,z:start.z,zoom:Math.min(12,w/43,h/34)});
  }
  function tap(x,y){
+  if(port.active)return port.tap(x,y);
   const dims=view(),{w,h,cam}=dims;
   if(phase==='person'){
    if(hitsSurvivor(actors.person,dims,x,y))selectSurvivor();
@@ -248,6 +259,7 @@ export function drivingTest(view,camera,invalidate){
   return true;
  }
  function tick(dt){
+  if(port.active)return port.tick(dt);
   const changed=dirty||!!walk||phase==='driving'||phase==='impact';
   const moving=phase==='driving'||phase==='impact';
   dirty=false;
@@ -283,12 +295,13 @@ export function drivingTest(view,camera,invalidate){
   return effects.step(moving?ride.pose:null,dt)||changed;
  }
  function bound(cam,w,h){
+  if(port.active)return port.bound(cam,w,h);
   const zoom=clamp(cam.zoom,Math.max(.48,Math.min((w-26)/600,(h-150)/270)),Math.max(62,w/11));
   return {x:clamp(cam.x,west,east),z:clamp(cam.z,north,south),zoom};
  }
  function draw(){
   const dims=view(),{w,h,cam}=dims,s=cam.zoom;
-  if(phase==='person'||phase==='car')placeTargets(dims);
+  if(!port.active&&(phase==='person'||phase==='car'))placeTargets(dims);
   const dpr=Math.min(2,devicePixelRatio);
   if(overlay.width!==Math.round(w*dpr)||overlay.height!==Math.round(h*dpr)){
    overlay.width=Math.round(w*dpr);overlay.height=Math.round(h*dpr);
@@ -297,6 +310,7 @@ export function drivingTest(view,camera,invalidate){
   g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
   g.lineJoin=g.lineCap='round';
   const gold='#ffcf4c',mint='#69f3b9',ink='#112f31';
+  const {west,east,north,south}=port.active?port.bounds:driveBounds;
   const [left,top]=screen({x:west,z:north},dims);
   g.beginPath();g.rect(0,0,w,h);g.rect(left,top,(east-west)*s,(south-north)*s*RISE);
   g.fillStyle='#14303699';g.fill('evenodd');
@@ -332,6 +346,7 @@ export function drivingTest(view,camera,invalidate){
    g.strokeStyle='#0b2d32c9';g.lineWidth=6;g.stroke();
    g.strokeStyle=color;g.lineWidth=3;g.stroke();g.restore();
   }
+  if(port.active)return port.draw(g,dims,ring,pin);
   effects.draw(g,(p,height)=>screen(p,dims,height),s);
   if(phase==='driving')line(ride,mint,false);
   if(walk)line(walk,gold,true);
@@ -345,5 +360,5 @@ export function drivingTest(view,camera,invalidate){
   if(chosen&&phase!=='impact'&&!(phase==='driving'&&Math.abs(ride.pose.skid)>.16))ring(pose(chosen),phase==='crashed'?'#ff7459':mint,Math.max(8,s*2.5));
   if(goal&&phase!=='arrived')pin(phase==='driving'?ride.end:goal,gold,'flag',0);
  }
- return {field,get active(){return !section.hidden},bound,tap,tick,draw,detach(){following=false;status()}};
+ return {field,get active(){return !section.hidden},bound,tap,tick,draw,detach(){if(port.active)return port.detach();following=false;status()}};
 }

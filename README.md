@@ -6,6 +6,14 @@ Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a
 
 This build tests scenery, scale and camera controls. The proposed 120 km road takes three days at 5 km/h for eight walking hours per day, or four hours at 30 km/h by truck. The map shows those estimates. Regional trips remain estimates.
 
+## Port dozer test
+
+Choose **Dozer test** at Camp. Tap the survivor, the bulldozer, then the gold arrows across the road. You can queue the push while the survivor boards. Watch the first burned wreck turn against the blade, catch the overturned car and press into the van. **Back up** reverses five metres. Try another approach or tap anywhere in the lit area to steer. Tapping well behind the dozer orders reverse. **Stop** brakes, and **Focus** restores the camera after a drag or zoom.
+
+The controls show speed, the number of vehicles in contact through the blade and their combined mass. The tracks can slip when a pile jams. A tap sets a direct push, so line up with the center of a wreck to shove it or catch the end to turn it. Wrecks stay where they settle even if you get out. **Reset** restores the accident. **Exit test** also removes the temporary dozer and returns to the previous view.
+
+This trial covers 26 vehicles on the port approach. It uses the existing vehicle models, with planar rigid bodies for the tracks, blade and wrecks, plus fixed trees, rocks and test limits. Mass, grip and ground resistance are trial values. It does not change the vehicle condition sliders or the Eastport driving test. Soil displacement, vertical stacking and permanent map changes are outside this trial.
+
 ## Eastport drive test
 
 Choose **Drive test** at Camp. Tap the survivor, the gold ring or the number above the hard hat. You can also use **Select survivor** at the bottom. Tap a car with a green check, then a destination. You can choose the destination while the survivor walks to the car. The default settings give you a taxi beside the survivor and a sedan farther north. Changing the car mix can leave Eastport without a working car.
@@ -64,11 +72,11 @@ At **Region → Mine**, look on either side of the entrance for the bulldozer, e
 
 ## Play offline
 
-Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js, its license, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
+Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js and Planck.js, both licenses, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
 
 ## Rebuild
 
-Use Node 22 or later. Edit the modules in `src/`, the page in `src/shell.html` or `style.css`. From the repository root run
+Use Node 24 or later. Edit the modules in `src/`, the page in `src/shell.html` or `style.css`. From the repository root run
 
 ```sh
 npm ci
@@ -93,6 +101,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/kit.js` bakes procedural solids into indexed Three.js geometry. The homes, farm, waterworks and grove modules own the models. Local +Y points up and +Z faces the camera.
 - `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at street scale. The map uses a separate lightweight canvas.
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
+- `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. Both renderers draw the temporary positions without changing the original fleet.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

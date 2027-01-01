@@ -19,6 +19,7 @@ test('the game loads as one classic script with inline styles and no network ass
   assert.match(markup, /<style>[\s\S]+<\/style>/);
   assert.match(markup, /connect-src 'none'/);
   assert.match(markup, /The MIT License[\s\S]+three\.js authors/);
+  assert.match(markup, /Planck\.js[\s\S]+Erin Catto, Ali Shakiba/);
   for (const place of ['camp', 'valley', 'town']) {
     assert.ok(markup.includes('data-place="' + place + '"'));
   }
