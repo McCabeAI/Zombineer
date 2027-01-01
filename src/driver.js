@@ -1,10 +1,14 @@
 // A temporary driving session overlays the original fleet. Vehicle identity
 // is the key, so leaving the test restores the exact original arrangement.
-export const actors={person:null,moved:new Map(),scenery:null,dig:null};
+export const actors={person:null,moved:new Map(),scenery:null,dig:null,
+ // The tree crew. Trees already cut, what stands in their place, and the
+ // workers while they are on screen.
+ cut:null,standing:[],crew:[]};
 
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
 export function simulatedWild(item){
+ if(actors.cut?.(item))return true;
  const site=actors.dig;
  if(site){
   const x=item.x-site.x,z=item.z-site.z;
@@ -33,6 +37,7 @@ export function eachActor(draw){
  if(actors.dig)for(const part of actors.dig.parts){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
+ for(const part of actors.crew)draw(part,part.type,part.variant,part.footprint);
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.
  if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));
@@ -59,14 +64,31 @@ function shovel(k,t){
  return [[grip[0]+reach*Math.sin(yaw),grip[1]-.49*Math.cos(tilt),grip[2]+reach*Math.cos(yaw)],grip];
 }
 
+// Both hands stay on the handle from the backswing to the trunk.
+function axe(k,t){
+ const mix=(a,b)=>a+(b-a)*t,grip=[mix(.3,.02),mix(1.2,.84),mix(.24,.56)];
+ const d=[mix(.38,-.1),mix(.78,.06),mix(-.5,1)],n=Math.hypot(...d),on=r=>grip.map((v,i)=>v+d[i]/n*r);
+ k.rod(on(-.34),on(.72),.042,'#ad6229');
+ const head=on(.66),blade=[head[0]-.2*(1-t)-.19*t,head[1]-.05,head[2]+.1*(1-t)];
+ k.ball(...head,.085,.085,.085,'#4d626a');
+ k.rod(head,blade,.082,'#4d626a');k.ball(...blade,.07,.15,.13,'#b3cbd0');
+ return [on(-.24),on(.1)];
+}
+// A cut log rides on one shoulder while the free arm swings.
+function shoulderLog(k,stride){
+ k.cyl(.53,1.24,0,.2,2.2,'#835332',10,Math.PI/2);
+ for(const s of [-1,1])k.cyl(.53,1.24,s*1.1,.172,.03,'#dba367',10,Math.PI/2);
+ return [[-.43,.66,.1+.22*stride],[.5,1.04,.34]];
+}
+
 // Local +Z is forward. Swing arms opposite the stride, rolling each
 // boot flat at contact. The hard hat and pack read at street zoom.
 export function driver(k,lod,frame=0){
  // Each work action uses five reusable poses. Keep -4..4 for the driver.
  const action=frame>=10?Math.floor(frame/10):0,t=(frame%10)/4;
- const stride=!action?frame/4:action===3?2*t-1:0,bob=.035*Math.abs(stride),sides=[-1,1];
+ const stride=!action?frame/4:action===3||action===5?2*t-1:0,bob=.035*Math.abs(stride),sides=[-1,1];
  const bend=action===1?.63*(1-t):action===2?1-t:0;
- const hip=.65+bob-.245*bend,back=-.14*bend,lean=.046+.54*bend;
+ const hip=.65+bob-.245*bend,back=-.14*bend,lean=.046+.54*bend+(action===4?.2*t:0);
  const boot='#72472d',sole='#372825',bib='#33586b',denim='#446d81',shirt='#cc4b27',skin='#edaa72';
  const hair='#452a20',band='#b96a1b',gold='#ffba2d',strap='#51342b',pack='#226260';
  const box=(...args)=>k.box(...args),ball=(...args)=>k.ball(...args);
@@ -83,8 +105,8 @@ export function driver(k,lod,frame=0){
   k.cyl(x,y+.205,z,.148,.09,boot,9);
  }
  if(action){
-  const hands=action===1?shovel(k,t):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
-  if(action!==1&&(action===3||t>0)){
+  const hands=action===1?shovel(k,t):action===4?axe(k,t):action===5?shoulderLog(k,stride):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
+  if(action===3||action===2&&t>0){
    const [,y,z]=hands[0];
    k.ball(0,y+.044,z,.242,.147,.202,'#714127');
    k.ball(-.065,y+.134,z+.028,.14,.086,.128,'#97603b');

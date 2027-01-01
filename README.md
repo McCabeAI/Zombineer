@@ -18,6 +18,12 @@ The estimate includes the weight, carrying distance and time to prepare the equi
 
 Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** holds the job. **Stop** finishes the current load. A large job may need several smaller cuts so each pile has room. The crew checks for loose soil that slides back into the cut. A new dig retains the previous terrain, and marking an existing pile moves its soil before cutting the ground below. **Reset**, exiting the editor and reloading the page discard the worksite.
 
+## Tree crew test
+
+Choose **Tree crew** at Camp, then **Start cutting**. Three workers walk to the nearest trees, fell them and carry each log to one pile. A stump stays where each tree stood. Go anywhere else on the map. The count on the card keeps rising, and **See crew** takes you back to the woods as they are now. **×** hides the card without stopping the work.
+
+Trees cut, logs and the crew's progress are saved in this browser. Work pauses while the game is closed or in the background and carries on when it returns. **Pause** holds the crew. **Start over** asks once more, then brings every tree back. The crew stops after 78 trees. Crew size and speed are placeholders in `PACE` in `src/tree-crew.js`.
+
 ## Iron Ridge excavator test
 
 Choose **Dig test** at Camp. Tap the survivor, the excavator, the gold dig target and the mint drop target. You can tap any ground between the dashed lines instead. The operator will hold a loaded bucket until you choose a spot. Tap **Repeat** to build a bigger pile. **Stop repeat** finishes the current bucket.

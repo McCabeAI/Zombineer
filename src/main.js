@@ -1,6 +1,7 @@
 import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
+import {crewPanel} from './crew-panel.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
@@ -47,12 +48,15 @@ function start(){
    const bar=scaleBar(cam.zoom,w);
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
+ const crew=crewPanel({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
  let simulationTime=0;
  function loop(now){
    if(document.hidden)return;
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
    cycle(now,dt);
-   const moving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000));
+   const driving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000));
+   // Work goes on wherever the camera is, including during the vehicle tests.
+   const moving=crew.tick(now)||driving;
    simulationTime=now;
    if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
@@ -87,6 +91,7 @@ function start(){
  }
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
+   crew.pauseClock();
    if(!document.hidden){dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
  canvas.addEventListener('webglcontextrestored',()=>{dirty=true});

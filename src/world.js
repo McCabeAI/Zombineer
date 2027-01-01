@@ -1,6 +1,7 @@
 import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild} from './driver.js';
 import {diggerModels} from './digger.js';
+import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch,groundOpening} from './soil-render.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
@@ -21,7 +22,7 @@ import {scenery,extras} from './scenery.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={driver,...diggerModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={driver,...diggerModels,...crewModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
@@ -150,7 +151,7 @@ export function world(canvas){
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:level;
     const asset=model(type,lod,p.visual??variant);
-    const t=transform(x,0,z,yaw,s);
+    const t=transform(x,p.y??0,z,yaw,s);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
     if(axes[type]){
@@ -162,7 +163,7 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      rotors.push({mesh,rx,rz,yaw});scene.add(mesh);
     }
-    const footprint=vehicleShadows[type]??shadows[type];
+    const footprint=vehicleShadows[type]??shadows[type]??crewShadow[type];
     const span=radius[type]??footprint?.[0];
     if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
       const r=s*span;
@@ -173,6 +174,7 @@ export function world(canvas){
     }
    }
    for(const place of scenery)if(!actors.dig?.hidden?.has(place)&&(!place.vehicle||!actors.moved.has(place)))add(place,false);
+   for(const p of actors.standing)add(p,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))if(!simulatedWild(item))add(item,true);

@@ -1,6 +1,7 @@
 import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild} from './driver.js';
 import {diggerModels} from './digger.js';
+import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch} from './soil-render.js';
 import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
@@ -25,7 +26,7 @@ import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
-const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const models={driver,...diggerModels,...crewModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
 const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
@@ -112,7 +113,7 @@ export function canvasWorld(canvas){
     const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
     const sprite=get(type,p.visual??v,yaw,simple?2:!close);
     if(!sprite)return;
-    const shadowSize=sizes[type]??shadows[type];
+    const shadowSize=sizes[type]??shadows[type]??crewShadow[type];
     if(p.vehicle&&s>1.25){
       const [u,d]=vehicleShadows[type];
       g.save();g.translate(x,z);g.rotate(-yaw);
@@ -128,10 +129,10 @@ export function canvasWorld(canvas){
     // deck even when the last pier segment's center is closer to the camera.
     // Draw the worked soil below both halves of a tractor rig. Draw loads
     // after their carrier even when both have the same anchor.
-    const depth=p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z;
+    const depth=p.order??(p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z);
     // Low vegetation and loose stones are ground detail. Redrawing them
     // over a moving vehicle would put grass on the roof of the cab.
-    items.push({x,y:z*RISE,depth,sprite,size,low:wild&&['grass','flowers','pebble','bush'].includes(type)});
+    items.push({x,y:z*RISE-(p.y||0)*RUN,depth,sprite,size,low:wild&&['grass','flowers','pebble','bush'].includes(type)});
     const offset=([a,b,c])=>[x+(a*Math.cos(yaw)+c*Math.sin(yaw))*size,b*size,z+(c*Math.cos(yaw)-a*Math.sin(yaw))*size];
     if(s>2.5&&(type==='mill'||type==='windmill')){
       const mill=type==='mill';
@@ -141,11 +142,12 @@ export function canvasWorld(canvas){
     if(s>6&&sprite.vent)dynamic.push({vent:offset(sprite.vent)});
   }
   for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
+  for(const p of actors.standing)push(p);
   if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
    for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
     for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
   items.sort((a,b)=>a.depth-b.depth);
-  if(actors.person||actors.moved.size||actors.dig)foreground=items;
+  foreground=items;
   count=items.length;
   g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
   for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
@@ -206,7 +208,7 @@ export function canvasWorld(canvas){
   }
  }
  function paint(t){
-  const active=actors.person!==null||actors.moved.size>0||!!actors.dig;
+  const active=actors.person!==null||actors.moved.size>0||!!actors.dig||actors.crew.length>0;
   if(repaint){renderBase();repaint=false}
   else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
   hadActors=active;

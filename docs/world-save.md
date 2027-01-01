@@ -18,6 +18,13 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - Jobs advance from the main loop whether or not they are on screen. The renderer only reads the result.
 - Work pauses while the game is closed and resumes from the last whole step. A step that was under way is redone, so soil is never lost or doubled.
 
+## Trees and logs
+
+- `trees/<tx>,<tz>` lists the trees cut in that tile, each `{type, x, z, scale}` at its original planting point. The map generator still makes the tree. Both renderers skip it and draw a stump from this record.
+- `stock/<tx>,<tz>` lists goods lying in that tile, such as `{kind: 'logs', x, z, count}`.
+- `src/tree-crew.js` runs the crew as `work/camp-woods`. Each worker has a step, the seconds left in it and, when walking, a path. Their position is worked out from those, never stored by the renderer. A long stretch off screen is a jump from step to step, and gives the same trees and logs as watching it. The job is also saved once a second between steps, at exact seconds left, so nothing needs redoing.
+- `PACE` in that file holds the crew size and work rate. All of it is a placeholder.
+
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 1, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. An older build then refuses to open a newer save and leaves it alone.
