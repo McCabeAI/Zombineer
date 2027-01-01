@@ -10,7 +10,11 @@ This build tests scenery, scale and camera controls. The regional route is about
 
 At Camp, choose **Terrain editor** to try a dig at Iron Ridge. **Dig** starts selected. Choose 1, 2, 3, 5 or 7 feet below the original surface. Drag one finger between the dashed rings to mark a cut in gold. Keep painting to widen it. **Erase** trims a mark and the curved arrow undoes the last stroke or pile move. Pan with two fingers, pinch to zoom and tap the crosshair to recenter.
 
-Drag the green **Move pile** handle to choose another spot. Keep the projected footprint clear of the cut. The estimate includes the weight, carrying distance and time to prepare the equipment. **All tools** lets the crew compare the excavator, shovels and hands. To test a shortage, choose **Shovels** or **No tools**. The two workers make smaller trips by hand. One operator handles the excavator. The trial uses provisional work rates and a separate equipment supply from the regional vehicle settings.
+Choose **Smooth** and drag across a step in either direction. The crew trims high spots to meet the existing depths. On level ground, drag from the shallow end toward the selected depth. A longer stroke makes a gentler ramp. Check the arrow and end depths, then tap **Start grade**. This pass only cuts soil. It cannot fill a low spot.
+
+Drag the green **Move pile** handle to choose another spot. After **New dig**, mark the next cut and drag its handle onto the first mound until it says **Stack here**. Check the combined weight and footprint. Leave room for the pile to spread clear of the cut.
+
+The estimate includes the weight, carrying distance and time to prepare the equipment. **All tools** lets the crew compare the excavator, shovels and hands. To test a shortage, choose **Shovels** or **No tools**. The two workers make smaller trips by hand. One operator handles the excavator. The trial uses provisional work rates and a separate equipment supply from the regional vehicle settings.
 
 Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** holds the job. **Stop** finishes the current load. A large job may need several smaller cuts so each pile has room. The crew checks for loose soil that slides back into the cut. A new dig retains the previous terrain, and marking an existing pile moves its soil before cutting the ground below. **Reset**, exiting the editor and reloading the page discard the worksite.
 

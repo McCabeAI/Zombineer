@@ -373,7 +373,14 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
 .earth-card button{flex:1;min-height:43px;min-width:0;padding:0 4px;border-radius:10px;gap:4px}
 .earth-card button svg{width:20px}
 #earth-focus,#earth-undo{flex:none;width:43px}
-#earth-dig{flex:1.12}
+#earth-dig{flex:1.05}
+#earth-smooth{flex:1.24}
+@media(max-width:375px),(max-height:540px) and (max-width:715px){
+ #earth-dig svg{display:none}
+ #earth-dig{flex:.74}
+ .earth-tools button{font-size:12px;padding:0 2px}
+ #earth-undo{width:38px}
+}
 .earth-kit{display:flex;position:relative;flex:1.45;min-width:94px}
 .earth-kit:after{content:"▾";position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;color:#87f0c7}
 #earth-kit{

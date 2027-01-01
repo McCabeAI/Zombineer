@@ -1,10 +1,11 @@
 import {RISE,RUN,clamp} from './camera.js';
 import {REACH_MAX,REACH_MIN} from './soil.js';
-import {depthLabel} from './units.js';
+import {depthLabel,feet} from './units.js';
 import {location} from './dig-field.js';
 
+const compact=h=>Number(feet(h).toFixed(1));
 const gold='#ffd459',mint='#74f4c3',ink='#143737';
-export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job}){
+export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,ramp}){
  const s=dims.cam.zoom,step=site.soil.step;
  const project=(p,h=0)=>screen(location(site,p),dims,h);
  const [x,y]=screen(site,dims);
@@ -19,10 +20,10 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
   return width;
  }
  if(phase==='done'){
-  const p=plan.points.find(q=>site.soil.depth(q.x,q.z)>=plan.depth-.005)??plan.points[0];
+  const p=plan.points.reduce((best,q)=>site.soil.depth(q.x,q.z)>site.soil.depth(best.x,best.z)?q:best);
   const [u,v]=project(p),[a,b]=project(plan.to);
   const h=site.soil.height(plan.to.x,plan.to.z);
-  tag(u,v+21,depthLabel(site.soil.depth(p.x,p.z))+' deep',gold);
+  tag(u,v+21,depthLabel(site.soil.depth(p.x,p.z))+(plan.graded?' max':' deep'),gold);
   if(h>.01)tag(a,b-h*RUN*s-16,depthLabel(h)+' high',mint);
   g.restore();return;
  }
@@ -36,9 +37,19 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
   g.strokeStyle='#fff2b8';g.lineWidth=1.6/s;g.stroke();g.setLineDash([]);
  }
  if(cells.size){
-  g.beginPath();
-  for(const p of cells.values())g.rect(p.x-step/2,p.z-step/2,step,step);
-  g.fillStyle=phase==='work'?'#ffcb3f19':'#ffbd21a8';g.fill();
+  // Draw equal-depth strips with a single fill to keep their seams clean.
+  const tones=['#ffbd21a8','#fff097ad','#ffd451bb','#ffb53cbe','#fc9136c9','#ed692ccc'];
+  const bands=tones.map(()=>[]);
+  for(const p of cells.values()){
+   const band=phase==='work'||p.grade===undefined?0:Math.min(5,1+Math.floor(5*p.grade/(ramp?.deep||site.soil.maxDepth)));
+   bands[band].push(p);
+  }
+  bands.forEach((points,i)=>{
+   if(!points.length)return;
+   g.beginPath();
+   for(const p of points)g.rect(p.x-step/2,p.z-step/2,step,step);
+   g.fillStyle=phase==='work'?'#ffcb3f19':tones[i];g.fill();
+  });
   g.beginPath();
   for(const [a,b,c,d] of edges){g.moveTo(a,b);g.lineTo(c,d)}
   g.strokeStyle='#704111';g.lineWidth=3.8/s;g.stroke();
@@ -50,17 +61,31 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
   g.lineWidth=2/s;g.strokeStyle='#fffad3';g.stroke();
  }
  g.restore();
+ if(ramp&&phase==='plan'){
+  const [ax,ay]=project(ramp.a),[bx,by]=project(ramp.b);
+  const angle=Math.atan2(by-ay,bx-ax);
+  g.strokeStyle=ink;g.lineWidth=2.5;
+  g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();
+  g.save();g.translate(bx,by);g.rotate(angle);
+  g.beginPath();g.moveTo(-8,-5);g.lineTo(0,0);g.lineTo(-8,5);g.stroke();g.restore();
+  g.beginPath();g.arc(ax,ay,4,0,2*Math.PI);g.fillStyle=ink;g.fill();
+  const y=(ay+by)/2;
+  const caption=(ramp.match?'Matched  ':'')+compact(ramp.from)+' → '+compact(ramp.to)+' ft';
+  tag((ax+bx)/2,y+(y>=project({x:0,z:0})[1]?32:-32),caption,gold);
+ }
  let handle;
  if(plan?.to){
-  const [u,v]=project(plan.to),r=s*plan.radius;
+  const [u,base]=project(plan.to),r=s*plan.radius;
+  let v=base;
   const color=plan.error?'#ff8563':mint;
   g.beginPath();g.ellipse(u,v,r,r*RISE,0,0,Math.PI*2);
   g.fillStyle=phase==='work'?'#36d79816':plan.error?'#e0443b69':'#16cf9e68';g.fill();
   g.setLineDash([6,4]);g.lineWidth=4;g.strokeStyle='#16333188';g.stroke();
   g.strokeStyle=color;g.lineWidth=2;g.stroke();g.setLineDash([]);
   if(phase==='plan'){
-   const label=plan.error?'Move farther':stroke?.moving?'Drop here':'Move pile';
-   const cy=v-Math.max(39,Math.min(68,r*RISE+13));
+   if(plan.stackedKg)v-=s*RUN*Math.max(0,site.soil.height(plan.to.x,plan.to.z));
+   const label=plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
+   const cy=v-(plan.stackedKg?39:Math.max(39,Math.min(68,r*RISE+13)));
    const cx=clamp(u,49,dims.w-49);
    g.beginPath();g.moveTo(u,v);g.lineTo(cx,cy);g.strokeStyle=ink;g.lineWidth=3;g.stroke();
    const width=tag(cx,cy,label,color);

@@ -1,9 +1,11 @@
 import {actors} from './driver.js';
-import {RISE,clamp,worldAt} from './camera.js';
+import {RISE,RUN,clamp,worldAt} from './camera.js';
 import {feet,pounds} from './units.js';
 import {createSoil} from './soil.js';
 import {digSite,x,z,bounds} from './dig-site.js';
 import {depths,paint,planDig,startDig,outline} from './earthwork.js';
+import {smoothPass} from './grading.js';
+import {bankTarget} from './bank.js';
 import {drawPlan} from './terrain-overlay.js';
 
 const el=id=>document.getElementById('earth-'+id);
@@ -12,7 +14,7 @@ const speeds=[1,4,12,48];
 export function terrainEditor({view,camera,screen,invalidate}){
  const hud=document.getElementById('terrain-hud'),leave=document.getElementById('leave-drive');
  const kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
- let site,phase,cells,edges,bank,stroke,handle,plan,job,mode,speed,ft,notice,dirty;
+ let site,phase,cells,edges,bank,ramp,stroke,handle,plan,job,mode,speed,ft,notice,dirty;
  let undo=[],choices=[];
  function focus(){
   const {w,h}=view(),short=h<=540;
@@ -34,17 +36,22 @@ export function terrainEditor({view,camera,screen,invalidate}){
    message=notice||(plan.crew?area+' ft²  ·  '+pounds(plan.kg)+'  ·  '+duration(plan.crew.minutes):plan.error);
    info=plan.crew?plan.crew.name+'  ·  '+plan.crew.workers+(plan.crew.workers===1?' operator':' workers')+'  ·  Drag the green pile':
     cells.size?'Change the depth or edit your marks.':'Drag to mark a cut. Use two fingers to pan.';
-   if(plan.error&&plan.to)info='Drag the red marker onto clear ground.';
+   if(mode==='smooth'&&!cells.size){
+    message=notice||'Drag across a step to smooth it';
+    info='On flat ground drag downhill to '+ft+' ft.';
+   }
+   if(plan.crew&&plan.stackedKg)info=plan.crew.name+'  ·  '+pounds(plan.kg+plan.stackedKg)+' in combined pile';
+   if(plan.error&&plan.to)info='Drag the red marker to another spot.';
    if(mode==='erase'&&!notice)info='Drag over the gold marks to erase.';
    for(const [d,b] of choices)b.setAttribute('aria-pressed',String(d===ft));
-   for(const id of ['dig','erase'])el(id).setAttribute('aria-pressed',String(mode===id));
+   for(const id of ['dig','smooth','erase'])el(id).setAttribute('aria-pressed',String(mode===id));
    undoButton.disabled=!undo.length;
    run.disabled=!plan.crew||!!stroke;
    clearButton.disabled=!cells.size&&site.soil.revision===0;
-   value('run','Start dig');value('clear',cells.size?'Clear':'Reset');
+   value('run',plan.graded?'Start grade':'Start dig');value('clear',cells.size?'Clear':'Reset');
   }else{
    const done=phase==='done',pct=Math.min(.99,job.moved/plan.kg);
-   message=done?job.note||(job.stopped?'Work stopped':'Dig complete'):job.stopped?'Finishing this load':plan.crew.name+'  ·  '+ft+' ft  ·  '+Math.floor(100*pct)+'%';
+   message=done?job.note||(job.stopped?'Work stopped':plan.graded?'Grade complete':'Dig complete'):job.stopped?'Finishing this load':plan.crew.name+'  ·  '+(plan.graded?'Grading':ft+' ft')+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     job.moved>=plan.kg?'Checking final depth':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
    bar.value=pct;
@@ -64,7 +71,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   update();
  }
  function newDig(){
-  phase='plan';job=stroke=bank=handle=null;
+  phase='plan';job=stroke=bank=ramp=handle=null;
   mode='dig';cells=new Map();undo=[];refresh();
  }
  function reset(){
@@ -73,7 +80,18 @@ export function terrainEditor({view,camera,screen,invalidate}){
    choices=depths.map(d=>{
     const b=document.createElement('button');
     b.textContent=d+' ft';b.style.setProperty('--cut',(5+d*2)+'px');
-    b.onclick=()=>{ft=d;mode='dig';refresh()};
+    b.onclick=()=>{
+     if(mode!=='smooth')mode='dig';
+     if(mode==='smooth'&&ramp?.base){
+      const {a,b,base}=ramp;
+      const revised=new Map(base);
+      const next=smoothPass(site.soil,revised,a,b,d);
+      if(next.error)return refresh(next.error);
+      cells=revised;ramp={...next,base};
+     }
+     ft=d;
+     refresh();
+    };
     row.append(b);return [d,b];
    });
   }
@@ -85,11 +103,11 @@ export function terrainEditor({view,camera,screen,invalidate}){
  }
  function clear(){
   hud.hidden=true;leave.textContent='Exit test ×';
-  actors.dig=site=stroke=job=plan=handle=cells=edges=null;undo=[];phase=null;
+  actors.dig=site=stroke=job=plan=handle=cells=edges=ramp=null;undo=[];phase=null;
  }
- const remember=()=>({cells:new Map(cells),bank});
+ const remember=()=>({cells:new Map(cells),bank,ramp});
  function restore(previous){
-  cells=previous.cells;bank=previous.bank;
+  cells=previous.cells;bank=previous.bank;ramp=previous.ramp;
   refresh();
  }
  function point(u,v){
@@ -100,22 +118,32 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(!stroke)return;
   const p=point(u,v);
   if(stroke.moving){
-   bank={x:p.x+stroke.dx,z:p.z+stroke.dz};
+   bank=bankTarget(site.soil,{x:p.x+stroke.dx,z:p.z+stroke.dz});
    stroke.changed=true;
+  }else if(stroke.smoothing){
+   // Each move replaces the draft segment. Only finger-up commits it.
+   const base=stroke.before.cells;
+   cells=new Map(base);
+   const result=smoothPass(site.soil,cells,stroke.first,p,ft);
+   stroke.changed=!!result.changed;
+   stroke.note=result.error||(!result.changed?'This pass is already smooth':'');
+   ramp=result.changed?{...result,base}:stroke.before.ramp;
   }else{
    stroke.changed=paint(cells,stroke.last,p,site.soil.step,stroke.erase)||stroke.changed;
+   if(stroke.changed)ramp=null;
   }
-  stroke.last=p;refresh();
+  stroke.last=p;refresh(stroke.note);
  }
  const brush={
   begin(u,v){
    if(phase!=='plan')return false;
    const p=point(u,v);
-   const moving=mode==='dig'&&handle&&plan.to&&(Math.hypot(u-handle.x,v-handle.y)<=24||
+   const moving=mode!=='erase'&&handle&&plan.to&&(Math.hypot(u-handle.x,v-handle.y)<=24||
     (Math.abs(u-handle.cx)<=handle.width/2+5&&Math.abs(v-handle.cy)<=19));
-   stroke={before:remember(),moving,erase:mode==='erase',last:p};
+   stroke={before:remember(),moving,erase:mode==='erase',smoothing:mode==='smooth',first:p,last:p};
    if(moving){
-    stroke.dx=plan.to.x-p.x;stroke.dz=plan.to.z-p.z;
+    const lift=Math.max(0,site.soil.height(plan.to.x,plan.to.z));
+    stroke.dx=plan.to.x-p.x;stroke.dz=plan.to.z-lift*RUN/RISE-p.z;
    }
    move(u,v);
    return true;
@@ -124,11 +152,14 @@ export function terrainEditor({view,camera,screen,invalidate}){
   end(u,v){
    if(!stroke)return;
    move(u,v);
-   const {changed,moving,before}=stroke;
+   const {changed,moving,before,note}=stroke;
    stroke=null;
-   if(!changed)return refresh(mode==='erase'?'Drag over the gold marks':'Stay between the dashed rings');
+   if(!changed){
+    restore(before);return refresh(note||(mode==='erase'?'Drag over the gold marks':'Stay between the dashed rings'));
+   }
    if(moving&&plan.error){
-    restore(before);return refresh('Try a clear spot between the rings');
+    const error=plan.error;
+    restore(before);return refresh(error);
    }
    if(!cells.size)bank=null;
    undo.push(before);if(undo.length>32)undo.shift();
@@ -141,13 +172,13 @@ export function terrainEditor({view,camera,screen,invalidate}){
  };
  el('focus').onclick=focus;
  undoButton.onclick=()=>{if(undo.length)restore(undo.pop())};
- for(const tool of ['dig','erase'])el(tool).onclick=()=>{mode=tool;refresh()};
+ for(const tool of ['dig','smooth','erase'])el(tool).onclick=()=>{mode=tool;refresh()};
  kit.onchange=()=>refresh();
  clearButton.onclick=()=>{
   if(phase==='work'){job.paused=!job.paused;update();return}
   if(phase==='plan'&&cells.size){
    undo.push(remember());if(undo.length>32)undo.shift();
-   cells=new Map();bank=null;mode='dig';refresh();return;
+   cells=new Map();bank=ramp=null;mode='dig';refresh();return;
   }
   reset();
  };
@@ -175,7 +206,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   update();return true;
  }
  function draw(g,dims){
-  handle=drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job});
+  handle=drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,ramp});
  }
  return {stroke:brush,reset,clear,draw,tick,bound,bounds,detach(){},tap(){return true}};
 }
