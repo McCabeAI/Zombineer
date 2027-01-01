@@ -5,9 +5,10 @@ import {box} from './districts.js';
 import {places,campPlaceCount,roads,campRoadCount,river,width,TILE} from './valley.js';
 import {regionChunk} from './wilds.js';
 import {WALK,PATH} from './pace.js';
+import {fleet,vehicleSizes} from './fleet.js';
 import {journey} from './drive-motion.js';
 
-export const campBounds={west:-9,east:62,north:-68,south:18};
+export const campBounds={west:-14,east:62,north:-68,south:18};
 // Half width and half depth of what people and trucks must go around.
 // Measured from the models, up to head height.
 const solid={cottage:[2.67,2.48],tank:[2.45,1.65],mill:[2.45,3.1],pipe:[2.4,.65],garden:[3.96,2.95],well:[1.24,1.05],cargo:[1.22,1],logs:[1.48,.74],sign:[.8,.3]};
@@ -165,7 +166,8 @@ function standing(){
   if(n)tall.push({x:p.x,z:p.z,yaw:0,w:n,d:n});
   else if(solid[p.type])tall.push({x:p.x,z:p.z,yaw:p.yaw,w:solid[p.type][0]*p.scale,d:solid[p.type][1]*p.scale,built:true});
  };
- tall=[];places.slice(0,campPlaceCount).forEach(add);
+ tall=fleet.vehicles.filter(p=>p.x>west-5&&p.x<east+5&&p.z>north-5&&p.z<south+5).map(p=>{const [w,d]=vehicleSizes[p.type];return {x:p.x,z:p.z,yaw:p.yaw,w:w/2,d:d/2,built:true}});
+ places.slice(0,campPlaceCount).forEach(add);
  for(let i=floor(west/TILE);i<=floor(east/TILE);i++)for(let j=floor(north/TILE);j<=floor(south/TILE);j++)regionChunk(i,j).forEach(add);
  for(const k of ['camp','woods']){
   tall.push({...stacks[k],w:bulk[k][0],d:bulk[k][1],built:true},{...stops[k],w:bulk.pickup[0],d:bulk.pickup[1],built:true});

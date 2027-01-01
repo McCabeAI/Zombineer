@@ -102,7 +102,7 @@ export function choose(site=SITE){
   for(let k=0;k<32;k++){
    const tree={type,x,z,scale,yaw,variant,side:k%2?-1:1,heading:sideways[k>>1]},{zone,stand,lift,round}=cutting(tree),{a,b,r}=zone;
    if(![stand,lift,b].every(inside)||near.some(q=>q!==p&&toLine(q,p,b)<(q.type==='rock'?.8:.3)*q.scale+.3))continue;
-   if(lane.some(q=>toLine(q,a,b)<r+1.3)||struck(p,b,r))continue;
+   if(lane.some(q=>toLine(q,a,b)<r+1.3)||struck(a,b,r)||struck(p,a,.35*scale))continue;
    if(snag({...lift,yaw:tree.heading})||!round.every(clearSpot)||!walk(slots.woods[1],stand))continue;
    const ways=[haul(lift,slots.camp[1]),haul(lift,slots.woods[1])];
    if(!ways.every(Boolean)||!haul(lift,slots.bed.woods[0]))continue;
@@ -163,6 +163,8 @@ function sound(job){
 function where(w,t,pace){
  const done=w.total-w.left+t,u=w.total?min(1,done/w.total):1;
  if(w.step==='drive')return t>=w.left?{...door(stops[w.to],w.side),truck:stops[w.to]}:{truck:drive(w.to).at(done)};
+ // Walking to a tree claims the room to fell it, from the moment they arrive.
+ if(w.step==='go'&&w.tree&&t>w.left){const {chop}=pace;return where({step:'chop',tree:w.tree,left:chop,total:chop},t-w.left,pace)}
  if(w.path)return {...along(w.path,u),load:loaded(w)||w.step==='fetch'&&u===1,reach:w.step==='carry'&&u===1&&done<w.total+pace.stack};
  if(w.step==='load'||w.step==='unload'){
   const half=pace.lift/2,out=w.there,back=w.total-pace.lift-out;
@@ -180,7 +182,7 @@ function where(w,t,pace){
  }
  return {...w.at,load:w.step==='stack'||loaded(w),reach:w.step==='stack'};
 }
-const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:0);
+const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='go'?pace.chop+pace.fall+pace.trim:w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:0);
 function meets(a,b){
  if(a.load||b.load)for(const [p,q] of [[a,b],[b,a]])if(p.load){
   // Room to swing a log on or off a pile, one at a time.
@@ -256,7 +258,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  // Walk to the first of these places that can be reached without meeting
  // anyone, going around people who are standing still.
- function go(w,step,places,heavy=false){
+ function go(w,step,places,heavy=false,patient=true){
   const rate=heavy?pace.haul:1;
   for(const to of places){
    const inWay=[];
@@ -264,7 +266,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     const way=heavy?haul(w.at,to,inWay):walk(w.at,to,inWay);if(!way)break;
     const plan={step,total:max(.01,way.seconds/rate),path:way.path};
     const hit=blocker(w,plan);
-    if(!hit){const {total,path}=plan;return enter(w,step,total,{path})}
+    if(!hit){const {total,path}=plan;enter(w,step,total,{path});return true}
     const {o,t}=hit,a=where(o,max(0,t-.7),pace),b=where(o,t+.7,pace);
     // Step around them where the two of you would have met.
     if(a.zone){const {a:p,b:q,r}=a.zone;inWay.push(block((p.x+q.x)/2,(p.z+q.z)/2,atan2(q.x-p.x,q.z-p.z),r+.05,dist(p,q)/2+r+.05))}
@@ -272,7 +274,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     else inWay.push(block((a.x+b.x)/2,(a.z+b.z)/2,atan2(b.x-a.x,b.z-a.z),.5,dist(a,b)/2+.5));
    }
   }
-  wait(w,step);
+  if(patient)wait(w,step);
+  return false;
  }
  const held=()=>state.job.workers.filter(loaded).length;
  const inbound=()=>state.job.workers.filter(w=>w.to==='truck'||w.step==='load').length;
@@ -284,7 +287,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  // Carry on with what somebody was about to do.
  function launch(w,i,step){
   const {truck}=state.job;
-  if(step==='go')return go(w,step,[cutting(w.tree).stand]);
+  // Look again at every tree, since a closer one may be free by now.
+  if(step==='go')return next(w,i);
   if(step==='chop'){if(!attempt(w,{step,total:pace.chop}))wait(w,step);return}
   if(step==='carry')return go(w,step,w.to==='truck'?turn(slots.bed.woods,i):beside(w.to,w),true);
   if(step==='fetch')return go(w,step,nearest(w,slots.woods));
@@ -306,7 +310,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   const planned=state.camp+state.woods+truck.load+rest.filter(o=>loaded(o)||act(o)==='go'||act(o)==='chop').length;
   const claimed=new Set(rest.filter(o=>o.tree).map(o=>name(o.tree)));
   // The closest one to where its log will be stacked.
-  const tree=planned<job.goal&&nearby[method==='truck'?'woods':'camp'].find(p=>!cut.has(name(p))&&!claimed.has(name(p)));
+  const trees=planned<job.goal?nearby[method==='truck'?'woods':'camp'].filter(p=>!cut.has(name(p))&&!claimed.has(name(p))).slice(0,6):[],tree=trees[0];
   const cutters=rest.some(o=>o.tree||act(o)==='carry'||o.step==='stack');
   const parked=!rest.some(o=>DRIVER.has(act(o))),wheels=method==='truck'||truck.load>0;
   if(wheels&&parked){
@@ -319,7 +323,10 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     if(tree||cutters||state.woods)return launch(w,i,'board');
    }
   }
-  if(tree){w.tree={...tree};return launch(w,i,'go')}
+  // The closest tree that can be walked to and cut without a wait. Failing
+  // that, wait for the closest.
+  for(const p of trees){w.tree={...p};if(go(w,'go',[cutting(p).stand],false,false))return}
+  if(tree){w.tree={...tree};return wait(w,'go')}
   if(method==='foot'&&state.woods>rest.filter(o=>act(o)==='fetch').length)return launch(w,i,'fetch');
   if(!slots.rest.some(p=>dist(w.at,p)<.05))return launch(w,i,'home');
   enter(w,'idle',0);

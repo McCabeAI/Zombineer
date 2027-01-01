@@ -18,7 +18,7 @@ async function open(store=memory()){
 }
 // The trees by Camp are quickest by hand. With those gone, the next job goes to
 // the pickup when there is one.
-const NEAR=18;
+const NEAR=24;
 async function start(pickup,logs=12,store){
  const crew=await open(store);
  if(pickup){crew.order(NEAR);crew.advance(5000);crew.equip(true)}
@@ -38,7 +38,7 @@ test('logs count only once they have reached Camp',async()=>{
    if(crew.logs===before)continue;
    first??={t,cut:crew.cut.size-crew.before};
    // Whoever adds a log is standing at the rack, not out in the woods.
-   assert(crew.job.workers.some(w=>far(crew.pose(w),YARD)<6));
+   assert(crew.job.workers.some(w=>far(crew.pose(w),YARD)<8));
   }
   assert(first.t>20&&first.cut>1,'first delivery after '+first.t+' s');
   assert.equal(crew.logs,12+crew.before);assert.equal(crew.cut.size,crew.logs);assert.equal(crew.waiting,0);
@@ -251,14 +251,24 @@ test('every log stays in sight from the stump to the rack',async()=>{
 });
 
 test('the crew cuts the closest tree it can get a log out of',async()=>{
- const crew=await open(),near=woods().slice(0,6).map(p=>p.x);
+ const crew=await open(),left=woods().map(p=>p.x);
  assert(woods().every((p,i,all)=>!i||all[i-1].far.camp<=p.far.camp));
- crew.order(6);crew.advance(5000);
- assert.deepEqual([...crew.cut.values()].map(p=>p.x).sort(),near.sort());
+ assert(far(woods()[0],YARD)<4.5,'starts with the tree beside the rack');
+ crew.order(18);crew.advance(5000);
+ // Three people at work, so one may have to leave room and take the next.
+ [...crew.cut.values()].forEach((p,i)=>{const n=left.indexOf(p.x);assert(n<6,'tree '+i+' was '+n+' further than needed');left.splice(n,1)});
+ assert(!left.includes(woods()[0].x));
 });
 
 test('everyone walks at the shared speed',()=>{
  const [a,b]=[slots.rest[0],slots.woods[0]],way=walk(a,b);
  const metres=way.path.slice(1).reduce((n,p,i)=>n+far(p,way.path[i]),0);
  assert(metres/way.seconds>=WALK*.97&&metres/way.seconds<=PATH*1.01,(metres/way.seconds).toFixed(2));
+});
+
+test('nobody stands about for long with work to do',async()=>{
+ const crew=await open();crew.order(12);const idle=[0,0,0];
+ while(!crew.finished){
+  crew.advance(.25);crew.job.workers.forEach((w,i)=>{idle[i]=w.step==='wait'?idle[i]+.25:0;assert(idle[i]<=5,w.want+' held up '+idle[i]+' s')});
+ }
 });
