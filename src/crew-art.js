@@ -1,6 +1,6 @@
 // What the tree crew leaves in the world and how the workers look while on
 // screen. Reads the crew's data and never changes it.
-import {LOG,ROW,YARD,SITE} from './tree-crew.js';
+import {LOG,ROW,YARD,SITE,PITCH as pitch,PACE,lie} from './tree-crew.js';
 import {stops,stacks,ahead,shouldered} from './camp-ways.js';
 export {makesWay} from './camp-ways.js';
 import {motorModels} from './motorpool.js';
@@ -27,7 +27,7 @@ export function log(k,l,v=0){
   if(!l)k.cyl(0,r,s*(d/2+.016),r*.5,.02,ring,8,PI/2);
  }
 }
-const pitch=LOG.radius*2.05,base=.17;
+const base=.17;
 // Two timber sleepers with strapped, bolted posts show where logs belong.
 export function logRack(k,l){
  const half=ROW*pitch/2+.17;
@@ -63,11 +63,8 @@ export function crewPickup(k,l,n=0){
 export const crewModels={stump,log,logRack,skids,crewPickup};
 export const crewShadow={stump:[.72,.62],logRack:[3.1,1.5],skids:[1.7,1.3],crewPickup:[1.54,3.07]};
 
-// Fill the bottom row, then each shorter row above it.
 function stacked(site,n,wide){
- let row=0,i=n;
- while(i>=wide-row&&row<wide-1){i-=wide-row;row++}
- const a=(i-(wide-row-1)/2)*pitch;
+ const {row,i,a}=lie(n,wide);
  return {type:'log',variant:n%3===0?1:0,x:site.x+a*cos(site.yaw),z:site.z-a*sin(site.yaw),
   y:base+row*pitch*.87,yaw:site.yaw+.035*sin(n*5),scale:1,order:site.z+.02+row*.01+i*.0001};
 }
@@ -82,24 +79,28 @@ export function standing(crew){
  return list;
 }
 const bedSpot=n=>{const top=n>=4;return [((top?n-4:n)-(top?1:1.5))*.4,1.255+(top?.345:0)]};
+// Who is putting a log down where, and how soon it lands. Below zero it has
+// landed, but is not counted until they are back where they started.
+const putting=w=>w.step==='stack'?[w.to,w.left]:w.step==='load'?['truck',w.left-(w.total-w.there-PACE.lift)]:w.step==='unload'?['camp',w.left-(w.total-w.there-PACE.lift)]:null;
 // A log on its way between somebody's shoulder and a stack or the bed. It
 // rises over the edge and settles where the next log of that pile lies.
-function handing(crew,w,p,taken){
- const {truck}=crew.job,bed=n=>{const [x,y]=bedSpot(min(6,n)),at=stops[truck.at];return {...ahead(at,-1.24,x),y,yaw:at.yaw}};
- const turn=pile=>taken[pile]=(taken[pile]??-1)+1;
+function handing(crew,w,p){
+ const mine=putting(w);if(!mine)return null;
+ const {truck,workers}=crew.job,bed=n=>{const [x,lift]=bedSpot(min(6,n)),at=stops[truck.at];return {...ahead(at,-1.24,x),lift,yaw:at.yaw}};
+ const stack=(pile,n)=>{const {y,...q}=stacked(stacks[pile],n,pile==='camp'?ROW:6);return {...q,lift:y}};
+ const spot=(pile,n)=>pile==='truck'?bed(truck.load+n):stack(pile,(pile==='camp'?crew.logs:crew.waiting)+n);
+ // Logs land in the order people finish putting them down.
+ const turn=()=>workers.filter(o=>{const q=o!==w&&putting(o);return q&&q[0]===mine[0]&&q[1]<mine[1]}).length;
+ const lying=q=>({type:'log',variant:0,scale:1,x:q.x,z:q.z,yaw:q.yaw,lift:q.lift,footprint:[.34,1.2,0],handing:true});
+ if(mine[1]<=0)return {log:lying(spot(mine[0],turn()))};
  let u,place;
- if(w.step==='stack'){
-  u=p.u;place=w.to==='truck'?bed(truck.load+turn('bed')):stacked(stacks[w.to],(w.to==='camp'?crew.logs:crew.waiting)+turn(w.to),w.to==='camp'?ROW:6);
- }else if(w.step==='load'||w.step==='unload'){
-  if(!p.still)return null;
-  const putting=p.part>=1;u=putting?p.part-1:1-p.part;
-  if(w.step==='load')place=putting?bed(truck.load+turn('bed')):stacked(SITE,crew.waiting,6);
-  else place=putting?stacked(YARD,crew.logs+turn('camp'),ROW):bed(truck.load);
- }else return null;
+ if(w.step==='stack'||p.part>=1){u=w.step==='stack'?p.u:p.part-1;place=spot(mine[0],turn())}
+ else if(p.still){u=1-p.part;place=w.step==='load'?stack('woods',crew.waiting):bed(truck.load)}
+ else return null;
  const v=u*u*(3-2*u),from=shouldered(p),spin=atan2(sin(2*(place.yaw-p.yaw)),cos(2*(place.yaw-p.yaw)))/2;
  const face=atan2(place.x-p.x,place.z-p.z),look=atan2(sin(face-p.yaw),cos(face-p.yaw));
- return {yaw:p.yaw+look*min(1,v*2),log:{type:'log',variant:0,scale:1,x:from.x+(place.x-from.x)*v,z:from.z+(place.z-from.z)*v,
-  lift:1.04+(place.y-1.04)*v+.75*sin(PI*v),yaw:p.yaw+spin*max(0,2*v-1),footprint:[.34,1.2,0],handing:true}};
+ return {yaw:p.yaw+look*min(1,v*2),log:lying({x:from.x+(place.x-from.x)*v,z:from.z+(place.z-from.z)*v,
+  lift:1.04+(place.lift-1.04)*v+.75*sin(PI*v),yaw:p.yaw+spin*max(0,2*v-1)})};
 }
 // Pull back slowly, strike fast, then rest the blade in the trunk.
 function swing(t){
@@ -108,7 +109,7 @@ function swing(t){
 }
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
- const taken={},driver=workers.find(w=>w.step==='drive');
+ const driver=workers.find(w=>w.step==='drive');
  if(pickup||truck.load||driver){
   const {x,z,yaw}=driver?crew.pose(driver):stops[truck.at];
   parts.push({x,z,yaw,type:'crewPickup',variant:min(7,truck.load)});
@@ -136,8 +137,9 @@ export function working(crew){
    if(step==='trim'&&trim<.5)frame=swing(p.done);
    if(step==='trim'&&trim>=.5)frame=p.walking?round(4*sin(p.done*6.6)):20;
   }
-  const passing=handing(crew,w,p,taken);
-  if(passing){parts.push(passing.log);at.yaw=passing.yaw;frame=70}
+  const passing=handing(crew,w,p);
+  if(passing)parts.push(passing.log);
+  if(passing?.yaw!==undefined){at.yaw=passing.yaw;frame=70}
   parts.push({...at,type:'driver',variant:frame});
  }
  return parts;

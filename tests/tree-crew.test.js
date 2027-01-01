@@ -227,3 +227,13 @@ test('the crew works the same when the browser refuses storage',async()=>{
  const crew=treeCrew(world);crew.equip(true);crew.order(12);watch(crew);
  assert.equal(crew.logs,12);await world.flush().catch(()=>{});
 });
+
+test('every log stays in sight from the stump to the rack',async()=>{
+ const crew=await open();crew.equip(true);crew.order(12);
+ for(let t=0;t<2000&&!crew.finished;t+=.25){
+  crew.advance(.25);
+  const moving=working(crew),trees=moving.filter(p=>p.pivot).length,both=moving.filter(p=>p.pivot&&p.scale<.99*woods().find(q=>q.x===p.x&&q.z===p.z).scale).length;
+  const logs=standing(crew).filter(p=>p.type==='log').length+moving.filter(p=>p.type==='log'||p.variant>=50&&p.variant<60).length+(moving.find(p=>p.type==='crewPickup')?.variant??0);
+  assert.equal(logs+trees-both,crew.cut.size,'after '+t+' s');
+ }
+});

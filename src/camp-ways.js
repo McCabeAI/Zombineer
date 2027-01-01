@@ -107,7 +107,7 @@ let lane;
 export function makesWay(p){
  if(p.x<-12||p.x>40||p.z>-9||p.z<-50||trunk.has(p.type))return false;
  lane??=['woods','camp'].flatMap(to=>drive(to).path.filter((_,i)=>i%8===0));
- return hypot(p.x-stacks.camp.x,p.z-stacks.camp.z)<5.6||hypot(p.x-stacks.woods.x,p.z-stacks.woods.z)<4.4||lane.some(q=>hypot(p.x-q.x,p.z-q.z)<1.9);
+ return hypot(p.x-stacks.camp.x,p.z-stacks.camp.z)<5.6||hypot(p.x-stacks.woods.x,p.z-stacks.woods.z)<4.4||[stops.camp,stops.woods].some(s=>{const q=ahead(s,-3.85);return hypot(p.x-q.x,p.z-q.z)<2.6})||lane.some(q=>hypot(p.x-q.x,p.z-q.z)<1.9);
 }
 
 // Quickest way on foot, with the seconds an unloaded walk takes. Null when

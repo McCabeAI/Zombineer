@@ -130,6 +130,14 @@ export const slots={
 };
 const doors=at=>[door(stops[at],1),door(stops[at],-1)];
 
+// Where a stack's next log goes: fill the bottom row, then each shorter row
+// above it. a is how far along the stack it lies.
+export const PITCH=LOG.radius*2.05;
+export function lie(n,wide){
+ let row=0,i=n;
+ while(i>=wide-row&&row<wide-1){i-=wide-row;row++}
+ return {row,i,a:(i-(wide-row-1)/2)*PITCH};
+}
 // What somebody is doing, or is waiting for room to do.
 const paused=w=>w.step==='wait'||w.step==='aside';
 const act=w=>paused(w)?w.want:w.step;
@@ -149,10 +157,10 @@ function sound(job){
 function where(w,t,pace){
  const done=w.total-w.left+t,u=w.total?min(1,done/w.total):1;
  if(w.step==='drive')return t>=w.left?{...door(stops[w.to],w.side),truck:stops[w.to]}:{truck:drive(w.to).at(done)};
- if(w.path)return {...along(w.path,u),load:loaded(w)||w.step==='fetch'&&u===1,reach:w.step==='carry'&&u===1};
+ if(w.path)return {...along(w.path,u),load:loaded(w)||w.step==='fetch'&&u===1,reach:w.step==='carry'&&u===1&&done<w.total+pace.stack};
  if(w.step==='load'||w.step==='unload'){
   const half=pace.lift/2,out=w.there,back=w.total-pace.lift-out;
-  if(done<half+out)return {...along(w.out,(done-half)/out),load:true,still:done<half,reach:done<half,part:done/half};
+  if(done<half+out)return {...along(w.out,(done-half)/out),load:true,...done<half?{still:true,reach:true,part:done/half}:{}};
   if(done<2*half+out)return {...along(w.out,1),load:true,still:true,reach:true,part:1+(done-half-out)/half};
   return {...along(w.back,(done-2*half-out)/back)};
  }
@@ -169,12 +177,13 @@ function where(w,t,pace){
 const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:0);
 function meets(a,b){
  if(a.load||b.load)for(const [p,q] of [[a,b],[b,a]])if(p.load){
-  // Room to swing a log on or off a pile.
-  if(p.reach&&q.x!==undefined&&hypot(p.x-q.x,p.z-q.z)<(q.load?2.2:1.7))return true;
+  // Room to swing a log on or off a pile, one at a time.
+  if(a.reach&&b.reach&&hypot(a.x-b.x,a.z-b.z)<4.5)return true;
+  if(p.reach&&q.x!==undefined&&hypot(p.x-q.x,p.z-q.z)<(q.load?2.5:1.7))return true;
   const log=shouldered(p);
   if(q.x!==undefined&&hypot(p.x-q.x,p.z-q.z)<2.4){
    if(toBlock(q,log,[.2,1.1])<.42)return true;
-   if(q.load){const other=shouldered(q);if(TIPS.some(t=>toBlock(ahead(other,t),log,[.2,1.1])<.24))return true}
+   if(q.load){const other=shouldered(q);if(TIPS.some(t=>toBlock(ahead(other,t),log,[.2,1.1])<.38))return true}
   }
   if(q.truck&&TIPS.some(t=>toBlock(ahead(log,t),q.truck,bulk.pickup)<.2))return true;
  }
@@ -260,13 +269,16 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  const held=()=>state.job.workers.filter(loaded).length;
  const inbound=()=>state.job.workers.filter(w=>w.to==='truck'||w.step==='load').length;
  const nearest=(w,list)=>[...list].sort((a,b)=>dist(a,w.at)-dist(b,w.at));
+ // Stand where the next log goes, so nobody has to throw it. Settle for
+ // further off after waiting a while.
+ const beside=(pile,w)=>{const at=ahead(stacks[pile],0,lie(state[pile],pile==='camp'?ROW:6).a);return [...slots[pile]].sort((a,b)=>dist(a,at)-dist(b,at)).slice(0,w.tries>6?5:3)};
  const turn=(list,i)=>[...list.slice(i%list.length),...list.slice(0,i%list.length)];
  // Carry on with what somebody was about to do.
  function launch(w,i,step){
   const {truck}=state.job;
   if(step==='go')return go(w,step,[cutting(w.tree).stand]);
   if(step==='chop'){if(!attempt(w,{step,total:pace.chop}))wait(w,step);return}
-  if(step==='carry')return go(w,step,w.to==='truck'?turn(slots.bed.woods,i):nearest(w,slots[w.to]),true);
+  if(step==='carry')return go(w,step,w.to==='truck'?turn(slots.bed.woods,i):beside(w.to,w),true);
   if(step==='fetch')return go(w,step,nearest(w,slots.woods));
   if(step==='meet')return go(w,step,truck.at==='woods'?nearest(w,slots.woods):slots.bed.camp);
   if(step==='board')return go(w,step,nearest(w,doors(truck.at)));
@@ -352,7 +364,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  function drop(w,i){
   const {truck}=state.job;
   if(!truck.load)return next(w,i);
-  if(shuttle(w,'unload',nearest(w,slots.camp)))truck.load--;
+  if(shuttle(w,'unload',beside('camp',w)))truck.load--;
  }
  // Jump from one finished step to the next, in the order they happen. Any
  // split of the same stretch of time gives the same result.
