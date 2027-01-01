@@ -137,7 +137,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
 - `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
 - `src/world-save.js` stores the ground the player has changed and the jobs in progress. `src/worksite.js` runs the Iron Ridge crew on or off screen. See [the save format](docs/world-save.md).
-- `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/blade.js` is its blade. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
+- `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/blade.js` is its blade and `src/dozer-model.js` raises and lowers it on screen. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

@@ -159,7 +159,10 @@ function excavator(k,lod,v,damage){
  if(mid)for(let j=-2;j<=2;j++)b(.5+j*.255,.14,2.35,.14,.12,.35,steel,0,-.21);
 }
 
-function bulldozer(k,lod,v,damage){
+// raise lifts the cutting edge that many metres. The arms swing it from
+// their pins on the track frames and the rams follow.
+export const bladePin=[.51,-.81];
+function bulldozer(k,lod,v,damage,type,raise=0){
  const {b,glass,tracks,pipe,chip,radiator,mid,close}=tools(k,lod,v,damage),c=works[v];
  tracks(-.65,3.99,1.01);
  b(0,1.27,-.63,2.24,.68,3.85,c,.2);
@@ -169,18 +172,22 @@ function bulldozer(k,lod,v,damage){
  pipe(.66,2.14,.46,.73);
  if(damage)openPanel(k,lod,-.103,2.222,.72,1.15,1.105,c);
  else chip(-.39,2.221,.68,.16);
- for(const s of sides){
-  k.beam([s*1.47,.51,-.81],[s*1.47,.52,2.33],.2,.22,c);
-  if(mid){
-   k.rod([s*.92,1.94,.78],[s*1.24,1.24,1.74],.12,c);
-   k.rod([s*1.24,1.24,1.74],[s*1.4,.91,2.27],.064,steel);
-  }
-  b(s*1.667,.79,2.38,.16,1.37,.67,c,.064);
+ const [py,pz]=bladePin,swing=Math.asin(raise/(2.45-pz)),cs=Math.cos(swing),sn=Math.sin(swing);
+ if(mid)for(const s of sides){
+  const y=.91-py,z=2.27-pz,top=[s*.92,1.94,.78],end=[s*1.4,py+y*cs+z*sn,pz+z*cs-y*sn];
+  const sleeve=top.map((a,i)=>a+(end[i]-a)*.655);
+  k.rod(top,sleeve,.12,c);k.rod(sleeve,end,.064,steel);
  }
- b(0,.85,2.24,3.31,1.24,.29,steel,.092);
- b(0,1.48,2.32,3.51,.26,.51,c,.082);
- b(0,.197,2.45,3.43,.22,.59,iron,.06,.23);
- if(close)for(let j=-4;j<=4;j++)k.cyl(j*.344,.92,2.394,.046,.036,iron,6,h);
+ k.group(0,py,pz,-swing,0,0,()=>{
+  for(const s of sides){
+   k.beam([s*1.47,0,0],[s*1.47,.01,2.33-pz],.2,.22,c);
+   b(s*1.667,.79-py,2.38-pz,.16,1.37,.67,c,.064);
+  }
+  b(0,.85-py,2.24-pz,3.31,1.24,.29,steel,.092);
+  b(0,1.48-py,2.32-pz,3.51,.26,.51,c,.082);
+  b(0,.197-py,2.45-pz,3.43,.22,.59,iron,.06,.23);
+  if(close)for(let j=-4;j<=4;j++)k.cyl(j*.344,.92-py,2.394-pz,.046,.036,iron,6,h);
+ });
 }
 
 function farmTractor(k,lod,v,damage){
@@ -398,3 +405,5 @@ for(const [type,builder] of Object.entries({excavator,bulldozer,farmTractor,harv
  fuelTruck:truck,dumpTruck:truck,boxTruck:truck,forklift,logTruck:truck})){
  machineModels[type]=(k,lod=0,variant=0)=>builder(k,lod,variant%4,variant>>2,type);
 }
+
+export const dozerAt=(k,lod,variant,raise)=>bulldozer(k,lod,variant%4,variant>>2,'bulldozer',raise);

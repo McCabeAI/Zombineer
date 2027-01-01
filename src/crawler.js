@@ -104,7 +104,7 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
   const spin=w.x*up[0]+w.y*up[1]+w.z*up[2],want=drive(along,spin);
   let drag=0;
   if(blade){
-   const b=blade.step(pose,reverse||!goal,STEP);
+   const b=blade.step(pose,reverse,STEP,!goal);
    if(b.moved)stale||=STEP;
    // The hull's copy of the ground can lag a little. The tracks' can't.
    if(stale&&(stale+=STEP)>.15){stale=0;physics.setGround(size,cell,firm)}
