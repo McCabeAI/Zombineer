@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#233f39"><title>Zombineer · River Valley</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
 <link rel="icon" href="data:,">
 <!-- styles -->
 </head>
@@ -50,6 +50,7 @@
     <small>IRON RIDGE</small>
     <strong>Terrain editor</strong>
    </div>
+   <button id="earth-drive">Drive bulldozer</button>
    <section class="earth-card" aria-label="Dig plan">
     <div class="earth-mode">
      <div class="earth-tools">
@@ -94,6 +95,20 @@
     <button id="dig-action">Select survivor</button>
     <button id="dig-focus">Focus</button>
     <button id="dig-reset">Reset</button>
+   </div>
+  </div>
+  <div id="ridge-hud" class="drive-hud" hidden>
+   <div class="drive-info">
+    <span id="ridge-stage"></span>
+    <div class="drive-heading"><strong id="ridge-state" aria-live="polite"></strong><span id="ridge-speed"></span></div>
+    <span id="ridge-detail"></span>
+   </div>
+   <div class="drive-actions">
+    <button id="ridge-action">Select survivor</button>
+    <button id="ridge-back" hidden>Back up</button>
+    <button id="ridge-tow" hidden>Tow out</button>
+    <button id="ridge-focus">Focus</button>
+    <button id="ridge-dig">Dig here</button>
    </div>
   </div>
   <div id="dozer-hud" class="drive-hud" hidden>

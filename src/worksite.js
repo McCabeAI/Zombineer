@@ -14,9 +14,13 @@ export const speeds=[1,4,12,48];
 export function createWorksite(opening=openStorage()){
  let world=createWorld(),soil=createSoil(),site=digSite(soil);
  const size=soil.size,x0=nodeAt(x)-(size-1)/2,z0=nodeAt(z)-(size-1)/2;
+ // A machine parked here is drawn with the site. See ridge-dozer.js.
+ let machine=null;
  const ridge={job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,
   get site(){return site},get soil(){return soil},
-  get edited(){return soil.revision>0||!!ridge.job},
+  get world(){return world},
+  get machine(){return machine},set machine(m){machine=site.dozer=m},
+  get edited(){return soil.revision>0||!!ridge.job||!!machine},
   // Leave the original scenery alone until somebody has worked here.
   get shown(){return ridge.edited?site:null},
   get saving(){return !world.failed},
@@ -79,7 +83,7 @@ export function createWorksite(opening=openStorage()){
  function setSpeed(n){ridge.speed=n;note()}
  function reset(){
   const show=actors.dig===site;
-  ridge.job=ridge.plan=null;soil=createSoil();site=digSite(soil);
+  ridge.job=ridge.plan=null;soil=createSoil();site=digSite(soil);site.dozer=machine;
   if(show)actors.dig=site;
   if(!world.failed){world.clearGround(x0,z0,size);world.remove(key)}
  }

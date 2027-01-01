@@ -25,6 +25,11 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `src/tree-crew.js` runs the crew as `work/camp-woods`. Each worker has a step, the seconds left in it and, when walking, a path. Their position is worked out from those, never stored by the renderer. A long stretch off screen is a jump from step to step, and gives the same trees and logs as watching it. The job is also saved once a second between steps, at exact seconds left, so nothing needs redoing.
 - `PACE` in that file holds the crew size and work rate. All of it is a placeholder.
 
+## Things
+
+- `thing/<id>` is one object that can move, such as `thing/iron-ridge-dozer`. It holds `body`, what physics needs to carry on, and `pose`, what the renderer needs to draw it without loading physics.
+- Write it about once a second while it moves and again when it comes to rest.
+
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 1, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. An older build then refuses to open a newer save and leaves it alone.

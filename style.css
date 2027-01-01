@@ -189,7 +189,7 @@ aside button{font-size:14px;padding:0 17px;min-height:40px}
  z-index:1;border-radius:14px;font-size:14px;padding:0 12px;border:2px solid #172e30
 }
 #test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 56px)}
-#test-drive,#test-dozer,#test-dig,#dozer-action,#dig-action,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
+#test-drive,#test-dozer,#test-dig,#dozer-action,#dig-action,#ridge-action,#earth-drive,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728}
 #test-dozer svg{width:27px}
 #test-drive svg{width:23px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
@@ -214,9 +214,9 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
  background:linear-gradient(150deg,#2b5351,#152f30 85%);pointer-events:auto
 }
 .drive-info{padding:0 4px 11px;display:grid;gap:4px}
-#drive-stage,#dozer-stage,#dig-stage{color:#ffcf63;font-size:11px;letter-spacing:1.25px;font-weight:900;text-transform:uppercase}
-#drive-instruction,#dozer-state,#dig-state{font-size:18px;font-weight:850;letter-spacing:-.3px}
-#drive-detail,#dozer-detail,#dig-detail{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
+#drive-stage,#dozer-stage,#dig-stage,#ridge-stage{color:#ffcf63;font-size:11px;letter-spacing:1.25px;font-weight:900;text-transform:uppercase}
+#drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:18px;font-weight:850;letter-spacing:-.3px}
+#drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
 .drive-actions{display:flex;gap:6px}
 .drive-actions button{flex:1;font-size:14px;border-radius:10px;min-height:42px}
 #overview-drive{flex:1.25}
@@ -231,14 +231,14 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
 }
 @media(max-height:540px){
  .drive-hud{padding:6px 8px}
- #drive-instruction,#dozer-state,#dig-state{font-size:15px}
- #drive-detail,#dozer-detail,#dig-detail{font-size:12px}
+ #drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:15px}
+ #drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:12px}
  #leave-drive{top:9px}
  #test-drive{top:62px}
 }
 @media(max-width:365px){
- #drive-instruction,#dozer-state,#dig-state{font-size:16px}
- #drive-detail,#dozer-detail,#dig-detail{font-size:12px}
+ #drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:16px}
+ #drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:12px}
  #test-drive,#test-dozer,#test-dig,#leave-drive{min-width:97px;padding:0 7px;font-size:12px}
  .drive-actions button{font-size:12px;padding:0 2px}
 }
@@ -296,28 +296,28 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
 
 #test-dozer{top:calc(max(14px,env(safe-area-inset-top)) + 110px)}
 #test-dozer,#test-drive,#test-dig{width:123px;padding:0 6px}
-#dozer-speed,#dig-load{font-size:14px;color:#79f5c4;font-variant-numeric:tabular-nums}
-#dozer-action,#dig-action{flex:1.3;line-height:1.1}
+#dozer-speed,#dig-load,#ridge-speed{font-size:14px;color:#79f5c4;font-variant-numeric:tabular-nums}
+#dozer-action,#dig-action,#ridge-action{flex:1.3;line-height:1.1}
 #dozer-hud[data-moving=true] #dozer-action{background:linear-gradient(#ec8952,#c7442a);box-shadow:inset 0 1px #ffc08e,inset 0 -3px #983c24;color:white;text-shadow:0 2px #812919}
 #dozer-hud[data-stalled=true] #dozer-state{color:#ffac78}
 @media(min-width:600px){
- :is(#dozer-hud,#dig-hud){width:min(680px,calc(100% - 172px))}
- :is(#dozer-hud,#dig-hud) .drive-info{min-width:0}
- :is(#dozer-hud,#dig-hud) .drive-actions{flex-shrink:0}
- :is(#dozer-hud,#dig-hud) .drive-actions button{flex:none}
- .testing:has(:is(#dozer-hud,#dig-hud):not([hidden])) #ruler{bottom:calc(var(--bot) + 104px)}
+ :is(#dozer-hud,#dig-hud,#ridge-hud){width:min(680px,calc(100% - 172px))}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-info{min-width:0}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions{flex-shrink:0}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions button{flex:none}
+ .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud):not([hidden])) #ruler{bottom:calc(var(--bot) + 104px)}
 }
 @media(min-width:600px) and (max-width:725px){
- :is(#dozer-hud,#dig-hud) .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
- :is(#dozer-hud,#dig-hud) button{min-height:36px;font-size:12px}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) button{min-height:36px;font-size:12px}
 }
 @media(min-width:480px) and (max-width:599px) and (max-height:540px){
- :is(#dozer-hud,#dig-hud){width:calc(100% - 132px);display:flex;justify-content:space-between;align-items:center;gap:6px;bottom:12px}
- :is(#dozer-hud,#dig-hud) .drive-info{padding-bottom:0}
- :is(#dozer-hud,#dig-hud) .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
- :is(#dozer-hud,#dig-hud) button{min-height:35px;font-size:12px;min-width:62px}
- .testing:has(:is(#dozer-hud,#dig-hud):not([hidden])) #zoom{right:5px;bottom:12px}
- .testing:has(:is(#dozer-hud,#dig-hud):not([hidden])) #ruler{bottom:115px}
+ :is(#dozer-hud,#dig-hud,#ridge-hud){width:calc(100% - 132px);display:flex;justify-content:space-between;align-items:center;gap:6px;bottom:12px}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-info{padding-bottom:0}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+ :is(#dozer-hud,#dig-hud,#ridge-hud) button{min-height:35px;font-size:12px;min-width:62px}
+ .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud):not([hidden])) #zoom{right:5px;bottom:12px}
+ .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud):not([hidden])) #ruler{bottom:115px}
 }
 @media(max-height:540px){
  #test-dozer{top:62px;right:calc(var(--right) + 129px)}
@@ -363,6 +363,10 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
  box-shadow:inset 0 1px #96b7a9,0 4px #112726,0 6px 16px #172b2877
 }
 .earth-title{top:max(14px,env(safe-area-inset-top));padding:7px 14px;line-height:1.1;pointer-events:none}
+#earth-drive{
+ position:absolute;left:var(--edge);top:calc(max(14px,env(safe-area-inset-top)) + 60px);
+ z-index:1;min-width:116px;border-radius:14px;font-size:14px;padding:0 12px;border:2px solid #172e30
+}
 .earth-title small{display:block;letter-spacing:1.6px;color:#ffcf63;font-size:10px;font-weight:900}
 .earth-title strong{font-size:18px}
 .earth-card{

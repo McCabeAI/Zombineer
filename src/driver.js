@@ -8,7 +8,7 @@ export const actors={person:null,moved:new Map(),scenery:null,dig:null,
 // A finished dig stays on the map, so only draw it when it is in sight.
 export function digInView({cam,w,h}){
  const p=actors.dig;
- return !!p&&Math.abs(p.x-cam.x)<w/(2*cam.zoom)+14&&Math.abs(p.z-cam.z)<h/(1.2*cam.zoom)+16;
+ return !!p&&Math.abs(p.x-cam.x)<w/(2*cam.zoom)+19&&Math.abs(p.z-cam.z)<h/(1.2*cam.zoom)+20;
 }
 
 // The two renderers regenerate wild tiles independently. Match the original
@@ -19,6 +19,8 @@ export function simulatedWild(item){
  if(site){
   const x=item.x-site.x,z=item.z-site.z;
   if(Math.hypot(x,z)<10.5)return true;
+  // Driving room around the dig.
+  if(site.dozer&&Math.abs(x)<17&&z>-11&&z<17)return true;
   if(Math.abs(x)<10.5&&z>0&&z<18&&['tree','pine','fir'].includes(item.type))return true;
  }
  if(!actors.scenery)return false;
@@ -44,6 +46,8 @@ export function eachActor(draw){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
  for(const part of actors.crew)draw(part,part.type,part.variant,part.footprint);
+ const dozer=actors.dig?.dozer;
+ if(dozer)draw(dozer.pose,dozer.type,dozer.variant);
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.
  if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));
