@@ -200,7 +200,8 @@ function meets(a,b){
   if(p.x!==undefined&&(q.truck&&toBlock(p,q.truck,bulk.pickup)<PERSON||q.zone&&toLine(p,q.zone.a,q.zone.b)<q.zone.r+PERSON))return true;
   if(p.truck&&q.zone)for(const f of [-2.5,0,2.5])if(toLine(ahead(p.truck,f),q.zone.a,q.zone.b)<q.zone.r+1.1)return true;
  }
- return !!(a.zone&&b.zone)&&[0,.5,1].some(t=>toLine({x:a.zone.a.x+(a.zone.b.x-a.zone.a.x)*t,z:a.zone.a.z+(a.zone.b.z-a.zone.a.z)*t},b.zone.a,b.zone.b)<1);
+ // Trees felled side by side keep their crowns apart.
+ return !!(a.zone&&b.zone)&&[0,.25,.5,.75,1].some(t=>toLine({x:a.zone.a.x+(a.zone.b.x-a.zone.a.x)*t,z:a.zone.a.z+(a.zone.b.z-a.zone.a.z)*t},b.zone.a,b.zone.b)<(a.zone.r+b.zone.r)*.85);
 }
 
 // The work itself. state holds the job, the trees cut and the logs waiting in

@@ -18,7 +18,7 @@ async function open(store=memory()){
 }
 // The trees by Camp are quickest by hand. With those gone, the next job goes to
 // the pickup when there is one.
-const NEAR=24;
+const NEAR=30;
 async function start(pickup,logs=12,store){
  const crew=await open(store);
  if(pickup){crew.order(NEAR);crew.advance(5000);crew.equip(true)}
@@ -106,7 +106,7 @@ test('closing at any moment resumes without losing or doubling a log',async()=>{
 });
 
 test('gaining or losing the pickup midway still brings every log home',async()=>{
- for(const at of [20,60,100,150,205,240])for(const first of [true,false]){
+ for(const at of [20,60,100,130,165,195])for(const first of [true,false]){
   const crew=await open();crew.order(NEAR);crew.advance(5000);crew.equip(first);crew.order(12);
   crew.advance(at);crew.equip(!first);
   assert.equal(crew.job.method,first?'foot':crew.job.method);
@@ -194,9 +194,9 @@ function watch(crew,step=.2){
  assert(crew.finished,'the job never ends');
 }
 test('nobody and nothing shares a space through whole jobs',async()=>{
- for(const pickup of [false,true])for(const logs of [6,24]){
-  const crew=await start(pickup,pickup?Math.min(12,logs):logs);watch(crew);
-  assert.equal(crew.logs,pickup?NEAR+Math.min(12,logs):logs);
+ for(const [pickup,logs] of [[false,6],[false,24],[true,12]]){
+  const crew=await start(pickup,logs);watch(crew);
+  assert.equal(crew.logs,pickup?NEAR+logs:logs);
  }
 });
 

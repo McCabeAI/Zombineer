@@ -20,14 +20,15 @@ export const girth=p=>p.type==='rock'||p.type==='bush'?p.scale:p.type==='tree'?.
 export const bulk={camp:[3.3,1.1],woods:[1.53,1.1],pickup:[1,2.5]};
 const trunk=new Set(['tree','pine','fir']);
 
-// How fast the crew takes the pickup over grass, and backs it into a spot.
-const OFFROAD=4.2,BACKING=2.6;
+// How fast the crew takes the pickup over grass and backs it into a spot, in
+// metres a second. Eastport's cars cross open ground at the same speed.
+const OFFROAD=2.1,BACKING=2.1;
 function survey(extra){
  return driveArea(campBounds,({walking,radius,stamp})=>{
   const {west,east,north,south}=campBounds,block=(x,z,r)=>stamp({...box(x,z,0,0,0),terrain:true},radius+r);
   for(const [ax,az,bx,bz,w] of roads.slice(0,campRoadCount)){
    const dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
-   stamp(box((ax+bx)/2,(az+bz)/2,Math.atan2(dx,dz),w,length/2+w*.5),0,1/(walking?PATH:6.4));
+   stamp(box((ax+bx)/2,(az+bz)/2,Math.atan2(dx,dz),w,length/2+w*.5),0,1/(walking?PATH:4.7));
   }
   for(let z=north;z<=south;z+=2)for(const s of [-.5,0,.5])block(river(z)+width(z)*s,z,width(z)*.55);
   for(const p of places.slice(0,campPlaceCount)){
