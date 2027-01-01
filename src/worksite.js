@@ -4,7 +4,7 @@ import {createSoil} from './soil.js';
 import {startDig} from './earthwork.js';
 import {prepare,startFill,startGraded,startPush} from './raise.js';
 import {createHand,standby} from './crew-walk.js';
-import {armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
+import {CLIMB,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
 
@@ -22,6 +22,8 @@ export function createWorksite(opening=openStorage()){
  let machine=null;
  // The character running the machine, once there has been a job for them.
  let hand=null;
+ // The people packing dirt. They stay about when the job is over.
+ let gang=null;
  // The spoil heap across the road, and the truck while a job needs it.
  const heap={kg:HEAP_KG};
  let truck=null,clock=0;
@@ -36,7 +38,7 @@ export function createWorksite(opening=openStorage()){
   const h=heapAt(heap.kg),list=[...still,...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)];
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
   if(hand&&!hand.inside)list.push(...person(hand.person));
-  if(job&&!job.done)for(const p of [...job.workers,...job.helpers??[]])list.push(...person(p));
+  for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   if(hauler()?.loading)loaders(clock,heap.kg).forEach((p,i)=>list.push(...person(p,'loader'+i)));
   const p=actors.person;if(p&&actors.dig===site)list.push(...person({x:p.x-x,z:p.z-z,lift:p.lift},'player'));
   return list;
@@ -44,24 +46,24 @@ export function createWorksite(opening=openStorage()){
  // The bulldozer can't stop dead, so everyone else leaves it a margin.
  const give=(list,k)=>list.map(s=>s.of==='bulldozer'?{...s,w:s.w+k,d:s.d+k}:s);
  const things=of=>movers().filter(s=>s.of!==of&&typeof s.of==='string');
- const space={movers,get arm(){return ridge.job?.machine?.arm??arm},
+ const space={movers,get gang(){return gang?.people.map(p=>({x:p.x,z:p.z,yaw:p.yaw}))},get arm(){return ridge.job?.machine?.arm??arm},
   // May it move from here to there? Never further into anything.
   free(now,next){
-   const of=next[0].of,others=give(movers().filter(s=>s.of!==of),.15),d=clash(next,others)?.depth??0;
+   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...overhead(all),...scenery(site).filter(s=>Math.hypot(s.x-me.x,s.z-me.z)<(s.r??5)+1)]:all,.15),d=clash(next,others)?.depth??0;
    return d<=.02||d<=(clash(now,others)?.depth??0)+1e-9;
   },
   near:(p,r,of)=>movers().some(s=>s.of!==of&&s.of!=='heap'&&s.of!=='excavator'&&depth({x:p.x,z:p.z,r,lo:0,hi:2},s)>0),
   swing(was,next){
-   const others=give(movers().filter(s=>s.of!=='excavator'&&Math.hypot(s.x,s.z)<14),.4);
+   const others=give(movers().filter(s=>s.of!=='excavator'&&Math.hypot(s.x,s.z)<14),.4).map(s=>s.who?{...s,hi:9}:s.of==='bulldozer'?{...s,hi:s.hi+CLIMB}:s);
    if(!others.length)return true;
    const d=clash(armAt(next).slice(1),others)?.depth??0;return d<=.02||d<=(clash(armAt(was).slice(1),others)?.depth??0)+1e-9;
   },
   step(p,q){return space.free(person(p,p),person(q,p))},
   // Would a person fit here, leaving other people out of it?
-  stands:p=>!clash(person({...p,lift:0},'someone'),give(things(),.15),.01),
+  stands:p=>!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
   room(p){return space.stands(p)},
   crew(people,from,to,loaded){
-   const others=give(movers().filter(s=>!people.includes(s.of)),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
+   const others=give(overhead(movers().filter(s=>!people.includes(s.of))),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    for(const p of people)p.pose(to,loaded);
    const d=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    if(d<=.02||d<=was+1e-9)return true;
@@ -69,10 +71,10 @@ export function createWorksite(opening=openStorage()){
    return false;
   },
   spot(p,self){
-   const others=[...give(movers().filter(s=>s.of!==self),.2),...scenery(site)];
+   const others=[...give(overhead(movers().filter(s=>s.of!==self)),.2),...scenery(site)];
    return freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6})??p;
   },
-  path:(a,b)=>walkPath(a,b,[...give(movers().filter(s=>s.of!==a),.17),...scenery(site)])};
+  path:(a,b)=>walkPath(a,b,[...give(overhead(movers().filter(s=>s.of!==a)),.17),...scenery(site).map(s=>s.r?{...s,r:s.r+.15}:s)])};
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
  const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
@@ -144,7 +146,7 @@ export function createWorksite(opening=openStorage()){
   const {job}=ridge;arm=job.machine.arm;
   if(hauler()||heap.kg!==HEAP_KG)site.cleared=true;
   site.haul(hauler()?.pose??parked(),hauler()?.load??0,heap.kg);
-  site.pose(job.machine,job.done?[]:job.workers,[...hand&&!hand.inside?[hand.person]:[],...job.done?[]:job.helpers??[],...hauler()?.loading?loaders(clock,heap.kg):[]]);
+  site.pose(job.machine,job.done?[]:job.workers,[...hand&&!hand.inside?[hand.person]:[],...gang?.people??[],...hauler()?.loading?loaders(clock,heap.kg):[]]);
  }
  // Called only between whole loads, when no soil is in a bucket or the air.
  function save(){
@@ -188,7 +190,7 @@ export function createWorksite(opening=openStorage()){
   // Still on its way back from the last job.
   if(truck&&(!truck.home||truck.load>1)){leaving=truck;leaving.finish()}
   arm={...space.arm};
-  ridge.plan=plan;ridge.job=work(plan);ridge.job.paused=false;
+  ridge.plan=plan;ridge.job=work(plan);ridge.job.paused=false;gang=ridge.job.packers??gang;
   if(operated(plan)){
    hand??=createHand(()=>soil,space.spot(standby),space);if(hand.inside)hand.out(space.spot(standby,hand.person));
    hand.go(door(plan));
@@ -203,7 +205,7 @@ export function createWorksite(opening=openStorage()){
  function setSpeed(n){ridge.speed=n;note()}
  function reset(){
   const show=actors.dig===site;
-  arm={...space.arm};ridge.job=ridge.plan=hand=truck=leaving=null;heap.kg=HEAP_KG;soil=createSoil();site=digSite(soil);site.dozer=machine;
+  arm={...space.arm};ridge.job=ridge.plan=hand=gang=truck=leaving=null;heap.kg=HEAP_KG;soil=createSoil();site=digSite(soil);site.dozer=machine;
   if(show)actors.dig=site;
   if(!world.failed){world.clearGround(x0,z0,size);world.remove(key);world.remove(heapKey);world.remove(armKey)}
   settle();
@@ -222,12 +224,15 @@ export function createWorksite(opening=openStorage()){
   let left=dt*speeds[ridge.speed];
   if(!job)return homeward(left);
   if(job.paused)return false;
+  gang=job.packers??gang;const strolling=!!gang?.walking;
+  // They come and go while the operator does.
+  if(strolling&&(gang.leaving||hand&&!hand.inside))gang.advance(job.done?dt:left);
   // The last truck clears out before anyone starts.
   if(leaving){homeward(left);if(leaving&&Math.hypot(leaving.pose.x,leaving.pose.z)<14)return true}
   if(hand&&!hand.inside){
    if(job.done){
     const driving=homeward(left);
-    if(!hand.walking)return driving;
+    if(!hand.walking){if(strolling)show();return driving||strolling}
     hand.advance(dt);show();return true;
    }
    if(job.stopped)hand.go({x:hand.person.x,z:hand.person.z});
@@ -235,7 +240,9 @@ export function createWorksite(opening=openStorage()){
    if(hand.walking)return true;
    hand.inside=true;if(need&&!job.stopped){show();return true}
   }
-  if(job.done)return homeward(left);
+  if(job.done){if(strolling)show();return homeward(left)||strolling}
+  // Nothing heavy starts until the people who packed are out of its way.
+  if(gang?.leaving&&gang.walking&&gang.gone<60){show();return true}
   // A sliver of a step would pass for progress and reset every wait.
   while(left>1e-6&&!job.done){
    const delta=Math.min(.12,left),before=job.turn??job.moved;

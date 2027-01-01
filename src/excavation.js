@@ -73,7 +73,8 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    }
   }else if(state.phase==='lift'){
    if(to)swing();else state.phase='hold';
-  }else if(state.phase==='swing'){
+  }else if(state.phase==='yield')swing();
+  else if(state.phase==='swing'){
    ground=top(to);payload=state.bucket;
    begin('tip',.52+Math.sqrt(2*(height-ground)/9.81),{curl:0});
   }else if(state.phase==='tip'){
@@ -134,7 +135,14 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    const step=Math.min(dt,duration-time,space?.05:Infinity),arm=state.arm,was={...arm};
    aimAt(arm,time+step);
    // The arm waits for anyone or anything in its way.
-   if(space&&!space.swing(was,arm)){Object.assign(arm,was);state.held+=dt;return}
+   if(space&&!space.swing(was,arm)){
+    Object.assign(arm,was);state.held+=dt;
+    // Each waiting for the other. Swing back over the pit, let it by, then
+    // try again.
+    if(state.phase==='swing'&&state.held>8){state.held=0;begin('yield',2.5,{...polar(state.from),height:Math.max(2.6,top(state.from)+1.6),curl:1})}
+    else if(state.phase==='yield'&&state.held>6){state.held=0;swing()}
+    return;
+   }
    state.held=0;dt-=step;time+=step;
    if(state.phase==='tip'){
     pour();

@@ -21,6 +21,12 @@ const name=s=>s.of.type??s.of;
 export function faults(site,player){
  const found=overlaps(drawn(site,player)).filter(({a,b,depth})=>depth>(a.of==='bulldozer'||b.of==='bulldozer'?.15:.05))
   .map(({a,b,depth})=>name(a)+' is '+depth.toFixed(2)+' m into '+name(b)+' at '+[a.x,a.z,b.x,b.z].map(v=>v.toFixed(1)));
+ // Nobody is under the arm or the bucket at any height, or under falling dirt.
+ const all=drawn(site),people=all.filter(s=>s.who&&!String(s.of).startsWith('player')),arm=all.filter(s=>s.of==='excavator'&&s.r);
+ for(const p of people){
+  for(const a of arm){const d=p.r+a.r-Math.hypot(p.x-a.x,p.z-a.z);if(d>.05){found.push(name(p)+' is '+d.toFixed(2)+' m under the arm at '+[p.x,p.z].map(v=>v.toFixed(1)));break}}
+  for(const q of site.parts)if(q.type==='digClod'&&q.scale>0&&Math.hypot(q.x-x-p.x,q.z-z-p.z)<p.r+.35)found.push(name(p)+' is under falling dirt');
+ }
  // Dirt is solid too. None of it stands inside the tracks.
  const {soil}=site;
  for(const [u,v] of [[0,0],[1.3,1.8],[-1.3,1.8],[1.3,-1.8],[-1.3,-1.8]]){
