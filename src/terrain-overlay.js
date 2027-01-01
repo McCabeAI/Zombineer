@@ -4,8 +4,8 @@ import {depthLabel,feet} from './units.js';
 import {location} from './dig-field.js';
 
 const compact=h=>Number(feet(h).toFixed(1));
-const gold='#ffd459',mint='#74f4c3',ink='#143737';
-export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,ramp}){
+const gold='#ffd459',sky='#9be8ff',mint='#74f4c3',ink='#143737';
+export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phase,stroke,job,ramp}){
  const s=dims.cam.zoom,step=site.soil.step;
  const project=(p,h=0)=>screen(location(site,p),dims,h);
  const [x,y]=screen(site,dims);
@@ -18,6 +18,12 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
   g.fillStyle=ink;g.fill();g.lineWidth=1.4;g.strokeStyle=color;g.stroke();
   g.fillStyle=color;g.fillText(label,u,v);
   return width;
+ }
+ if(phase==='done'&&plan.raise){
+  // What most of it came to, not its one highest lump.
+  const order=[...plan.points].sort((a,b)=>site.soil.height(a.x,a.z)-site.soil.height(b.x,b.z)),p=order[order.length>>1],h=site.soil.height(p.x,p.z),[u,v]=project(p,h);
+  tag(u,v-18,h>.08?depthLabel(h)+' high':'Level',sky);
+  g.restore();return;
  }
  if(phase==='done'){
   const p=plan.points.reduce((best,q)=>site.soil.depth(q.x,q.z)>site.soil.depth(best.x,best.z)?q:best);
@@ -48,12 +54,12 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
    if(!points.length)return;
    g.beginPath();
    for(const p of points)g.rect(p.x-step/2,p.z-step/2,step,step);
-   g.fillStyle=phase==='work'?'#ffcb3f19':tones[i];g.fill();
+   g.fillStyle=raising?(phase==='work'?'#8fe3ff10':'#6fcdf24d'):phase==='work'?'#ffcb3f19':tones[i];g.fill();
   });
   g.beginPath();
   for(const [a,b,c,d] of edges){g.moveTo(a,b);g.lineTo(c,d)}
-  g.strokeStyle='#704111';g.lineWidth=3.8/s;g.stroke();
-  g.strokeStyle=gold;g.lineWidth=2/s;g.stroke();
+  g.strokeStyle=raising?'#123f52':'#704111';g.lineWidth=3.8/s;g.stroke();
+  g.strokeStyle=raising?sky:gold;g.lineWidth=2/s;g.stroke();
  }
  if(stroke&&!stroke.moving){
   g.beginPath();g.arc(stroke.last.x,stroke.last.z,.78,0,Math.PI*2);
@@ -61,6 +67,14 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
   g.lineWidth=2/s;g.strokeStyle='#fffad3';g.stroke();
  }
  g.restore();
+ // Show how high it will stand: the same outline, lifted to the finished top.
+ if(raising&&plan?.level>0&&cells.size&&phase!=='done'){
+  const up=plan.level*RUN*s;
+  g.save();g.translate(x,y-up);g.scale(s,s*RISE);
+  if(phase==='plan'){g.beginPath();for(const p of cells.values())g.rect(p.x-step/2,p.z-step/2,step,step);g.fillStyle='#a5ecff8c';g.fill()}
+  g.beginPath();for(const [a,b,c,d] of edges){g.moveTo(a,b);g.lineTo(c,d)}
+  g.strokeStyle='#123f52';g.lineWidth=3.8/s;g.stroke();g.strokeStyle='#dff8ff';g.lineWidth=2/s;g.stroke();g.restore();
+ }
  if(ramp&&phase==='plan'){
   const [ax,ay]=project(ramp.a),[bx,by]=project(ramp.b);
   const angle=Math.atan2(by-ay,bx-ax);
@@ -75,6 +89,10 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
  }
  let handle;
  if(plan?.to){
+  for(const q of plan.source?.pits.slice(1)??[]){
+   const [a,b]=project(q);g.beginPath();g.ellipse(a,b,q.r*s,q.r*s*RISE,0,0,Math.PI*2);
+   g.fillStyle=phase==='work'?'#36d79816':'#16cf9e48';g.fill();g.setLineDash([6,4]);g.lineWidth=2;g.strokeStyle=mint;g.stroke();g.setLineDash([]);
+  }
   const [u,base]=project(plan.to),r=s*plan.radius;
   let v=base;
   const color=plan.error?'#ff8563':mint;
@@ -84,7 +102,7 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
   g.strokeStyle=color;g.lineWidth=2;g.stroke();g.setLineDash([]);
   if(phase==='plan'){
    if(plan.stackedKg)v-=s*RUN*Math.max(0,site.soil.height(plan.to.x,plan.to.z));
-   const label=plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
+   const label=plan.raise?(stroke?.moving?'Dig here':'Dirt from here'):plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
    const cy=v-(plan.stackedKg?39:Math.max(39,Math.min(68,r*RISE+13)));
    const cx=clamp(u,49,dims.w-49);
    g.beginPath();g.moveTo(u,v);g.lineTo(cx,cy);g.strokeStyle=ink;g.lineWidth=3;g.stroke();

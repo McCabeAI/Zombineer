@@ -13,7 +13,7 @@ export function digSite(soil){
  const clods=Array.from({length:16},()=>({type:'digClod',variant:0,scale:0,yaw:0,footprint:[.21,.21,0]}));
  const parts=[...machine.parts,...clods],fixed=parts.length;
  const site={x,z,hidden,soil,parts,clods,pose};
- function pose(job,workers=[]){
+ function pose(job,workers=[],people=[]){
   if(!workers.length)machine.pose({...job.arm,kg:job.bucket});
   clods.forEach((p,i)=>{
    const clod=job.fall[i];
@@ -21,7 +21,7 @@ export function digSite(soil){
    else p.scale=0;
   });
   parts.length=fixed;
-  for(const p of workers)parts.push({...p,...location(site,p)});
+  for(const p of [...workers,...people])parts.push({...p,...location(site,p)});
  }
  return site;
 }

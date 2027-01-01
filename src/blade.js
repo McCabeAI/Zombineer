@@ -9,7 +9,10 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createBlade(soil,allowed=()=>true,raise=BLADE.carry){
  let mode='up',grade=0,last=null,drag=0,load=0,set=false;
  const blade={get mode(){return mode},get load(){return load},get raise(){return raise},aim,step,hold,
-  set mode(m){mode=m;last=null;set=false}};
+  set mode(m){mode=m;last=null;set=false},
+  // An operator working to a plan gives the height wanted at each spot.
+  set guide(f){guide=f;last=null}};
+ let guide=null;
  // Hold the level the machine sets off from, or six inches under it.
  function aim(height){grade=height-(mode==='cut'?.15:0);last=null}
  // The edge's height with the arms level. They reach only so far from it.
@@ -18,7 +21,8 @@ export function createBlade(soil,allowed=()=>true,raise=BLADE.carry){
  // second to set the blade down, then keep up with the ground.
  function hold(p,reverse,dt){
   const down=mode!=='up'&&!reverse&&!p.tipped&&allowed();
-  const want=down?clamp(grade-level(p),BLADE.low,BLADE.high):BLADE.carry;
+  const s=Math.sin(p.yaw),c=Math.cos(p.yaw),to=down&&guide?guide(p.x+BLADE.face*s,p.z+BLADE.face*c):grade;
+  const want=down?clamp(to-level(p),BLADE.low,BLADE.high):BLADE.carry;
   const far=want-raise,most=(down&&set?3:1.1)*dt;
   if(!down)set=false;
   if(Math.abs(far)<=most){raise=want;if(down)set=true}else raise+=Math.sign(far)*most;

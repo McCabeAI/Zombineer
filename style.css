@@ -189,7 +189,7 @@ aside button{font-size:14px;padding:0 17px;min-height:40px}
  z-index:1;border-radius:14px;font-size:14px;padding:0 12px;border:2px solid #172e30
 }
 #test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 56px)}
-#test-drive,#test-dozer,#test-dig,#dozer-action,#dig-action,#ridge-action,#earth-drive,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
+#test-drive,#test-dozer,#test-dig,#dozer-action,#dig-action,#ridge-action,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728}
 #test-dozer svg{width:27px}
 #test-drive svg{width:23px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
@@ -378,13 +378,14 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
 .earth-card button{flex:1;min-height:43px;min-width:0;padding:0 4px;border-radius:10px;gap:4px}
 .earth-card button svg{width:20px}
 #earth-focus,#earth-undo{flex:none;width:43px}
-#earth-dig{flex:1.05}
+#terrain-hud:not([data-phase=plan]) #earth-undo{display:none}
+.earth-card{grid-template-columns:minmax(0,1fr)}
 #earth-smooth{flex:1.24}
-@media(max-width:375px),(max-height:540px) and (max-width:715px){
+.earth-depths[data-up] button:before{align-self:flex-end;margin-bottom:10px;background:#8fe3ff}
+@media(max-width:430px),(max-height:540px) and (max-width:715px){
  #earth-dig svg{display:none}
  #earth-dig{flex:.74}
- .earth-tools button{font-size:12px;padding:0 2px}
- #earth-undo{width:38px}
+ .earth-tools button{font-size:12.5px;padding:0 2px}
 }
 .earth-kit{display:flex;position:relative;flex:1.45;min-width:94px}
 .earth-kit:after{content:"▾";position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;color:#87f0c7}

@@ -2,8 +2,9 @@ import {TRACK_YAW} from './digger.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {loadPhysics} from './physics.js';
 import {createCrawler} from './crawler.js';
+import {createGlide} from './glide.js';
 import {createBlade,BLADE} from './blade.js';
-import {ridge} from './worksite.js';
+import {ridge,speeds} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
 
 // The bulldozer at Iron Ridge. It lives in the saved world like the ground.
@@ -18,15 +19,20 @@ const blocks=[{x:0,z:0,w:3,h:2.8,d:4.5,yaw:TRACK_YAW},
  })];
 
 export function createRidgeDozer(site=ridge){
- let sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
+ let plain=false,ready=false,loaded=false,sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
  const machine={type:'bulldozer',variant:0,pose:null};
  const dozer={machine,bring,tick,tow,overlaps,order,stop,backup,
   get here(){return !!machine.pose},get pose(){return machine.pose},
+  // Where it stands, in worksite metres.
+  get spot(){const p=machine.pose;return p&&{x:p.x-sx,z:p.z-sz,yaw:p.yaw}},
   get goal(){const g=sim?.goal;return g&&{x:g.x+sx,z:g.z+sz}},
   // The crew's marks must stay put, so the blade waits for them to finish.
-  get crew(){return !!site.job&&!site.job.done},
+  get crew(){return !!site.job&&!site.job.done&&!driven()},
+  // True while a character has it out on a job.
+  get busy(){return driven()},
   get blade(){return mode},set blade(m){mode=m;if(blade){blade.mode=m;aim()}},get load(){return blade?.load??0},
   get moving(){return !!sim?.moving},get reverse(){return !!sim?.reverse}};
+ const driven=()=>!!site.job?.dozer&&!site.job.done;
  dozer.ready=site.ready.then(async()=>{
   const {world}=site;
   try{await world.load([key])}catch{return}
@@ -34,12 +40,13 @@ export function createRidgeDozer(site=ridge){
   if(!p||!b||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
   machine.pose={...p,speed:0,slip:0,load:0,blade:BLADE.carry,grounded:true};machine.body=b;site.machine=machine;saved=true;soil=site.soil;
  });
- function start(from){
+ dozer.ready.then(()=>{loaded=true});
+ function start(from,simple=false){
   sim?.free();
   soil=site.soil;revision=soil.revision;
   const ground=soil;
-  blade=createBlade(ground,()=>!dozer.crew,machine.pose?.blade);blade.mode=mode;
-  sim=createCrawler({start:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade});
+  blade=createBlade(ground,()=>!dozer.crew,machine.pose?.blade);blade.mode=mode;plain=simple;
+  sim=(simple?createGlide:createCrawler)({start:simple&&from.q?{x:from.x,z:from.z,yaw:machine.pose.yaw}:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade});
   show();
  }
  const aim=()=>blade.aim(soil.height(sim.pose.x,sim.pose.z));
@@ -50,7 +57,9 @@ export function createRidgeDozer(site=ridge){
  }
  async function bring(){
   await dozer.ready;await loadPhysics();
-  if(sim)return;
+  ready=true;
+  if(sim&&!plain)return;
+  if(sim)return start(sim.save());
   const p=machine.pose;
   // Ground wiped since it parked: same spot, new height.
   start(!p?home:soil===site.soil?machine.body:{x:p.x-sx,z:p.z-sz,yaw:p.yaw});
@@ -70,8 +79,30 @@ export function createRidgeDozer(site=ridge){
  function backup(){sim.backup()}
  // A way out of anything, back where it was parked.
  function tow(){start(home);save()}
+ // A character drives it for a job. Close up that is the full 3D machine.
+ // Out of sight or sped up, the plain one does the same passes.
+ const yard={blocks,pad,home};
+ site.rig={yard,
+  door(){
+   const p=machine.pose??{x:home.x+sx,z:home.z+sz,yaw:home.yaw},c=Math.cos(p.yaw),s=Math.sin(p.yaw),side=s>0?-1:1;
+   return {x:p.x-sx+2.2*side*c-.7*s,z:p.z-sz-2.2*side*s-.7*c};
+  },
+  work(op,dt,stopping){
+   if(!loaded)return;
+   const full=ready&&site.watched&&speeds[site.speed]<=4;
+   if(site.watched&&!ready&&!pending&&!failed)
+    pending=loadPhysics().then(()=>{ready=true}).catch(()=>{failed=true}).finally(()=>{pending=null});
+   if(!sim||soil!==site.soil||op.between&&plain===full)
+    start(sim&&soil===site.soil?sim.save():machine.body??home,!full);
+   for(let left=dt;left>1e-9&&!op.done;left-=1/30){
+    op.drive({machine:sim,blade,stopping});sim.advance(Math.min(left,1/30));
+   }
+   if(op.tipped)tow();
+   revision=soil.revision;show();if(op.between)save();
+  },
+  release(){mode='up';blade.mode='up';blade.guide=null;if(plain){save();sim.free();sim=blade=null}else save()}};
  function tick(dt){
-  if(!machine.pose)return false;
+  if(!machine.pose||driven())return false;
   const changed=sim?soil!==site.soil||revision!==site.soil.revision:false;
   if(!sim){
    // The crew may be working right beside a machine nobody has started.

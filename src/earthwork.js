@@ -146,7 +146,7 @@ export function startDig(soil,plan,saved=null){
 
 // Two workers travel on opposite sides of the path. Bend their routes
 // around the stationary tracks and sample the actual worked surface.
-function handCrew(soil,a,b,hands){
+export function handCrew(soil,a,b,hands){
  const az=Math.atan2(a.x,a.z),delta=Math.atan2(b.x,b.z)-az;
  const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
  return [-1,1].map(side=>{
