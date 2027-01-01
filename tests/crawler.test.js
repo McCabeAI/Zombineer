@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadPhysics} from '../src/physics.js';
 import {createCrawler} from '../src/crawler.js';
+import {pushTrial} from '../src/dozer.js';
 
 await loadPhysics();
 const flat=()=>0,ahead={x:0,z:7},start={x:0,z:-7,yaw:0};
@@ -53,8 +54,8 @@ test('ground dug away beneath a parked machine drops it',()=>{
  assert(Math.abs(c.pose.lift+1)<.1);assert(!c.moving);c.free();
 });
 
-test('too steep a side slope rolls it over and it stays over',()=>{
- const c=make(x=>-1.6*x,flat,{x:0,z:0,yaw:0});run(c,8);
+test('hanging one track over a deep drop rolls it over and it stays over',()=>{
+ const c=make(x=>x>0&&x<4?-2.1:0,flat,{x:0,z:0,yaw:0});run(c,8);
  assert(c.pose.tipped);c.order(ahead);run(c,3);assert(c.pose.tipped&&!c.goal);c.free();
 });
 
@@ -74,4 +75,23 @@ test('a saved machine comes back at rest exactly where it stopped',()=>{
 test('a solid machine in the way stops it',()=>{
  const c=make(flat,flat,start,{blocks:[{x:0,z:0,w:6,h:3,d:2,yaw:0}]});
  c.order(ahead);run(c,14);assert(c.pose.blocked&&c.pose.z<-3);c.free();
+});
+
+// The port bulldozer is the reference for how driving feels.
+test('on flat ground it drives like the port bulldozer, move for move',()=>{
+ for(const goal of [{x:0,z:14},{x:10,z:2},{x:6,z:9},{x:0,z:-10},{x:1.5,z:1.5}]){
+  const a=pushTrial({start:{x:0,z:0,yaw:0,roadZ:999},vehicles:[]}),b=make(flat,flat,{x:0,z:0,yaw:0});
+  run(b,1);a.order(goal);b.order(goal);assert.equal(a.reverse,b.reverse);
+  for(let i=0;i<720;i++){
+   a.advance(1/60);b.advance(1/60);const p=a.pose,q=b.pose;
+   assert(Math.hypot(p.x-q.x,p.z-q.z)<.15,'apart at '+i/60);
+   assert(Math.abs(Math.sin(p.yaw-q.yaw))<.08);assert(Math.abs(p.speed-q.speed)<.25);assert(q.tilt<.01);
+  }
+  assert(!b.goal&&!b.pose.stuck);b.free();
+ }
+});
+
+test('it stays put when parked on a slope',()=>{
+ const c=make((x,z)=>-.5*z,flat,{x:0,z:0,yaw:.6});run(c,2);const p={...c.pose};run(c,5);
+ assert(Math.hypot(c.pose.x-p.x,c.pose.z-p.z)<.03);assert(!c.moving);c.free();
 });

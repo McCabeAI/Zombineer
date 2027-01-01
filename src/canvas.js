@@ -182,15 +182,15 @@ export function canvasWorld(canvas){
   });
   visible.sort((a,b)=>a.depth-b.depth);
   for(const {pose,type,variant,footprint,depth} of visible){
-   const {x,z,yaw,lift=0,scale:k=1}=pose,y=z*RISE-lift*RUN;
+   const {x,z,yaw,lift=0,scale:k=1,grounded=false}=pose,y=z*RISE-lift*RUN;
    const [u,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
    // Bucket heading before rasterizing so long curves reuse the same art.
    const bins=type==='driver'?24:96;
    const rotating=footprint||pose.pitch||pose.roll;
    const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
    const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
-   const size=1/(1+.09*lift);
-   g.save();g.translate(x,z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
+   const size=grounded?1:1/(1+.09*lift);
+   g.save();g.translate(x,grounded?y:z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
    if(reach)g.translate(0,reach);
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.drawImage(shadow,-u,-d,u*2,d*2);
