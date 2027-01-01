@@ -45,12 +45,13 @@
   <label><select id="crew-kit" aria-label="What Camp has, for testing"><option value="">Test: no truck</option><option value="pickup">Test: working pickup</option></select></label>
   <div><button id="crew-run">Start</button><button id="crew-other">See crew</button></div>
  </section>
+ <button id="test-ramp"><svg viewBox="0 0 40 26" aria-hidden="true"><path d="M2 23h25V9Z" fill="#b97a3c"/><path d="M27 23V9q9 2 11 14Z" fill="#8f5a2b"/><path d="M5 16 20 7m-6-1 7 0-3 6" fill="none" stroke="#443d36" stroke-width="3"/></svg>Ramp test</button>
  <section id="drive-test" aria-label="Eastport driving test" hidden>
   <div id="drive-field" role="group" aria-label="Eastport streets"></div>
   <button id="leave-drive">Exit test ×</button>
   <div id="terrain-hud" hidden>
    <div class="earth-title">
-    <small>IRON RIDGE</small>
+    <small id="earth-place">IRON RIDGE</small>
     <strong>Terrain editor</strong>
    </div>
    <button id="earth-drive">Drive bulldozer</button>

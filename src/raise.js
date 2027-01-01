@@ -163,7 +163,13 @@ export function rehearse(soil,plan,start,yard){
  return {advance(seconds){
   for(let t=0;t<seconds&&!op.done;t+=1/30){op.drive({machine,blade});machine.advance(1/30);time+=1/30;if(time>1500)break}
   if(!op.done&&time<=1500)return false;
-  const left=missing(copy,trial)/plan.kg;plan.spill=spilled(soil,copy,plan)/plan.total;
+  const left=missing(copy,trial)/plan.kg;
+  if(plan.ramp){
+   plan.checking=false;plan.left=left;
+   if(!op.climbed){plan.error='The bulldozer can’t finish a ramp there. Try another spot.';return true}
+   plan.crew={name:'Bulldozer',workers:1,minutes:6+time/60*1.5};plan.options=[plan.crew];return true;
+  }
+plan.spill=spilled(soil,copy,plan)/plan.total;
   plan.checking=false;
   // A wide blade can’t build a narrow bank without burying the ground round it.
   if(left<.3&&plan.spill<.6){
@@ -292,10 +298,11 @@ export function startPush(soil,plan,rig,saved=null,space=null){
  if(space)idle.stow(stowFor(plan));
  let op=saved?.touching?null:createOperator(soil,plan,yardFor(plan,rig.yard),saved);
  const state={dozer:true,advance,done:false,stopped:!!saved?.stopped,note:'',get workers(){return []},
-  get machine(){return fill?fill.machine:idle},get touching(){return !!fill},get passes(){return op?.passes??saved?.passes??0},
+  get machine(){return fill?fill.machine:idle},get touching(){return !!fill},get testing(){return !!op&&['line up','climb','top','down'].includes(op.phase)},get passes(){return op?.passes??saved?.passes??0},
   // Changes only between passes, when it is safe to save.
   get turn(){return count},get moved(){return Math.max(0,Math.min(plan.kg,plan.kg-missing(soil,plan)))}};
  function touch(){
+  if(plan.ramp){state.done=true;state.note=op.note;return}
   if(!state.stopped&&missing(soil,plan)>plan.kg*.05){fill=startFill(soil,plan,null,null,space);state.dozer=false;return}
   state.done=true;
  }

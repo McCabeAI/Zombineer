@@ -2,6 +2,7 @@ import {RISE,RUN,clamp} from './camera.js';
 import {REACH_MAX,REACH_MIN} from './soil.js';
 import {depthLabel,feet} from './units.js';
 import {location} from './dig-field.js';
+import {LANDING,WIDE,crestHeight,grade,place} from './ramp.js';
 
 const compact=h=>Number(feet(h).toFixed(1));
 const gold='#ffd459',sky='#9be8ff',mint='#74f4c3',ink='#143737';
@@ -21,8 +22,8 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
  }
  if(phase==='done'&&plan.raise){
   // What most of it came to, not its one highest lump.
-  const order=plan.points.filter(p=>!(p.top<plan.level)).sort((a,b)=>site.soil.height(a.x,a.z)-site.soil.height(b.x,b.z)),p=order[order.length>>1],h=site.soil.height(p.x,p.z),[u,v]=project(p,h);
-  tag(u,v-18,h>.08?depthLabel(h)+' high':'Level',sky);
+  const order=plan.points.filter(p=>!(p.top<plan.level)).sort((a,b)=>site.soil.height(a.x,a.z)-site.soil.height(b.x,b.z)),p=plan.ramp?place(plan.ramp,plan.ramp.run):order[order.length>>1],h=plan.ramp?crestHeight(site.soil,plan.ramp):site.soil.height(p.x,p.z),[u,v]=project(p,h);
+  tag(u,v-18,h>.08?(plan.ramp?compact(h)+' ft':depthLabel(h))+' high':'Level',sky);
   g.restore();return;
  }
  if(phase==='done'){
@@ -33,6 +34,8 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
   if(h>.01)tag(a,b-h*RUN*s-16,depthLabel(h)+' high',mint);
   g.restore();return;
  }
+ // The ground tells the story of a ramp. Lines would only cover the machine.
+ if(phase==='work'&&plan.ramp){g.restore();return}
  g.save();
  g.translate(x,y);g.scale(s,s*RISE);
  if(phase==='plan'){
@@ -68,7 +71,18 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
  }
  g.restore();
  // Show how high it will stand: the same outline, lifted to the finished top.
- if(raising&&plan?.level>0&&cells.size&&phase!=='done'){
+ if(plan?.ramp&&cells.size&&phase==='plan'){
+  const r=plan.ramp,end=r.run+LANDING,lift=(s,l)=>project(place(r,s,l),grade(r,s));
+  const face=(list,fill)=>{g.beginPath();list.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle='#123f52';g.lineWidth=3.4;g.stroke();g.strokeStyle='#dff8ff';g.lineWidth=1.8;g.stroke()};
+  for(const l of [-WIDE,WIDE])face([lift(0,l),lift(r.run,l),lift(end,l),project(place(r,end,l))],'#4fa5c488');
+  face([lift(0,-WIDE),lift(r.run,-WIDE),lift(r.run,WIDE),lift(0,WIDE)],'#a5ecff8c');
+  face([lift(r.run,-WIDE),lift(end,-WIDE),lift(end,WIDE),lift(r.run,WIDE)],'#c9f5ffa0');
+  // Which way is up.
+  const [ax,ay]=lift(r.run*.2,0),[bx,by]=lift(r.run*.85,0),angle=Math.atan2(by-ay,bx-ax);
+  g.strokeStyle=ink;g.lineWidth=3;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();
+  g.save();g.translate(bx,by);g.rotate(angle);g.beginPath();g.moveTo(-9,-6);g.lineTo(0,0);g.lineTo(-9,6);g.stroke();g.restore();
+  const [tu,tv]=lift(end,0);tag(tu,tv-26,plan.ft+' ft high',sky);
+ }else if(raising&&plan?.level>0&&!plan.ramp&&cells.size&&phase!=='done'){
   const up=plan.level*RUN*s;
   g.save();g.translate(x,y-up);g.scale(s,s*RISE);
   if(phase==='plan'){g.beginPath();for(const p of cells.values())g.rect(p.x-step/2,p.z-step/2,step,step);g.fillStyle='#a5ecff8c';g.fill()}
@@ -97,10 +111,12 @@ export function drawPlan(g,dims,site,screen,{raising=false,plan,cells,edges,phas
   let v=base;
   const color=plan.error?'#ff8563':mint;
   g.beginPath();g.ellipse(u,v,r,r*RISE,0,0,Math.PI*2);
-  g.fillStyle=phase==='work'?'#36d79816':plan.error?'#e0443b69':'#16cf9e68';g.fill();
+  // A mound shows itself, so the ramp only rings it.
+  g.fillStyle=phase==='work'||plan.ramp?'#36d79816':plan.error?'#e0443b69':'#16cf9e68';g.fill();
   g.setLineDash([6,4]);g.lineWidth=4;g.strokeStyle='#16333188';g.stroke();
   g.strokeStyle=color;g.lineWidth=2;g.stroke();g.setLineDash([]);
-  if(phase==='plan'){
+  if(phase==='plan'&&plan.ramp)tag(u,v+r*RISE+4,plan.short?'Too small':'Uses this mound',color);
+  else if(phase==='plan'){
    if(plan.stackedKg)v-=s*RUN*Math.max(0,site.soil.height(plan.to.x,plan.to.z));
    const label=plan.haul&&!stroke?.moving?(plan.raise?'Truck brings dirt':'Truck takes it away'):plan.raise?(stroke?.moving?'Dig here':'Dirt from here'):plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
    const cy=v-(plan.stackedKg?39:Math.max(39,Math.min(68,r*RISE+13)));
