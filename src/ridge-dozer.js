@@ -2,7 +2,7 @@ import {TRACK_YAW} from './digger.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {loadPhysics} from './physics.js';
 import {createCrawler} from './crawler.js';
-import {createBlade} from './blade.js';
+import {createBlade,BLADE} from './blade.js';
 import {ridge} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
 
@@ -32,20 +32,20 @@ export function createRidgeDozer(site=ridge){
   try{await world.load([key])}catch{return}
   const r=world.get(key),p=r?.pose,b=r?.body;
   if(!p||!b||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
-  machine.pose={...p,speed:0,slip:0,load:0,grounded:true};machine.body=b;site.machine=machine;saved=true;soil=site.soil;
+  machine.pose={...p,speed:0,slip:0,load:0,blade:BLADE.carry,grounded:true};machine.body=b;site.machine=machine;saved=true;soil=site.soil;
  });
  function start(from){
   sim?.free();
   soil=site.soil;revision=soil.revision;
   const ground=soil;
-  blade=createBlade(ground,()=>!dozer.crew);blade.mode=mode;
+  blade=createBlade(ground,()=>!dozer.crew,machine.pose?.blade);blade.mode=mode;
   sim=createCrawler({start:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade});
   show();
  }
  const aim=()=>blade.aim(soil.height(sim.pose.x,sim.pose.z));
  function show(){
   const p=sim.pose;
-  machine.pose=Object.assign(machine.pose??{},p,{x:p.x+sx,z:p.z+sz,grounded:p.tilt<.6,stalled:p.stuck||p.tipped});
+  machine.pose=Object.assign(machine.pose??{},p,{x:p.x+sx,z:p.z+sz,blade:blade.raise,grounded:p.tilt<.6,stalled:p.stuck||p.tipped});
   site.machine=machine;
  }
  async function bring(){
@@ -82,7 +82,11 @@ export function createRidgeDozer(site=ridge){
   if(soil!==site.soil){
    const {x,z,yaw}=sim.pose;start({x,z,yaw});
   }else if(changed){revision=soil.revision;sim.reshape()}
-  if(!sim.moving)return changed;
+  if(!sim.moving){
+   // Parked with the engine running, the blade still answers.
+   const was=blade.raise;blade.hold(sim.pose,false,dt);show();
+   return changed||blade.raise!==was;
+  }
   sim.advance(dt);show();
   // Our own blade has already told the physics.
   const pushed=soil.revision!==revision;revision=soil.revision;dug||=pushed;

@@ -62,3 +62,11 @@ test('dirt at the edge of the worksite stays on the map',()=>{
  const s=heap(3000,-6,4),m=make(s,'push',{x:-6,z:-3,yaw:0});m.drive({x:-6,z:14});
  near(weigh(s).loose,s.looseKg);near(s.looseKg-s.dugKg,3000);m.c.free();
 });
+
+test('the blade comes down to work, lifts to reverse and carries high',()=>{
+ const s=createSoil(),m=make(s,'up');m.c.advance(1/60);near(m.blade.raise,.45);
+ m.blade.mode='push';m.drive({x:-6,z:2},1);near(m.blade.raise,-.1,.06);
+ m.blade.mode='cut';m.blade.aim(0);let low=9;m.c.order({x:-6,z:4});
+ for(let i=0;i<60;i++){m.c.advance(1/60);low=Math.min(low,m.blade.raise)}assert(low<-.18,'cut '+low);
+ m.c.backup();for(let i=0;i<50;i++)m.c.advance(1/60);near(m.blade.raise,.45);m.c.free();
+});

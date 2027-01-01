@@ -12,6 +12,7 @@ import * as homes from './homes.js';
 import * as farm from './farm.js';
 import * as works from './waterworks.js';
 import * as grove from './grove.js';
+import {bladeModel} from './dozer-model.js';
 import {materials} from './surface.js';
 import {ChunkCache,TILE,rng} from './valley.js';
 import {channel,bank} from './region.js';
@@ -207,13 +208,13 @@ export function world(canvas){
  }
  // Movable meshes share the scenery geometry but keep their own transforms.
  // A soft footprint follows them without rebaking the static shadow map.
- const mobile=[];
+ const mobile=[],dozer=bladeModel();
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,grounded=false},type,variant,footprint)=>{
+   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false},type,variant,footprint)=>{
      const pad=footprint?12:6;
      if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
-     const geo=model(type,0,variant).geo;
+     const geo=blade===undefined?model(type,0,variant).geo:dozer(0,variant,blade);
      if(!mobile[count]){
        const mesh=new T.Mesh(geo,m.solid),contact=new T.Mesh(ao.geometry,ao.material.clone());
        mesh.receiveShadow=true;

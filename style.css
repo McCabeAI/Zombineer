@@ -219,6 +219,7 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
 #drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
 .drive-actions{display:flex;gap:6px}
 .drive-actions button{flex:1;font-size:14px;border-radius:10px;min-height:42px}
+#ridge-hud .drive-actions button{flex:1 1 auto;padding:0 6px;min-width:0}
 #overview-drive{flex:1.25}
 #pick-survivor{flex:1.45;line-height:1.05}
 .testing #zoom,.testing #ruler{bottom:calc(var(--bot) + 158px)}

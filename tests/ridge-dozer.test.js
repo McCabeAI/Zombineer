@@ -80,3 +80,11 @@ test('pushed ground and the bulldozer are saved together, and the blade waits fo
  g.dozer.blade='cut';g.dozer.order({x:x-2,z:z+9});for(let i=0;i<60;i++)g.dozer.tick(.05);
  assert.equal(g.site.soil.revision,before);
 });
+
+test('the blade moves while parked and is carried high after closing',async()=>{
+ const disk=memory();let g=await open(disk);await g.dozer.bring();run(g,1);
+ near(g.dozer.pose.blade,.45);g.dozer.blade='push';
+ assert.equal(g.dozer.tick(.05),true);run(g,1);near(g.dozer.pose.blade,-.1);assert.equal(g.dozer.tick(.05),false);
+ assert.equal(g.site.soil.dugKg,0);
+ await g.site.settled();g=await open(disk);near(g.dozer.pose.blade,.45);
+});

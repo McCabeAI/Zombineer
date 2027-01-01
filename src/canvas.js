@@ -23,6 +23,7 @@ import {regionChunk} from './wilds.js';
 import {painter} from './terrain.js';
 import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
+import {bladeModel} from './dozer-model.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
 const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
@@ -54,19 +55,20 @@ export function canvasWorld(canvas){
  let cachePixels=0;
  const urbanTypes=new Set(['highrise','townhouse','residence','green','storefront','car','lamp','litter','bench']);
  // A tumbling car needs only its most recent projection. Keep the board cache intact.
- const tilted=new WeakMap();
+ const tilted=new WeakMap(),dozer=bladeModel();
  function get(type,v,a,small,axis='',frame=0,pose){
    const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
-   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist:'');
+   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist+':'+pose.blade:'');
    if(pose&&tilted.get(pose)?.idx===idx)return tilted.get(pose).sprite;
    if(cache.has(idx)){
      const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
    }
-   if(!modelCache.has(key)){
+   const bladed=pose?.blade!==undefined;
+   if(!bladed&&!modelCache.has(key)){
      const k=createKit();const vent=models[type](k,lod,v);
      modelCache.set(key,{geo:k.finish(),vent});
    }
-   const {geo,vent}=modelCache.get(key);
+   const {geo,vent}=bladed?{geo:dozer(lod,v,pose.blade)}:modelCache.get(key);
    const building=Object.hasOwn(landmarkModels,type);
    const big=['peak','mesa','mine','highrise'].includes(type);
    const ppm=small===2?4:small?12:axis?38:building?21:urbanTypes.has(type)?(big?19:25):big?30:42;
@@ -184,7 +186,7 @@ export function canvasWorld(canvas){
    const [u,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
    // Bucket heading before rasterizing so long curves reuse the same art.
    const bins=type==='driver'?24:96;
-   const rotating=footprint||pose.pitch||pose.roll;
+   const rotating=footprint||pose.pitch||pose.roll||pose.blade!==undefined;
    const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
    const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
    const size=grounded?1:1/(1+.09*lift);
