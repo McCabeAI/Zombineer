@@ -92,18 +92,20 @@ export function choose(site=SITE){
  for(let i=floor((west-9)/TILE);i<=floor((east+9)/TILE);i++)
   for(let j=floor((north-9)/TILE);j<=floor((south+9)/TILE);j++)
    for(const p of regionChunk(i,j))if(WOOD.has(p.type)||p.type==='rock')near.push(p);
+ // Fell across the view where there is room, so the axe work can be seen.
+ const sideways=Array.from({length:16},(_,i)=>+(i*Math.PI/8).toFixed(3)).sort((a,b)=>Math.abs(Math.cos(a)+.2)-Math.abs(Math.cos(b)+.2));
  const lane=['woods','camp'].flatMap(to=>drive(to).path.filter((_,i)=>i%10===0));
  const inside=q=>q.x>west+1&&q.x<east-1&&q.z>north+1&&q.z<south-1;
  for(const p of near){
   if(!WOOD.has(p.type)||min(dist(p,site),dist(p,YARD))>=r||p.x-river(p.z)<width(p.z)+6||lane.some(q=>dist(q,p)<3))continue;
-  const {type,x,z,scale,yaw,variant}=p,hub=dist(p,site)<dist(p,YARD)?site:YARD,away=atan2(x-hub.x,z-hub.z);
-  for(let k=0;k<30;k++){
-   const tree={type,x,z,scale,yaw,variant,side:k%2?-1:1,heading:+(away+Math.ceil((k>>1)/2)*((k>>1)%2?1:-1)*Math.PI/8).toFixed(3)},{zone,stand,lift,round}=cutting(tree),{a,b,r}=zone;
+  const {type,x,z,scale,yaw,variant}=p;
+  for(let k=0;k<32;k++){
+   const tree={type,x,z,scale,yaw,variant,side:k%2?-1:1,heading:sideways[k>>1]},{zone,stand,lift,round}=cutting(tree),{a,b,r}=zone;
    if(![stand,lift,b].every(inside)||near.some(q=>q!==p&&toLine(q,p,b)<(q.type==='rock'?.8:.3)*q.scale+.3))continue;
    if(lane.some(q=>toLine(q,a,b)<r+1.3)||struck(p,b,r))continue;
    if(snag({...lift,yaw:tree.heading})||!round.every(clearSpot)||!walk(slots.woods[1],stand))continue;
    const ways=[haul(lift,slots.camp[1]),haul(lift,slots.woods[1])];
-   if(!ways.every(Boolean))continue;
+   if(!ways.every(Boolean)||!haul(lift,slots.bed.woods[0]))continue;
    const [camp,woods]=ways.map(way=>+way.seconds.toFixed(1));
    found.push({...tree,far:{camp,woods}});break;
   }
@@ -172,7 +174,7 @@ function where(w,t,pace){
   const {yaw,round,zone,log,lift}=cutting(w.tree);
   const rest=w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:0,trim=1-(w.left+rest-t)/pace.trim;
   if(trim>=1)return {...lift,yaw,load:true};
-  const on={zone,log,lift,yaw};
+  const on={zone,log,lift,yaw,fell:yaw};
   if(trim<.5)return {...round[0],...on};
   return trim<.92?{...on,...along(round,(trim-.5)/.42),walking:true}:{...round[2],...on,yaw:atan2(log.x-lift.x,log.z-lift.z)};
  }
@@ -247,7 +249,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   const tries=w.step==='wait'&&w.want===want?(w.tries??0)+1:0;
   if(tries>=10&&want!=='chop'&&want!=='drive')for(let k=0;k<12;k++){
    const to=ahead({...w.at,yaw:(k+tries)*2.4},1.4+k*.25),way=clearSpot(to)&&walk(w.at,to);
-   if(way&&attempt(w,{step:'aside',total:way.seconds/pace.haul,path:way.path,want:want==='load'||want==='unload'?'meet':want}))return;
+   // With a log, never step into a corner it can't be carried out of.
+   if(way&&(!loaded(w)||haul(to,slots.camp[1])&&haul(to,slots.woods[1])&&haul(to,slots.bed.woods[0]))&&attempt(w,{step:'aside',total:way.seconds/pace.haul,path:way.path,want:want==='load'||want==='unload'?'meet':want}))return;
   }
   enter(w,'wait',LOOK,{want,tries});
  }

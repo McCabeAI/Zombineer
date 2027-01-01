@@ -141,7 +141,7 @@ export function working(crew){
     parts.push({...at,x:tree.x,z:tree.z,type:tree.type,variant:tree.variant,pitch:angle,pivot:.35,
      scale:s,twist:tree.yaw-p.yaw,footprint:[wide,max(wide,reach+.84),reach]});
    }
-   if(shrink>0)parts.push({...p.log,yaw:p.yaw,type:'log',variant:0,footprint:[.34,1.2,0]});
+   if(shrink>0)parts.push({...p.log,yaw:p.fell,type:'log',variant:0,footprint:[.34,1.2,0]});
    if(step==='trim'&&trim<.5)frame=swing(trim/.5*strokes.trim);
    if(step==='trim'&&trim>=.5)frame=p.walking?gait(p.done):20;
   }

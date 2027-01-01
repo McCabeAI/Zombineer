@@ -28,9 +28,11 @@ export function drawn(crew){
   if(p.type==='skids')list.push(fixed(block('skids',p,[bulk.woods[0],.74],0,.6)));
   if(p.type==='stump')list.push({of:p,x:p.x,z:p.z,r:.35*p.scale,lo:0,hi:.4,still:true});
  }
+ let own='log on the ground';
  for(const p of working(crew)){
   if(p.type==='crewPickup')list.push(...vehicle('pickup',p,'pickup'));
   if(p.type==='driver'){
+   own='log on the ground';
    const of='person '+ ++n;list.push(...person(p,of));
    // A log on the shoulder, above the bed and the stacks.
    if(p.variant>=50&&p.variant<60){const s=Math.sin(p.yaw),c=Math.cos(p.yaw);list.push({of,load:true,x:p.x+.53*c,z:p.z-.53*s,yaw:p.yaw,w:.2,d:1.1,lo:1.04,hi:1.44})}
@@ -38,8 +40,9 @@ export function drawn(crew){
   // A log being set down clears everyone but whoever holds it. It is on its
   // way into the bed or onto the pile, so those may touch it.
   if(p.handing)list.push({of:'person '+(n+1),handing:true,x:p.x,z:p.z,yaw:p.yaw,w:.2,d:1.1,lo:p.lift,hi:p.lift+.4});
+  else if(p.type==='log')list.push({of:own,x:p.x,z:p.z,yaw:p.yaw,w:.2,d:1.1,lo:0,hi:.4});
   // What a falling tree sweeps through, while it comes down.
-  if(p.pitch>.3){const r=Math.sin(p.pitch)*4.6*p.scale;for(let d=1.2*p.scale;d<=r;d+=.6)list.push({of:'falling tree '+p.x,x:p.x+d*Math.sin(p.yaw),z:p.z+d*Math.cos(p.yaw),r:1.5*p.scale,lo:0,hi:3,tree:true})}
+  if(p.pitch>.3){const r=Math.sin(p.pitch)*4.6*p.scale;for(let d=1.2*p.scale;d<=r;d+=.6)list.push({of:own='falling tree '+p.x,x:p.x+d*Math.sin(p.yaw),z:p.z+d*Math.cos(p.yaw),r:1.5*p.scale,lo:0,hi:3,tree:true})}
  }
  return list;
 }
