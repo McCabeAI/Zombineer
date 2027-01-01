@@ -184,16 +184,16 @@ aside button{font-size:14px;padding:0 17px;min-height:40px}
 }
 
 /* Eastport test. Restore the normal controls on exit. */
-#test-drive,#test-dozer,#test-dig,#test-ramp,#leave-drive{
+#test-drive,#test-dozer,#test-dig,#leave-drive{
  position:absolute;right:var(--right);top:max(14px,env(safe-area-inset-top));min-width:116px;
  z-index:1;border-radius:14px;font-size:14px;padding:0 12px;border:2px solid #172e30
 }
 #test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 56px)}
-#test-drive,#test-dozer,#test-dig,#test-ramp,#dozer-action,#dig-action,#ridge-action,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
+#test-drive,#test-dozer,#test-dig,#dozer-action,#dig-action,#ridge-action,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728}
 #test-dozer svg{width:27px}
 #test-drive svg{width:23px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
-main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig,#test-ramp),.testing :is(nav,#vehicles,#test-drive,#test-dozer,#test-dig,#test-ramp,#condition-marks,#route){display:none}
+main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :is(nav,#vehicles,#test-drive,#test-dozer,#test-dig,#condition-marks,#route){display:none}
 #drive-test{position:absolute;inset:0;z-index:2}
 #drive-field{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab}
 #drive-field:active{cursor:grabbing}
@@ -240,7 +240,7 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig,#test-ramp)
 @media(max-width:365px){
  #drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:16px}
  #drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:12px}
- #test-drive,#test-dozer,#test-dig,#test-ramp,#leave-drive{min-width:97px;padding:0 7px;font-size:12px}
+ #test-drive,#test-dozer,#test-dig,#leave-drive{min-width:97px;padding:0 7px;font-size:12px}
  .drive-actions button{font-size:12px;padding:0 2px}
 }
 
@@ -296,7 +296,7 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig,#test-ramp)
 }
 
 #test-dozer{top:calc(max(14px,env(safe-area-inset-top)) + 110px)}
-#test-dozer,#test-drive,#test-dig,#test-ramp{width:123px;padding:0 6px}
+#test-dozer,#test-drive,#test-dig{width:123px;padding:0 6px}
 #dozer-speed,#dig-load,#ridge-speed{font-size:14px;color:#79f5c4;font-variant-numeric:tabular-nums}
 #dozer-action,#dig-action,#ridge-action{flex:1.3;line-height:1.1}
 :is(#dozer-hud[data-moving=true] #dozer-action,#ridge-hud[data-moving=true] #ridge-action){background:linear-gradient(#ec8952,#c7442a);box-shadow:inset 0 1px #ffc08e,inset 0 -3px #983c24;color:white;text-shadow:0 2px #812919}
@@ -324,18 +324,17 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig,#test-ramp)
  #test-dozer{top:62px;right:calc(var(--right) + 129px)}
 }
 @media(max-width:365px){
- #test-dozer,#test-drive,#test-dig,#test-ramp{width:108px}
+ #test-dozer,#test-drive,#test-dig{width:108px}
 }
 
 /* Keep the three trial shortcuts together, above zoom on short phones. */
 #test-dig{top:calc(max(14px,env(safe-area-inset-top)) + 164px)}
-#test-dig svg,#test-ramp svg{width:29px}
+#test-dig svg{width:29px}
 #dig-load{white-space:nowrap;margin-left:auto}
 #dig-action{min-width:92px}
 #dig-hud[data-repeat=true] #dig-action{background:linear-gradient(#ec8952,#c7442a);color:white;text-shadow:0 2px #812919}
 @media(max-height:540px){
  #test-dig{top:62px;right:calc(var(--right) + 258px)}
- #test-ramp{top:116px}
 }
 
 @media(max-width:599px) and (min-height:541px) and (max-height:700px){
@@ -355,7 +354,6 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
  #test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 110px)}
  #test-dozer{top:calc(max(14px,env(safe-area-inset-top)) + 164px)}
  #test-dig{top:calc(max(14px,env(safe-area-inset-top)) + 218px)}
- #test-ramp{top:calc(max(14px,env(safe-area-inset-top)) + 272px)}
 }
 @media(max-height:540px){
  #terrain{top:max(8px,env(safe-area-inset-top));right:calc(var(--right) + 135px)}
@@ -383,13 +381,11 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
 #terrain-hud:not([data-phase=plan]) #earth-undo{display:none}
 .earth-card{grid-template-columns:minmax(0,1fr)}
 #earth-smooth{flex:1.24}
-.earth-depths .earth-steep{flex:1.2}
-.earth-depths .earth-steep:before{display:none}
+.earth-depths .earth-hint{flex:1;align-self:center;text-align:center;font-size:12.5px;color:#cfe3d6}
+.earth-hint[hidden]{display:none}
 .earth-depths button[hidden]{display:none}
 .earth-depths[data-up] button:before{align-self:flex-end;margin-bottom:10px;background:#8fe3ff}
 @media(max-width:430px),(max-height:540px) and (max-width:715px){
- #earth-dig svg{display:none}
- #earth-dig{flex:.74}
  .earth-tools button{font-size:12.5px;padding:0 2px}
 }
 .earth-kit{display:flex;position:relative;flex:1.45;min-width:94px}
@@ -398,7 +394,7 @@ main:has(#route:not([hidden])) #terrain,.testing #terrain,main:has(#terrain-hud:
  width:100%;padding:0 21px 0 8px;appearance:none;-webkit-appearance:none;
  background:#163837;color:#b1f2d6;border:1px solid #56817a;border-radius:10px;font:inherit;font-size:13px
 }
-.earth-depths{margin-top:7px}
+.earth-depths{margin-top:7px;min-height:42px}
 .earth-depths button{font-variant-numeric:tabular-nums}
 .earth-depths button:before{content:"";width:4px;border-radius:3px;height:var(--cut);background:currentColor;opacity:.7}
 .earth-report{display:grid;gap:3px;margin:0 2px 10px;font-size:15px;line-height:1.25}
@@ -441,7 +437,7 @@ main:has(#terrain-hud:not([hidden],[data-phase=plan])) #ruler{bottom:calc(var(--
 
 /* The tree crew card stays up across the map so progress can be checked. */
 #tree-crew{
- position:absolute;z-index:1;right:var(--right);top:calc(max(14px,env(safe-area-inset-top)) + 326px);
+ position:absolute;z-index:1;right:var(--right);top:calc(max(14px,env(safe-area-inset-top)) + 272px);
  width:123px;padding:0 6px;font-size:14px;border-radius:14px;border:2px solid #172e30;color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728
 }

@@ -98,7 +98,8 @@ export function createRidgeDozer(site=ridge){
  function tow(){start(clear(home));save()}
  // A character drives it for a job. Close up that is the full 3D machine.
  // Out of sight or sped up, the plain one does the same passes.
- const yard={blocks,pad,home};
+ // Boulders and the like stand where the map put them.
+ const yard={blocks,pad,home,solids:()=>scenery({...site.site,dozer:machine}).filter(s=>s.x>pad.west-4&&s.x<pad.east+4&&s.z>pad.north-4&&s.z<pad.south+4)};
  site.rig={yard,park,
   door(){
    const p=machine.pose??{x:home.x+sx,z:home.z+sz,yaw:home.yaw},c=Math.cos(p.yaw),s=Math.sin(p.yaw),side=s>0?-1:1;

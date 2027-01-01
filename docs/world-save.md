@@ -17,7 +17,8 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `work/<id>` is plain data that is enough to carry on a job. It is written together with the ground at the end of each whole step, in one transaction.
 - Jobs advance from the main loop whether or not they are on screen. The renderer only reads the result.
 - Work pauses while the game is closed and resumes from the last whole step. A step that was under way is redone, so soil is never lost or doubled.
-- A raise job also keeps its finished `level` in metres and its `source`: the pits it takes dirt from and how far they have been opened up. The next bulldozer pass is worked out from the ground, so no route or half-finished pass is stored. `steep` marks a packed wall, and each of its points then carries `top`, its finished height.
+- A raise job also keeps its finished `level` in metres and its `source`: the pits it takes dirt from and how far they have been opened up. The next bulldozer pass is worked out from the ground, so no route or half-finished pass is stored. `steep` marks packed ground, and each of its points then carries `top`, its finished height.
+- A job drawn with several tools can also keep `cuts` (points to lower, each with its finished `top`), `even` (the cuts supply all the dirt), `clear` (lanes where no dirt may be dug), and `finish` (the slope the bulldozer grades last, in the same form as `ramp`). `finishing` is true once the bulldozer has taken over from the excavator.
 - A job that uses the truck also keeps `haul`, where the truck stops and tips, and `truck`, its phase, the seconds into that phase and its load in kilograms. The route is worked out again on loading.
 
 ## Trees and logs
@@ -33,7 +34,7 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `thing/<id>` is one object that can move, such as `thing/iron-ridge-dozer`. It holds `body`, what physics needs to carry on, and `pose`, what the renderer needs to draw it without loading physics.
 - Write it about once a second while it moves and again when it comes to rest.
 
-- A ramp job also keeps `ramp` (the middle of its low end, direction, height and length of slope) and `bite`, the most dirt to aim for in one pass.
+- A job where the bulldozer pushes a pile into a slope also keeps `ramp` (the middle of its low end, direction, height and length of slope) and `bite`, the most dirt to aim for in one pass.
 - `thing/iron-ridge-digger` is how the excavator's arm was left, so that nothing is placed inside it on loading. A bulldozer found overlapping something in a save is moved to the nearest clear spot.
 - `thing/iron-ridge-heap` is the dirt heap across the mine road: `{kg}`. It is written once it differs from its starting weight. When a job is over, dirt still on the truck is counted here.
 

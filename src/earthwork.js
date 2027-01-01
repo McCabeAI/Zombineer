@@ -12,7 +12,7 @@ const grid=(x,z)=>x+z*128;
 
 // The brush sweeps a capsule between events, even at a low touch sample
 // rate. The same nodes drive the preview, mass estimate and actual cut.
-export function paint(cells,a,b,step,erase=false){
+export function paint(cells,a,b,step,erase=false,top,now=()=>0){
  const r=.78,dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
  const min=v=>Math.ceil(Math.max(-REACH_MAX,v-r)/step);
  const max=v=>Math.floor(Math.min(REACH_MAX,v+r)/step);
@@ -20,9 +20,15 @@ export function paint(cells,a,b,step,erase=false){
  for(let j=min(Math.min(a.z,b.z));j<=max(Math.max(a.z,b.z));j++)
   for(let i=min(Math.min(a.x,b.x));i<=max(Math.max(a.x,b.x));i++){
    const p={x:i*step,z:j*step},key=grid(i,j);
-   if(!reachable(p)||cells.has(key)!==erase)continue;
+   if(!reachable(p)||top===undefined&&cells.has(key)!==erase)continue;
    const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
    if((p.x-a.x-t*dx)**2+(p.z-a.z-t*dz)**2>r*r)continue;
+   if(top!==undefined){
+    // Raise never lowers anything, and Lower never raises it.
+    const h=cells.get(key)?.top??now(p);
+    if(top>=0?h>top-.005:h<top+.005)continue;
+    cells.set(key,{...p,top});changed=true;continue;
+   }
    if(erase)cells.delete(key);else cells.set(key,p);
    changed=true;
   }
