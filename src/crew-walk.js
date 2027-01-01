@@ -1,7 +1,8 @@
 // The character who runs the machine. They walk over, climb in, and when the
 // work is done they climb out and stand clear. They go round holes and heaps
 // where there is a way round. Worksite metres.
-const pace=1.7,turns=[0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.75,-1.75];
+import {WALK as pace,STRIDE} from './pace.js';
+const turns=[0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.75,-1.75];
 export const standby={x:9.9,z:12.2,yaw:-2.4};
 // `space` knows where the solid things are. They go round those, always.
 export function createHand(soil,from=standby,space=null){
@@ -37,7 +38,7 @@ export function createHand(soil,from=standby,space=null){
      person.variant=0;if((wait+=dt)>1){wait=0;to=space.spot(to,person);path=space.path(person,to)??[to]}return;
     }
     person.x=q.x;person.z=q.z;person.yaw=yaw;
-    stride+=dt*7;person.variant=Math.round(4*Math.sin(stride));
+    stride+=dt*pace*STRIDE;person.variant=Math.round(4*Math.sin(stride));
    }
    person.lift=soil().height(person.x,person.z);
   }};

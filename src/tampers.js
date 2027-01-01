@@ -1,6 +1,7 @@
 // The people who pack a steep wall, one thin layer at a time. They stand at
 // its foot and follow the newest dirt along. Worksite metres.
-const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),pace=1.3;
+import {WALK,STRIDE} from './pace.js';
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),pace=WALK;
 export function createTampers(soil,plan,hands=false,space=null,machine=false){
  // Spots to keep off while a bucket or people with shovels come through.
  let avoid=[];const safe=s=>avoid.every(q=>gap(s,q)>q.r);
@@ -47,7 +48,7 @@ export function createTampers(soil,plan,hands=false,space=null,machine=false){
     if(!q){if((c.held=(c.held??0)+dt)>2){c.held=0;const s=nearest(last,p,crew.find(o=>o!==c)?.goal);if(s)c.goal=s}p.variant=0;continue}
     c.held=0;p.x=q.x;p.z=q.z;
    }
-   if(d>go+.01){p.yaw=Math.atan2(goal.x-p.x,goal.z-p.z);p.variant=Math.round(4*Math.sin(clock*7))}
+   if(d>go+.01){p.yaw=Math.atan2(goal.x-p.x,goal.z-p.z);p.variant=Math.round(4*Math.sin(clock*WALK*STRIDE))}
    // Up slowly, down hard. With no tools they stamp it down.
    else{const t=(clock*.9+beat)%1;p.yaw=goal.yaw;p.variant=hands?Math.round(4*Math.sin(clock*9+beat*6)):60+Math.round(4*(t<.7?t/.7:(1-t)/.3))}
    p.lift=soil.height(p.x,p.z);

@@ -6,14 +6,14 @@
 import {regionChunk} from './wilds.js';
 import {TILE,river,width} from './valley.js';
 import {NODE,TILE_NODES} from './world-save.js';
-import {campBounds,stacks,stops,bulk,PERSON,girth,clearSpot,ahead,door,drive,walk,snag,shouldered,toBlock,TIPS,LOG} from './camp-ways.js';
+import {campBounds,stacks,stops,bulk,PERSON,girth,clearSpot,ahead,door,drive,walk,snag,struck,shouldered,toBlock,TIPS,LOG} from './camp-ways.js';
 import {quickest} from './crew-choice.js';
 import {fellable} from './crew-trees.js';
 
 // Placeholders. Crew size, work rate, load and the length of a day are
 // undecided. Times are real seconds, haul is the pace with a log against the
 // pace without one, and bed is how many logs the pickup takes.
-export const PACE={workers:3,haul:.7,chop:8,fall:1.5,trim:6.5,stack:1.1,lift:1.2,bed:7};
+export const PACE={workers:3,haul:.75,chop:8,fall:1.5,trim:6.5,stack:1.1,lift:1.2,bed:7};
 export const SITE={id:'camp-logs',...stacks.woods,reach:26};
 export const YARD=stacks.camp;
 export {LOG};
@@ -35,10 +35,10 @@ export const workKey=site=>'work/'+site.id;
 const name=p=>p.type+Math.round(p.x*100)+','+Math.round(p.z*100);
 
 export function siteKeys(site=SITE){
- const keys=[...new Set([workKey(site),stockKey(site),stockKey(YARD)])],r=site.reach;
- for(let i=floor((site.x-r)/span);i<=floor((site.x+r)/span);i++)
-  for(let j=floor((site.z-r)/span);j<=floor((site.z+r)/span);j++)keys.push('trees/'+i+','+j);
- return keys;
+ const keys=new Set([workKey(site),stockKey(site),stockKey(YARD)]),r=site.reach;
+ for(const {x,z} of [site,YARD])for(let i=floor((x-r)/span);i<=floor((x+r)/span);i++)
+  for(let j=floor((z-r)/span);j<=floor((z+r)/span);j++)keys.add('trees/'+i+','+j);
+ return [...keys];
 }
 // How a tree comes down: where to stand, which way it falls, and where its
 // log is picked up. heading is where the top lands.
@@ -73,38 +73,42 @@ function carryWay(from,to,inWay){
  return null;
 }
 let choice;
-// The trees the crew may cut, nearest first. choose() takes seconds, so its
+// The trees the crew may cut, each with the seconds it takes to walk its log
+// to the rack at Camp and to the truck's place in the woods. choose() takes seconds, so its
 // answer is kept in crew-trees.js and a test checks it still holds.
 export function woods(){
  if(choice)return choice;
  const grown=new Map();
  for(const [x,z] of fellable)for(const p of regionChunk(floor(x/TILE),floor(z/TILE)))grown.set(p.x+','+p.z,p);
- return choice=fellable.flatMap(([x,z,heading,side])=>{
+ return choice=fellable.flatMap(([x,z,heading,side,camp,woods])=>{
   const p=grown.get(x+','+z);if(!p)return [];
-  const {type,scale,yaw,variant}=p;return [{type,x,z,scale,yaw,variant,side,heading}];
+  const {type,scale,yaw,variant}=p;return [{type,x,z,scale,yaw,variant,side,heading,far:{camp,woods}}];
  });
 }
 // Trees the crew can walk to and drop without hitting another trunk, a rock,
 // the stacks or the truck's way.
 export function choose(site=SITE){
- const {x,z,reach:r}=site,{west,east,north,south}=campBounds,found=[],near=[];
- for(let i=floor((x-r-9)/TILE);i<=floor((x+r+9)/TILE);i++)
-  for(let j=floor((z-r-9)/TILE);j<=floor((z+r+9)/TILE);j++)
+ const r=site.reach,{west,east,north,south}=campBounds,found=[],near=[];
+ for(let i=floor((west-9)/TILE);i<=floor((east+9)/TILE);i++)
+  for(let j=floor((north-9)/TILE);j<=floor((south+9)/TILE);j++)
    for(const p of regionChunk(i,j))if(WOOD.has(p.type)||p.type==='rock')near.push(p);
  const lane=['woods','camp'].flatMap(to=>drive(to).path.filter((_,i)=>i%10===0));
  const inside=q=>q.x>west+1&&q.x<east-1&&q.z>north+1&&q.z<south-1;
  for(const p of near){
-  if(!WOOD.has(p.type)||dist(p,site)>=r||p.x-river(p.z)<width(p.z)+6||dist(p,YARD)<12||lane.some(q=>dist(q,p)<3))continue;
-  const {type,x,z,scale,yaw,variant}=p,away=atan2(x-site.x,z-site.z);
+  if(!WOOD.has(p.type)||min(dist(p,site),dist(p,YARD))>=r||p.x-river(p.z)<width(p.z)+6||lane.some(q=>dist(q,p)<3))continue;
+  const {type,x,z,scale,yaw,variant}=p,hub=dist(p,site)<dist(p,YARD)?site:YARD,away=atan2(x-hub.x,z-hub.z);
   for(let k=0;k<30;k++){
    const tree={type,x,z,scale,yaw,variant,side:k%2?-1:1,heading:+(away+Math.ceil((k>>1)/2)*((k>>1)%2?1:-1)*Math.PI/8).toFixed(3)},{zone,stand,lift,round}=cutting(tree),{a,b,r}=zone;
    if(![stand,lift,b].every(inside)||near.some(q=>q!==p&&toLine(q,p,b)<(q.type==='rock'?.8:.3)*q.scale+.3))continue;
-   if(lane.some(q=>toLine(q,a,b)<r+1.3)||[['woods',site],['camp',YARD]].some(([n,s])=>[0,.25,.5,.75,1].some(t=>toBlock({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},s,bulk[n])<r)))continue;
-   if(snag({...lift,yaw:tree.heading})||!round.every(clearSpot)||!walk(slots.woods[1],stand)||!haul(lift,slots.woods[1])||!haul(lift,slots.camp[1]))continue;
-   found.push(tree);break;
+   if(lane.some(q=>toLine(q,a,b)<r+1.3)||struck(p,b,r))continue;
+   if(snag({...lift,yaw:tree.heading})||!round.every(clearSpot)||!walk(slots.woods[1],stand))continue;
+   const ways=[haul(lift,slots.camp[1]),haul(lift,slots.woods[1])];
+   if(!ways.every(Boolean))continue;
+   const [camp,woods]=ways.map(way=>+way.seconds.toFixed(1));
+   found.push({...tree,far:{camp,woods}});break;
   }
  }
- return found.sort((a,b)=>dist(a,site)-dist(b,site));
+ return found.sort((a,b)=>a.far.camp-b.far.camp);
 }
 const lengths=new WeakMap();
 function measure(path){
@@ -203,11 +207,12 @@ function meets(a,b){
 // stand still, which is always safe, and look again in a moment.
 function labor(state,supply,site,pace,wrote=()=>{}){
  const {cut}=state,LOOK=.5;
+ const nearby={camp:supply,woods:[...supply].sort((a,b)=>a.far.woods-b.far.woods)};
  const plot=(w,plan)=>({at:w.at,tree:w.tree,to:w.to,...plan,left:plan.total});
  // Does the log on their shoulder touch anything that stands still?
  function snagged(w,plan){
   const mine=plot(w,plan);
-  for(let t=0;;t=min(plan.total,t+.1)){
+  for(let t=0;;t=min(plan.total,t+.07)){
    const p=where(mine,t,pace),hit=p.load&&p.yaw!==undefined&&snag(p);
    if(hit)return hit;
    if(t>=plan.total)return null;
@@ -227,7 +232,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     if(t>=last)break;
     // Far apart, so look again once they could have come close.
     const p=a.truck??a,q=b.truck??b,gap=hypot(p.x-q.x,p.z-q.z)-(a.zone||b.zone?16:5.5);
-    t=min(last,t+max(.1,gap/(a.truck||b.truck?20:4)));
+    t=min(last,t+max(.07,gap/(a.truck||b.truck?20:6)));
    }
   }
   return null;
@@ -297,7 +302,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   delete w.tree;delete w.to;
   const planned=state.camp+state.woods+truck.load+rest.filter(o=>loaded(o)||act(o)==='go'||act(o)==='chop').length;
   const claimed=new Set(rest.filter(o=>o.tree).map(o=>name(o.tree)));
-  const tree=planned<job.goal&&supply.find(p=>!cut.has(name(p))&&!claimed.has(name(p)));
+  // The closest one to where its log will be stacked.
+  const tree=planned<job.goal&&nearby[method==='truck'?'woods':'camp'].find(p=>!cut.has(name(p))&&!claimed.has(name(p)));
   const cutters=rest.some(o=>o.tree||act(o)==='carry'||o.step==='stack');
   const parked=!rest.some(o=>DRIVER.has(act(o))),wheels=method==='truck'||truck.load>0;
   if(wheels&&parked){

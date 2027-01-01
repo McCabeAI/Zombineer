@@ -3,6 +3,7 @@
 import {LOG,ROW,YARD,SITE,PITCH as pitch,PACE,lie} from './tree-crew.js';
 import {stops,stacks,ahead,shouldered} from './camp-ways.js';
 export {makesWay} from './camp-ways.js';
+import {WALK,STRIDE} from './pace.js';
 import {motorModels} from './motorpool.js';
 const bark='#835332',dark='#6a432d',wood='#dba367',ring='#c98f50',iron='#4d626a',gold='#ffba2d';
 const {PI,sin,cos,min,max,round,atan2}=Math;
@@ -102,11 +103,17 @@ function handing(crew,w,p){
  return {yaw:p.yaw+look*min(1,v*2),log:lying({x:from.x+(place.x-from.x)*v,z:from.z+(place.z-from.z)*v,
   lift:1.04+(place.lift-1.04)*v+.75*sin(PI*v),yaw:p.yaw+spin*max(0,2*v-1)})};
 }
-// Pull back slowly, strike fast, then rest the blade in the trunk.
-function swing(t){
- const u=t/1.15%1;
- return 40+round(4*(u<.55?1-u/.55:u<.7?(u-.55)/.15:1));
+// One stroke a turn, from the ready stance and back to it: draw back, pause at
+// the top, strike with gathering speed, rest in the trunk, lift out. A whole
+// number of strokes fits each job, so nothing is cut off midway.
+const ready=.55,ease=u=>u*u*(3-2*u),stance=t=>40+round(24*t)/6;
+function swing(turns){
+ const u=turns%1;
+ return stance(u<.44?ready*(1-ease(u/.44)):u<.5?0:u<.67?((u-.5)/.17)**2:u<.75?1:1+(ready-1)*ease((u-.75)/.25));
 }
+const strokes={chop:7,trim:3};
+// Half steps between the drawn poses, in time with the ground covered.
+const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=s=>50+round(4+4*sin(s*WALK*PACE.haul*STRIDE))/2;
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
  const driver=workers.find(w=>w.step==='drive');
@@ -118,13 +125,14 @@ export function working(crew){
   if(w===driver)continue;
   const p=crew.pose(w),{step,tree}=w,at={x:p.x,z:p.z,yaw:p.yaw};
   let frame=0;
-  if(['go','fetch','meet','board','home'].includes(step))frame=round(4*sin(p.done*6.6));
+  if(['go','fetch','meet','board','home'].includes(step))frame=gait(p.done);
   if(step==='wait'&&p.load)frame=52;
-  if(step==='aside')frame=p.load?50+round(2+2*sin(p.done*5.4)):round(4*sin(p.done*6.6));
-  if(step==='carry')frame=50+round(2+2*sin(p.done*5.4));
+  if(step==='aside')frame=p.load?laden(p.done):gait(p.done);
+  if(step==='carry')frame=laden(p.done);
   if(step==='stack')frame=52;
-  if(step==='load'||step==='unload')frame=p.load?(p.still?52:50+round(2+2*sin(p.done*5.4))):round(4*sin(p.done*6.6));
-  if(step==='chop')frame=swing(p.done);
+  if(step==='load'||step==='unload')frame=p.load?(p.still?52:laden(p.done)):gait(p.done);
+  if(step==='chop')frame=swing(p.u*strokes.chop);
+  if(step==='fall')frame=stance(ready);
   if(step==='fall'||step==='trim'){
    const trim=step==='trim'?p.u:0,shrink=max(0,min(1,(trim-.4)/.1));
    if(shrink<1){
@@ -134,8 +142,8 @@ export function working(crew){
      scale:s,twist:tree.yaw-p.yaw,footprint:[wide,max(wide,reach+.84),reach]});
    }
    if(shrink>0)parts.push({...p.log,yaw:p.yaw,type:'log',variant:0,footprint:[.34,1.2,0]});
-   if(step==='trim'&&trim<.5)frame=swing(p.done);
-   if(step==='trim'&&trim>=.5)frame=p.walking?round(4*sin(p.done*6.6)):20;
+   if(step==='trim'&&trim<.5)frame=swing(trim/.5*strokes.trim);
+   if(step==='trim'&&trim>=.5)frame=p.walking?gait(p.done):20;
   }
   const passing=handing(crew,w,p);
   if(passing)parts.push(passing.log);

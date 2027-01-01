@@ -1,3 +1,4 @@
+import {WALK,PATH} from './pace.js';
 import {district,box} from './districts.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {sites} from './region.js';
@@ -18,14 +19,14 @@ function distanceSquared(p,b){
 
 // One area of the map that people and vehicles can find their way around.
 // survey() stamps in its roads and everything that stands in the way.
-export function driveArea({west,east,north,south},survey,{radius:swept=2.68,stroll=1.6}={}){
+export function driveArea({west,east,north,south},survey,{radius:swept=2.68,stroll=WALK,rough:slow=2.1}={}){
 const cache=new Map();
 // Metre grid for cars, half metres on foot. Costs are seconds per metre.
 // Inflate obstacles by the swept radius so even a rotating wagon fits.
 function terrain(walking){
  if(cache.has(walking))return cache.get(walking);
  const step=walking?.5:1,w=1+(east-west)/step,h=1+(south-north)/step;
- const radius=walking?.48:swept,rough=1/(walking?stroll:2.1);
+ const radius=walking?.48:swept,rough=1/(walking?stroll:slow);
  const base=new Float32Array(w*h).fill(rough);
  // Blocking a cell with a wreck changes its travel cost, not its surface.
  const paved=walking?null:new Uint8Array(w*h);
@@ -164,7 +165,7 @@ function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
   }
   if(!found)return null;
  }
- const nodes=search(grid,map,start,goal,walking?1.6:main,target,snap);
+ const nodes=search(grid,map,start,goal,walking?PATH:main,target,snap);
  if(!nodes)return null;
  if(index(nodes.at(-1))!==goal)end=nodes.at(-1);
  const points=[{x:origin.x,z:origin.z}];

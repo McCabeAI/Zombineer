@@ -75,8 +75,10 @@ function shovel(k,t){
 
 // Both hands stay on the handle from the backswing to the trunk.
 function axe(k,t){
- const mix=(a,b)=>a+(b-a)*t,grip=[mix(.3,.02),mix(1.2,.84),mix(.24,.56)];
- const d=[mix(.38,-.1),mix(.78,.06),mix(-.5,1)],n=Math.hypot(...d),on=r=>grip.map((v,i)=>v+d[i]/n*r);
+ const mix=(a,b)=>a+(b-a)*t,grip=[mix(.3,.02),mix(1.2,.84),mix(.24,.56)+.1*Math.sin(Math.PI*t)];
+ // Turn the handle at an even rate, so the blade follows one clean arc.
+ const a=[.379,.778,-.499],b=[-.099,.06,.993],turn=Math.acos(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]);
+ const d=a.map((v,i)=>(v*Math.sin((1-t)*turn)+b[i]*Math.sin(t*turn))/Math.sin(turn)),on=r=>grip.map((v,i)=>v+d[i]*r);
  k.rod(on(-.34),on(.72),.042,'#ad6229');
  const head=on(.66),blade=[head[0]-.2*(1-t)-.19*t,head[1]-.05,head[2]+.1*(1-t)];
  k.ball(...head,.085,.085,.085,'#4d626a');
@@ -104,7 +106,10 @@ export function driver(k,lod,frame=0){
  const action=frame>=10?Math.floor(frame/10):0,t=(frame%10)/4;
  const stride=!action?frame/4:action===3||action===5?2*t-1:0,bob=.035*Math.abs(stride),sides=[-1,1];
  const bend=action===1?.63*(1-t):action===2?1-t:0;
- const hip=.65+bob-.245*bend,back=-.14*bend,lean=.046+.54*bend+(action===4?.2*t:0);
+ // The whole body goes into an axe stroke: wound up and tall, then turned
+ // through and down.
+ const hip=.65+bob-.245*bend-(action===4?.05*t:0),back=-.14*bend,lean=.046+.54*bend+(action===4?.27*t-.09:0);
+ const wound=action===4?.5-.6*t:0;
  const boot='#72472d',sole='#372825',bib='#33586b',denim='#446d81',shirt='#cc4b27',skin='#edaa72';
  const hair='#452a20',band='#b96a1b',gold='#ffba2d',strap='#51342b',pack='#226260';
  const box=(...args)=>k.box(...args),ball=(...args)=>k.ball(...args);
@@ -128,7 +133,7 @@ export function driver(k,lod,frame=0){
    k.ball(-.065,y+.134,z+.028,.14,.086,.128,'#97603b');
   }
   hands.forEach((hand,i)=>{
-   const side=sides[i],shoulder=[side*.356,hip+.368*Math.cos(lean),back+.368*Math.sin(lean)];
+   const side=sides[i],shoulder=[side*.356*Math.cos(wound),hip+.368*Math.cos(lean),back+.368*Math.sin(lean)-side*.356*Math.sin(wound)];
    const elbow=[side*.458,(shoulder[1]+hand[1])/2-.13,(shoulder[2]+hand[2])/2-.055];
    k.rod(shoulder,elbow,.129,shirt);
    ball(...shoulder,.139,.138,.139,shirt);
@@ -137,7 +142,7 @@ export function driver(k,lod,frame=0){
    ball(...hand,.116,.119,.124,'#8b4c28');
   });
  }
- k.group(0,action?hip-.65*Math.cos(lean):bob,action?back-.65*Math.sin(lean):0,lean,0,0,()=>{
+ k.group(0,action?hip-.65*Math.cos(lean):bob,action?back-.65*Math.sin(lean):0,lean,wound,0,()=>{
   box(0,.818,0,.629,.65,.51,shirt,.168);
   box(0,.651,.01,.642,.336,.535,bib,.119);
   box(0,.923,.214,.38,.32,.118,denim,.046);

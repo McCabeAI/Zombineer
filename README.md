@@ -30,7 +30,7 @@ The worksite is part of the game. The crew keeps digging while you look around t
 
 ## Tree crew test
 
-Choose **Tree crew**, pick how many logs to bring in, and the card shows how long it will take, how many people and what they will use. Press **Start** and the crew does the rest: they walk to the woods north of Camp, fell trees and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
+Choose **Tree crew**, pick how many logs to bring in, and the card shows how long it will take, how many people and what they will use. Press **Start** and the crew does the rest: they walk to the closest trees they can get a log out of, fell them and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
 
 Nobody sets off until the whole of what they are about to do is clear of everyone else, falling trees, the pickup, trunks and the stacks. They go around, or wait. `tests/crew-solid-check.js` reads what is drawn through whole jobs and fails if any two solid things share a space. The trees they may cut are listed in `src/crew-trees.js`, which a test compares with `choose()` in `src/tree-crew.js`.
 

@@ -4,6 +4,7 @@ import {createWorld} from '../src/world-save.js';
 import {PACE,SITE,YARD,siteKeys,treeCrew,woods,choose,slots,treeKey,stockKey,workKey} from '../src/tree-crew.js';
 import {stops,stacks,bulk,drive,walk} from '../src/camp-ways.js';
 import {standing,working} from '../src/crew-art.js';
+import {WALK,PATH} from '../src/pace.js';
 import {quickest} from '../src/crew-choice.js';
 import {actors,simulatedWild} from '../src/driver.js';
 import {fleet,vehicleSizes} from '../src/fleet.js';
@@ -15,23 +16,32 @@ async function open(store=memory()){
  const world=createWorld(store);await world.load(siteKeys());
  return Object.assign(treeCrew(world),{world});
 }
+// The trees by Camp are quickest by hand. With those gone, the next job goes to
+// the pickup when there is one.
+const NEAR=18;
+async function start(pickup,logs=12,store){
+ const crew=await open(store);
+ if(pickup){crew.order(NEAR);crew.advance(5000);crew.equip(true)}
+ crew.order(logs);assert.equal(crew.job.method,pickup?'truck':'foot');
+ crew.before=pickup?NEAR:0;return crew;
+}
 // Every cut tree is at Camp, waiting in the woods, on the truck or in hand.
 const balanced=crew=>assert.equal(crew.cut.size,crew.logs+crew.waiting+crew.job.truck.load+crew.held);
 const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 test('logs count only once they have reached Camp',async()=>{
  for(const pickup of [false,true]){
-  const crew=await open();crew.equip(pickup);crew.order(12);
+  const crew=await start(pickup);
   let first;
   for(let t=0;t<2000&&!crew.finished;t++){
    const before=crew.logs;crew.advance(1);balanced(crew);
    if(crew.logs===before)continue;
-   first??={t,cut:crew.cut.size};
+   first??={t,cut:crew.cut.size-crew.before};
    // Whoever adds a log is standing at the rack, not out in the woods.
    assert(crew.job.workers.some(w=>far(crew.pose(w),YARD)<6));
   }
-  assert(first.t>90&&first.cut>1,'first delivery after '+first.t+' s');
-  assert.equal(crew.logs,12);assert.equal(crew.cut.size,12);assert.equal(crew.waiting,0);
+  assert(first.t>20&&first.cut>1,'first delivery after '+first.t+' s');
+  assert.equal(crew.logs,12+crew.before);assert.equal(crew.cut.size,crew.logs);assert.equal(crew.waiting,0);
   assert(crew.job.workers.every(w=>far(w.at,YARD)<8||far(w.at,stops.camp)<6));
  }
 });
@@ -44,10 +54,12 @@ test('the crew takes the quickest way it has the tools for',async()=>{
  assert.equal(quickest(ways,new Set(['shovels','digger'])).id,'digger');
  const crew=await open();
  assert.equal(crew.plan(12).best.id,'foot');
+ assert.equal(crew.plan(12,true).best.id,'foot','the nearest trees are a short carry');
+ assert(!crew.cut.size&&!crew.job.on,'planning changes nothing');
+ crew.order(NEAR);crew.advance(5000);
  const {ways:both,best}=crew.plan(12,true);
  assert.equal(best.id,'truck');assert.equal(both.length,2);
  assert(best.minutes<both.find(w=>w.id==='foot').minutes);
- assert(!crew.cut.size&&!crew.job.on,'planning changes nothing');
 });
 
 test('the time shown before starting is the time it takes',async()=>{
@@ -77,7 +89,7 @@ test('time away does the same work as time spent watching',async()=>{
 });
 
 test('closing at any moment resumes without losing or doubling a log',async()=>{
- const store=memory();let crew=await open(store);crew.equip(true);crew.order(12);
+ const store=memory();let crew=await start(true,12,store);
  const steps=new Set();
  for(let i=0;i<160&&!crew.finished;i++){
   crew.advance(3.7);await crew.world.flush();
@@ -89,17 +101,17 @@ test('closing at any moment resumes without losing or doubling a log',async()=>{
   // At most a second of work is repeated.
   crew.job.workers.forEach((w,j)=>assert(far(crew.pose(w),was[j])<10));
  }
- assert(crew.finished);assert.equal(crew.logs,12);
+ assert(crew.finished);assert.equal(crew.logs,12+NEAR);
  for(const s of ['drive','unload','carry'])assert(steps.has(s),s);
 });
 
 test('gaining or losing the pickup midway still brings every log home',async()=>{
- for(const at of [20,100,170,205,240,300])for(const first of [true,false]){
-  const crew=await open();crew.equip(first);crew.order(12);
+ for(const at of [20,60,100,150,205,240])for(const first of [true,false]){
+  const crew=await open();crew.order(NEAR);crew.advance(5000);crew.equip(first);crew.order(12);
   crew.advance(at);crew.equip(!first);
   assert.equal(crew.job.method,first?'foot':crew.job.method);
   crew.advance(5000);
-  assert(crew.finished,'stuck after '+at);assert.equal(crew.logs,12);balanced(crew);
+  assert(crew.finished,'stuck after '+at);assert.equal(crew.logs,12+NEAR);balanced(crew);
  }
 });
 
@@ -183,26 +195,26 @@ function watch(crew,step=.2){
 }
 test('nobody and nothing shares a space through whole jobs',async()=>{
  for(const pickup of [false,true])for(const logs of [6,24]){
-  const crew=await open();crew.equip(pickup);crew.order(logs);watch(crew);
-  assert.equal(crew.logs,logs);
+  const crew=await start(pickup,pickup?Math.min(12,logs):logs);watch(crew);
+  assert.equal(crew.logs,pickup?NEAR+Math.min(12,logs):logs);
  }
 });
 
 test('nothing overlaps when the pickup comes or goes midway',async()=>{
- for(const at of [47,131,263])for(const first of [true,false]){
-  const crew=await open();crew.equip(first);crew.order(12);
+ for(const at of [47,131,203])for(const first of [true,false]){
+  const crew=await open();crew.order(NEAR);crew.advance(5000);crew.equip(first);crew.order(12);
   crew.advance(at);crew.equip(!first);assert.deepEqual(faults(crew),[]);watch(crew);
-  assert.equal(crew.logs,12);
+  assert.equal(crew.logs,12+NEAR);
  }
 });
 
 test('coming back after any time away finds nothing overlapping',async()=>{
- const store=memory();let crew=await open(store);crew.equip(true);crew.order(12);
+ const store=memory();let crew=await start(true,12,store);
  while(!crew.finished){
   crew.advance(7.3);await crew.world.flush();crew=await open(store);
   assert.deepEqual(faults(crew),[]);
  }
- assert.equal(crew.logs,12);
+ assert.equal(crew.logs,12+NEAR);
 });
 
 test('a save with people inside each other is put right when it loads',async()=>{
@@ -229,11 +241,24 @@ test('the crew works the same when the browser refuses storage',async()=>{
 });
 
 test('every log stays in sight from the stump to the rack',async()=>{
- const crew=await open();crew.equip(true);crew.order(12);
+ const crew=await start(true);
  for(let t=0;t<2000&&!crew.finished;t+=.25){
   crew.advance(.25);
   const moving=working(crew),trees=moving.filter(p=>p.pivot).length,both=moving.filter(p=>p.pivot&&p.scale<.99*woods().find(q=>q.x===p.x&&q.z===p.z).scale).length;
   const logs=standing(crew).filter(p=>p.type==='log').length+moving.filter(p=>p.type==='log'||p.variant>=50&&p.variant<60).length+(moving.find(p=>p.type==='crewPickup')?.variant??0);
   assert.equal(logs+trees-both,crew.cut.size,'after '+t+' s');
  }
+});
+
+test('the crew cuts the closest tree it can get a log out of',async()=>{
+ const crew=await open(),near=woods().slice(0,6).map(p=>p.x);
+ assert(woods().every((p,i,all)=>!i||all[i-1].far.camp<=p.far.camp));
+ crew.order(6);crew.advance(5000);
+ assert.deepEqual([...crew.cut.values()].map(p=>p.x).sort(),near.sort());
+});
+
+test('everyone walks at the shared speed',()=>{
+ const [a,b]=[slots.rest[0],slots.woods[0]],way=walk(a,b);
+ const metres=way.path.slice(1).reduce((n,p,i)=>n+far(p,way.path[i]),0);
+ assert(metres/way.seconds>=WALK*.97&&metres/way.seconds<=PATH*1.01,(metres/way.seconds).toFixed(2));
 });

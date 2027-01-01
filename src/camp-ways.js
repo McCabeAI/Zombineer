@@ -4,6 +4,7 @@ import {driveArea} from './drive-route.js';
 import {box} from './districts.js';
 import {places,campPlaceCount,roads,campRoadCount,river,width,TILE} from './valley.js';
 import {regionChunk} from './wilds.js';
+import {WALK,PATH} from './pace.js';
 import {journey} from './drive-motion.js';
 
 export const campBounds={west:-9,east:62,north:-68,south:18};
@@ -18,12 +19,14 @@ export const girth=p=>p.type==='rock'||p.type==='bush'?p.scale:p.type==='tree'?.
 export const bulk={camp:[3.3,1.1],woods:[1.53,1.1],pickup:[1,2.5]};
 const trunk=new Set(['tree','pine','fir']);
 
+// How fast the crew takes the pickup over grass, and backs it into a spot.
+const OFFROAD=4.2,BACKING=2.6;
 function survey(extra){
  return driveArea(campBounds,({walking,radius,stamp})=>{
   const {west,east,north,south}=campBounds,block=(x,z,r)=>stamp({...box(x,z,0,0,0),terrain:true},radius+r);
   for(const [ax,az,bx,bz,w] of roads.slice(0,campRoadCount)){
    const dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
-   stamp(box((ax+bx)/2,(az+bz)/2,Math.atan2(dx,dz),w,length/2+w*.5),0,1/(walking?1.6:4.7));
+   stamp(box((ax+bx)/2,(az+bz)/2,Math.atan2(dx,dz),w,length/2+w*.5),0,1/(walking?PATH:6.4));
   }
   for(let z=north;z<=south;z+=2)for(const s of [-.5,0,.5])block(river(z)+width(z)*s,z,width(z)*.55);
   for(const p of places.slice(0,campPlaceCount)){
@@ -38,7 +41,7 @@ function survey(extra){
    for(let j=Math.floor((north-5)/TILE);j<=Math.floor((south+5)/TILE);j++)
     for(const p of regionChunk(i,j))if((trunk.has(p.type)||p.type==='rock'||walking&&p.type==='bush')&&!(walking&&makesWay(p)))block(p.x,p.z,walking?girth(p):(p.type==='rock'?1:.48)*p.scale);
   for(const b of extra(walking))stamp(b,radius);
- },{radius:2.75,stroll:1.3});
+ },{radius:2.75,rough:OFFROAD});
 }
 
 const {sin,cos,PI,hypot,min,max,floor}=Math;
@@ -53,7 +56,7 @@ function backing({x,z,yaw,turn}){
  const c={x:x+turn*SWING*cos(yaw),z:z-turn*SWING*sin(yaw)},points=[];
  for(let i=12;i>=0;i--){
   const a=yaw+turn*i/12*PI/2;
-  points.push({x:c.x-turn*SWING*cos(a),z:c.z+turn*SWING*sin(a),speed:2.1,offroad:true,avoiding:false});
+  points.push({x:c.x-turn*SWING*cos(a),z:c.z+turn*SWING*sin(a),speed:BACKING,offroad:true,avoiding:false});
  }
  return {points,metres:SWING*PI/2};
 }
@@ -65,10 +68,10 @@ const area=survey(walking=>[
 function line(from,end,yaw){
  const exit=ahead(from,3),enter=ahead({...end,yaw},-5),trip=area.planTrip(exit,enter);
  if(!trip)throw Error('The truck has no way through');
- const raw=[from,...trip.points,{...end,speed:2.1,offroad:true}],points=[{...point(from),speed:2.1}];
+ const raw=[from,...trip.points,{...end,speed:OFFROAD,offroad:true}],points=[{...point(from),speed:OFFROAD}];
  for(let i=1;i<raw.length;i++){
   const a=raw[i-1],b=raw[i],n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.5);
-  for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,speed:b.speed??2.1,offroad:b.offroad??true,avoiding:false});
+  for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,speed:b.speed??OFFROAD,offroad:b.offroad??true,avoiding:false});
  }
  for(let pass=0;pass<50;pass++)for(let i=2;i<points.length-3;i++){
   const a=points[i-1],b=points[i],c=points[i+1];
@@ -136,7 +139,7 @@ export function walk(a,b,inWay=[]){
   const path=[point(a)],steps=hypot(a.x-from.x,a.z-from.z)+hypot(b.x-to.x,b.z-to.z);
   for(const p of [from,...trip?trip.points.slice(1):[],b])if(hypot(p.x-path.at(-1).x,p.z-path.at(-1).z)>.01)path.push(point(p));
   if(path.length<2)path.push(point(b));
-  way={path,seconds:steps/1.3+(trip?trip.seconds:0)};
+  way={path,seconds:steps/WALK+(trip?trip.seconds:0)};
  }
  // Detours depend on who stands where, so only the common ways are kept.
  if(walks.size>4000)walks.clear();
@@ -160,15 +163,17 @@ function standing(){
  const {west,east,north,south}=campBounds,add=p=>{
   const n=trunk.has(p.type)?.32*p.scale:p.type==='rock'&&p.scale>1.3?.8*p.scale:0;
   if(n)tall.push({x:p.x,z:p.z,yaw:0,w:n,d:n});
-  else if(solid[p.type]&&p.type!=='garden')tall.push({x:p.x,z:p.z,yaw:p.yaw,w:solid[p.type][0]*p.scale,d:solid[p.type][1]*p.scale});
+  else if(solid[p.type])tall.push({x:p.x,z:p.z,yaw:p.yaw,w:solid[p.type][0]*p.scale,d:solid[p.type][1]*p.scale,built:true});
  };
  tall=[];places.slice(0,campPlaceCount).forEach(add);
  for(let i=floor(west/TILE);i<=floor(east/TILE);i++)for(let j=floor(north/TILE);j<=floor(south/TILE);j++)regionChunk(i,j).forEach(add);
  for(const k of ['camp','woods']){
-  tall.push({...stacks[k],w:bulk[k][0],d:bulk[k][1]},{...stops[k],w:bulk.pickup[0],d:bulk.pickup[1]});
+  tall.push({...stacks[k],w:bulk[k][0],d:bulk[k][1],built:true},{...stops[k],w:bulk.pickup[0],d:bulk.pickup[1],built:true});
  }
  return tall;
 }
+// Would a falling tree of this width hit anything built, parked or stacked?
+export const struck=(a,b,r)=>standing().some(s=>s.built&&[0,.25,.5,.75,1].some(t=>toBlock({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},s,[s.w,s.d])<r));
 // The first thing a shouldered log would touch, if any. What stands near each
 // two metre square is worked out once.
 const close=new Map();
