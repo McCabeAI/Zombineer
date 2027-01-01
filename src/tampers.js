@@ -4,7 +4,7 @@ const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),pace=1.3;
 export function createTampers(soil,plan,hands=false,space=null,machine=false){
  // Spots to keep off while a bucket or people with shovels come through.
  let avoid=[];const safe=s=>avoid.every(q=>gap(s,q)>q.r);
- const spots=[],rest=[],dry=p=>plan.source.pits.every(q=>gap(p,q)>q.r+.3);
+ const spots=[],rest=[],dry=p=>plan.source.pits.every(q=>gap(p,q)>q.r+.3)&&!plan.cuts?.some(q=>gap(p,q)<.45);
  const wall=p=>{let d=Infinity,at;for(const q of plan.points){const g=gap(p,q);if(g<d){d=g;at=q}}return {d,at}};
  for(let x=-9;x<=9;x+=.5)for(let z=-9;z<=9;z+=.5){
   const p={x,z},r=Math.hypot(x,z);if(r<3.1||r>9||!dry(p))continue;
@@ -54,6 +54,6 @@ export function createTampers(soil,plan,hands=false,space=null,machine=false){
   }
  }
  // Step back from an arm that can't get by.
- function aside(arm){follow(last,[...avoid,...[3.4,4.4,5.4,6.4,7.4].filter(r=>r<arm.radius+1.9).map(r=>({x:r*Math.sin(arm.yaw),z:r*Math.cos(arm.yaw),r:1.6}))])}
+ function aside(arm,anyhow){follow(last,[...avoid,...[3.4,4.4,5.4,6.4,7.4].filter(r=>r<arm.radius+1.9).map(r=>({x:r*Math.sin(arm.yaw),z:r*Math.cos(arm.yaw),r:1.6}))],anyhow)}
  return {people,follow,advance,aside};
 }

@@ -10,6 +10,7 @@ export function createOperator(soil,plan,site,saved=null){
  // For a ramp: what has been tidied since it took shape.
  const fresh=()=>({sweeps:0,skims:0,tucks:[],list:[]});
  let tidy=null,halt=false,machineTo=null,rest=0,climbed=false,begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=missing(soil,plan),passes=saved?.passes??0,best=left,poor=0,tries=0,offs=0,onward=null;
+ if(plan.finishing)tidy={...fresh(),sweeps:9,tucks:[1,-1]};
  const op={done:false,note:'',get phase(){return phase},get pass(){return pass},get passes(){return passes},get peak(){return peak},
   get moved(){return Math.max(0,Math.min(total,total-left))},drive,between:true};
  // Leave the machine back at its parking spot, clear of the work.

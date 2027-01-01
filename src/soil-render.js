@@ -77,21 +77,20 @@ export function soilPatch(){
   for(let j=0,k=0;j<m;j++)for(let i=0;i<m;i++,k++){
    const h=height[k],f=fixed[k];
    let red=.495*f.tone,green=.288*f.tone,blue=.132*f.tone,a=f.a;
-   const below=clamp(-h*7),loose=clamp(fill[k]*16);
+   const below=clamp(-h*7),loose=clamp(fill[k]*16),built=clamp((h-fill[k])*9);
    // Dirt a blade has graded is an even slope, gentler than a heap's. The
    // tracks pack it, so it is smoother and paler, and it catches the light.
    let graded=0,wx=0,wz=0;
-   if(loose&&i>3&&j>3&&i<m-4&&j<m-4){
+   if((loose||built)&&i>3&&j>3&&i<m-4&&j<m-4){
     const w=height[k-4],e=height[k+4],u=height[k-4*m],d=height[k+4*m];
     wx=w-e;wz=u-d;
-    graded=loose*clamp((.52-Math.hypot(wx,wz))*8)*clamp(1.4-22*Math.abs(h-(w+e+u+d)/4));
+    graded=Math.max(loose,built)*clamp((.52-Math.hypot(wx,wz))*8)*clamp(1.4-22*Math.abs(h-(w+e+u+d)/4));
    }
    if(below){
     const strata=Math.sin(h*13+f.edge*.8),tone=(.84+.21*strata+f.fleck*.22)*Math.max(.16,1+h*.9);
     red=mix(red,.36*tone,below);green=mix(green,.151*tone,below);blue=mix(blue,.059*tone,below);
    }
    // Packed earth shows the layers it was built in.
-   const built=clamp((h-fill[k])*9);
    if(built){
     const tone=(.9+.13*Math.sin(h*42)+f.fleck*.14)*(.8+.2*clamp(h));
     red=mix(red,.43*tone,built);green=mix(green,.2*tone,built);blue=mix(blue,.083*tone,built);
@@ -100,12 +99,12 @@ export function soilPatch(){
     // Loose, dark spoil. The toe of a sliding heap can cross the apron.
     const tone=(.54+.63*clamp(h*1.15))*(1+f.fleck*.81+f.grain*.33);
     red=mix(red,.32*tone,loose);green=mix(green,.122*tone,loose);blue=mix(blue,.042*tone,loose);
-    if(graded){
+   }
+   if(graded){
      // The slope itself stays in shade under a bright level top, and the
      // cleats leave faint bars across it.
      const rise=clamp(Math.hypot(wx,wz)*5-.2),pale=mix(1.3,.68+.2*h+.085*Math.sin(h*42),rise)*(1+f.fleck*.14+f.grain*.1);
      red=mix(red,.47*pale,graded);green=mix(green,.245*pale,graded);blue=mix(blue,.112*pale,graded);
-    }
    }
    if(h||fill[k])a=1;
    p.setY(k,h);c.setXYZW(k,red,green,blue,a);

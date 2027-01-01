@@ -2,10 +2,11 @@ import {BLADE} from './blade.js';
 import {LOOSE_DENSITY as loose,inGround} from './soil.js';
 import {laneClear,level as even,missing,turning} from './dozer-plan.js';
 
-// A ramp pushed up out of a mound of loose dirt. The player draws it from the
-// low end to the high end. The dirt lies in line behind the low end, so every
+// How the bulldozer makes an even slope that will carry a machine, out of a
+// pile of loose dirt. It is a skill of the crew, not something the player
+// picks. The dirt lies in line behind the low end, so every
 // pass runs the same way: down through the mound, across to the ramp, up it.
-export const WIDE=1.6,LANDING=.9,EASY=.27,STEEP=.33,GENTLE=.16,PROUD=.05;
+export const WIDE=1.6,LANDING=.9,PROUD=.05;
 const area=.0625,lean=.7;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
@@ -16,12 +17,6 @@ export const place=(r,s,l=0)=>({x:r.x+s*Math.sin(r.yaw)+l*Math.cos(r.yaw),z:r.z+
 // The finished height at a distance up the ramp.
 export const grade=(r,s)=>s<0?0:Math.min(r.level,s*r.level/r.run);
 
-// What was drawn, as a ramp a loaded machine can climb.
-export function rampFrom(a,b,level){
- const d=Math.hypot(b.x-a.x,b.z-a.z);
- return {x:a.x,z:a.z,yaw:d>.2?Math.atan2(b.x-a.x,b.z-a.z):-Math.PI/2,level,
-  run:Math.max(level/STEEP,Math.min(level/GENTLE,d>.2?d-LANDING:level/EASY))};
-}
 // The spots that have to reach their height. The sides slope off by themselves.
 export function rampPoints(r){
  const out=[],n=r.run+LANDING+2;
@@ -120,47 +115,26 @@ export function tidyPass(soil,plan,site,done){
  return null;
 }
 
-// The mound a drag started from, as its middle and how far it reaches.
-function moundAt(soil,a){
- let kg=0,x=0,z=0,r=0;const found=[];
- for(let j=-14;j<=14;j++)for(let i=-14;i<=14;i++){
-  const p={x:(Math.round(a.x*4)+i)/4,z:(Math.round(a.z*4)+j)/4},h=soil.looseHeight(p.x,p.z);
-  if(h>.08&&Math.hypot(i,j)<=14){kg+=h;x+=h*p.x;z+=h*p.z;found.push(p)}
- }
- if(kg<4)return null;
- x/=kg;z/=kg;for(const p of found)r=Math.max(r,Math.hypot(p.x-x,p.z-z));
- return {x,z,r};
-}
-// Plan it. `a` is where the drag began and `b` where it ended.
-export function planRamp(soil,a,b,ft,tools,site){
- const level=ft*.3048,m=moundAt(soil,a);
- let r=rampFrom(m??a,b,level);
- // Dragging out of a mound means the ramp starts where the mound stops.
- if(m){
-  let s=0;for(let d=0;d<5;d+=.25)for(const l of [-1,0,1]){const p=place(r,d,l);if(soil.looseHeight(p.x,p.z)>.08)s=d+.5}
-  r=rampFrom(place(r,s),b,level);r.yaw=Math.atan2(b.x-m.x,b.z-m.z);
- }
- const plan={raise:true,ramp:r,ft,level,depth:0,points:rampPoints(r),kg:0,total:0,radius:m?.r??0,bite:4500,
-  center:place(r,r.run/2),to:m?{x:m.x,z:m.z}:{x:a.x,z:a.z},source:{pits:[{...m??{x:a.x,z:a.z,r:0},depth:0}],grown:4}};
- const fail=error=>({...plan,error});
- if(tools!=='all')return fail('A ramp needs the bulldozer. Choose All tools.');
- if(!m)return fail('Start on a mound of dirt and drag away from it');
+// Pushing one up out of loose dirt that already lies in line behind the low
+// end. Null when there isn't enough of it, or no room to work.
+export function pushPlan(soil,r,site){
+ let have=0,x=0,z=0;
+ for(let s=-9;s<0;s+=.25)for(let l=-2.5;l<=2.5;l+=.25){const p=place(r,s,l),kg=soil.looseHeight(p.x,p.z)*area*loose;have+=kg;x+=p.x*kg;z+=p.z*kg}
+ const need=rampKg(soil,r)*1.05;if(have<need)return null;
+ const to={x:x/have,z:z/have},points=rampPoints(r);
+ const plan={raise:true,ramp:r,ft:r.level/.3048,level:r.level,depth:0,points,bite:4500,radius:Math.cbrt(have/(loose*.72)),
+  center:place(r,r.run/2),to,source:{pits:[{...to,r:0,depth:0}],grown:4}};
  plan.total=plan.kg=missing(soil,plan);
  const top=r.run+LANDING+1.3;
  for(let s=0;s<=top;s+=.25)for(let l=-3;l<=3;l+=.25){
   const p=place(r,s,l),h=spread(r,s,l);if(h<.05)continue;
-  if(!inGround(p.x,p.z))return fail('Keep the ramp on bare dirt, clear of the excavator');
-  const y=soil.height(p.x,p.z);
-  if(y>h+.35)return fail('There is a pile in the way. Aim somewhere flat.');
-  if(y<-.2)return fail('There is a hole in the way. Fill it first.');
+  const y=soil.height(p.x,p.z);if(!inGround(p.x,p.z)||y>h+.35||y<-.2)return null;
  }
- let have=0;
- for(let s=-9;s<0;s+=.25)for(let l=-2.5;l<=2.5;l+=.25){const p=place(r,s,l);have+=soil.looseHeight(p.x,p.z)*area*loose}
- const short=rampKg(soil,r)*1.05-have;
- if(short>0)return {...plan,error:'short',short};
- if(!rampPass(soil,plan,{},site))return fail('The bulldozer has no room to line up there');
- return {...plan,checking:true,options:[]};
+ return rampPass(soil,plan,{},site)?{...plan,checking:true,options:[]}:null;
 }
+// The bulldozer's share of a bigger job: one slope that already stands.
+export const finishPlan=r=>({raise:true,ramp:r,finishing:true,level:r.level,ft:r.level/.3048,points:rampPoints(r).filter(p=>along(r,p)<=r.run),
+ kg:r.level*r.run*2*WIDE/2*loose,bite:4500,center:place(r,r.run/2),source:{pits:[],grown:4,nodes:[]}});
 // How high it came out, across the top of the slope.
 export function crestHeight(soil,r){
  let h=0;for(const l of [-1,-.5,0,.5,1]){const p=place(r,r.run,l);h+=soil.height(p.x,p.z)/5}

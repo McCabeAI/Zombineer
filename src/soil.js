@@ -41,11 +41,12 @@ export function createSoil(saved=null){
   for(let n=0;n<cut.length;n++){dugKg+=cut[n]*area*native;looseKg+=fill[n]*area*loose}
  }
 
- // A marked node has an absolute target below the original ground. A
+ // A marked node has an absolute target, usually below the original ground.
+ // A negative depth trims a pile down to that height above it. A
  // shallower target in a backfilled trench leaves part of the fill intact.
  function column(x,z,depth,limit){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(depth)||
-     depth<0||depth>maxDepth||!Number.isInteger(x/step)||!Number.isInteger(z/step)||!reachable(x,z))return 0;
+     depth<-maxDepth*2||depth>maxDepth||!Number.isInteger(x/step)||!Number.isInteger(z/step)||!reachable(x,z))return 0;
   const n=index(x/step,z/step);
   const keep=Math.max(0,cut[n]-depth);
   const top=Math.max(0,fill[n]-keep)*area*loose;

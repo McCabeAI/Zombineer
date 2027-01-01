@@ -36,7 +36,6 @@
   <path d="M2 19V12h7V6h8l4 13Z" fill="#ffefad"/><path d="M11 9h4l2 5h-6Z" fill="#548783"/>
   <path d="m18 17 7-15 8 3 4 15h-3l-4-12-3-1-6 12Z" fill="#ffdf76"/><path d="M37 18v6l-4 3-8-3 6-1 3-5Z" fill="#58605b"/>
  </svg>Dig test</button>
- <button id="test-ramp"><svg viewBox="0 0 40 26" aria-hidden="true"><path d="M2 23h25V9Z" fill="#b97a3c"/><path d="M27 23V9q9 2 11 14Z" fill="#8f5a2b"/><path d="M5 16 20 7m-6-1 7 0-3 6" fill="none" stroke="#443d36" stroke-width="3"/></svg>Ramp test</button>
  <section id="drive-test" aria-label="Eastport driving test" hidden>
   <div id="drive-field" role="group" aria-label="Eastport streets"></div>
   <button id="leave-drive">Exit test ×</button>
@@ -46,13 +45,11 @@
     <strong>Terrain editor</strong>
    </div>
    <button id="earth-drive">Drive bulldozer</button>
-   <section class="earth-card" aria-label="Dig plan">
+   <section class="earth-card" aria-label="Ground plan">
     <div class="earth-mode">
      <div class="earth-tools">
-      <button id="earth-dig" aria-pressed="true">
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l6 6-2 2-6 1 1-7ZM7 16l10-10m-2-2 3-3 5 5-3 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>Dig
-      </button>
-      <button id="earth-raise" aria-pressed="false">Raise</button>
+      <button id="earth-raise" aria-pressed="true">Raise</button>
+      <button id="earth-lower" aria-pressed="false">Lower</button>
       <button id="earth-smooth" aria-pressed="false">Smooth</button>
       <button id="earth-erase" aria-pressed="false">Erase</button>
       <label class="earth-kit"><select id="earth-kit" aria-label="Available equipment">
@@ -76,7 +73,7 @@
       </button>
       <button id="earth-clear">Clear</button>
       <button id="earth-speed" hidden>4×</button>
-      <button id="earth-run">Start dig</button>
+      <button id="earth-run">Start work</button>
      </div>
     </div>
    </section>

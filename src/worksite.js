@@ -2,7 +2,7 @@ import {actors} from './driver.js';
 import {digSite,x,z} from './dig-site.js';
 import {createSoil} from './soil.js';
 import {startDig} from './earthwork.js';
-import {prepare,startFill,startPush} from './raise.js';
+import {prepare,startFill,startGraded,startPush} from './raise.js';
 import {createHand,standby} from './crew-walk.js';
 import {armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
@@ -74,7 +74,7 @@ export function createWorksite(opening=openStorage()){
   },
   path:(a,b)=>walkPath(a,b,[...give(movers().filter(s=>s.of!==a),.17),...scenery(site)])};
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
- const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,mound,heap,space,get truck(){return hauler()},
+ const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
   get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.held??0):0,hauler()?.held??0)},
   // For the planner: can the truck do it, and how long is a trip?
@@ -116,8 +116,8 @@ export function createWorksite(opening=openStorage()){
 
  function resume(r){
   const {plan:p}=r;
-  const raised=p.raise&&[p.level,p.source?.grown].every(finite)&&Array.isArray(p.source.pits)&&p.source.pits.length&&p.source.pits.every(q=>spot(q)&&finite(q.r)&&finite(q.depth)&&(q.side===undefined||finite(q.side)));
-  if(p.raise&&!raised||p.ramp&&(!spot(p.ramp)||![p.ramp.yaw,p.ramp.level,p.ramp.run,p.bite].every(finite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
+  const raised=p.raise&&[p.level,p.source?.grown].every(finite)&&Array.isArray(p.source.pits)&&p.source.pits.every(q=>spot(q)&&finite(q.r)&&finite(q.depth)&&(q.side===undefined||finite(q.side)));
+  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||p.cuts&&!(Array.isArray(p.cuts)&&p.cuts.every(q=>spot(q)&&finite(q.top)))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
      !spot(p.to)||![p.kg,p.depth,p.radius,p.ft,r.moved,r.passes,p.crew?.minutes].every(finite)||p.haul&&(!spot(p.haul.stop)||!spot(p.haul.spot)||!r.truck||![p.haul.stop.yaw,p.haul.stop.turn,r.truck.time,r.truck.load].every(finite)))throw Error('Damaged job');
   step={plan:p,moved:r.moved,passes:r.passes};
   ridge.plan=p;ridge.speed=speeds[r.speed]?r.speed:1;
@@ -126,11 +126,13 @@ export function createWorksite(opening=openStorage()){
   if(operated(p)){hand=createHand(()=>soil,standby,space);hand.inside=true}
   show();
  }
+ const slope=r=>!r||spot(r)&&[r.yaw,r.level,r.run].every(finite);
  const operated=p=>p.crew.name==='Bulldozer'||p.crew.name==='Excavator';
  function work(p,saved){
   truck=p.haul?createHaul(soil,p,heap,saved?.truck,space):null;
   if(!p.raise)return startDig(soil,p,saved,truck,space);
   prepare(p,p.busy);
+  if(p.finish&&ridge.rig)return startGraded(soil,p,ridge.rig,saved,truck,space);
   return p.crew.name==='Bulldozer'&&ridge.rig?startPush(soil,p,ridge.rig,saved,space):startFill(soil,p,saved,truck,space);
  }
  // Draw the site with nobody at work.
@@ -166,6 +168,10 @@ export function createWorksite(opening=openStorage()){
    Object.assign(step.plan,{raise:true,level,total,center,source:{pits:pits.map(p=>({...p})),grown}});
    if(side!==undefined)step.plan.side=side;
    if(plan.steep)step.plan.steep=true;
+   if(plan.cuts)step.plan.cuts=plan.cuts.map(({x,z,top})=>({x,z,top}));
+   if(plan.clear)step.plan.clear=plan.clear;
+   if(plan.even)step.plan.even=true;
+   if(plan.finish){step.plan.finish={...plan.finish};step.finishing=!!job.finishing}
    if(plan.ramp)Object.assign(step.plan,{ramp:{...plan.ramp},bite:plan.bite});
    step.touching=!!job.touching;
   }
@@ -191,7 +197,7 @@ export function createWorksite(opening=openStorage()){
   globalThis.navigator?.storage?.persist?.()?.catch?.(()=>{});
  }
  // Where to climb in.
- function door(plan){return plan.crew.name==='Bulldozer'&&ridge.rig?ridge.rig.door():space.spot({x:2.3,z:1.9},hand?.person)}
+ function door(plan){return (plan.crew.name==='Bulldozer'||ridge.job?.finishing)&&ridge.rig?ridge.rig.door():space.spot({x:2.3,z:1.9},hand?.person)}
  function stop(){ridge.job.stopped=true;ridge.job.paused=false;note()}
  function pause(){ridge.job.paused=!ridge.job.paused;note()}
  function setSpeed(n){ridge.speed=n;note()}
@@ -230,27 +236,22 @@ export function createWorksite(opening=openStorage()){
    hand.inside=true;if(need&&!job.stopped){show();return true}
   }
   if(job.done)return homeward(left);
-  while(left>0&&!job.done){
+  // A sliver of a step would pass for progress and reset every wait.
+  while(left>1e-6&&!job.done){
    const delta=Math.min(.12,left),before=job.turn??job.moved;
    const stage=truck?.turns;if(!leaving)truck?.advance(delta);clock+=delta;
    job.advance(delta);left-=delta;
+   // Out of one machine and across to the next.
+   if(job.swap){
+    job.swap=false;const from=space.spot({x:2.3,z:1.9},hand?.person);ridge.rig.park();
+    hand??=createHand(()=>soil,from,space);hand.out(from);hand.go(ridge.rig.door());save();break;
+   }
    // With the bucket empty, every stop the truck makes is safe to save.
    if((job.turn??job.moved)!==before||job.done||job.waiting&&truck.turns!==stage)save();
   }
   if(job.done&&hand){hand.out(door(ridge.plan));hand.go(standby,standby.yaw)}
   show();
   return true;
- }
- // A mound of loose dirt to work with, brought over from the spoil heap. Given
- // two spots it is a long one, as if tipped from a truck on the move.
- function mound(kg,a,b=a){
-  if(heap.kg<kg)return false;
-  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,slope=.66,far=p=>{const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;return Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz)};
-  const nodes=[];for(let x=-9.5;x<=9.5;x+=.25)for(let z=-9.5;z<=9.5;z+=.25){const d=far({x,z});if(d<5)nodes.push({x,z,d})}
-  let low=0,high=5;const want=kg/(.0625*1300);
-  for(let i=0;i<40;i++){const r=(low+high)/2;if(nodes.reduce((n,p)=>n+Math.max(0,r-p.d)*slope,0)<want)low=r;else high=r}
-  let left=kg;for(const p of nodes.sort((p,q)=>p.d-q.d))if(p.d<high&&left>0)left-=soil.fillTo(p.x,p.z,soil.height(p.x,p.z)+(high-p.d)*slope,left);
-  soil.settle();heap.kg-=kg-left;site.cleared=true;settle();save();return true;
  }
  return ridge;
 }
