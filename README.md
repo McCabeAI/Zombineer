@@ -22,7 +22,7 @@ The worksite is part of the game. The crew keeps digging while you look around t
 
 ## Iron Ridge bulldozer
 
-In the terrain editor, tap **Drive bulldozer**. Tap the survivor, the bulldozer, then the ground. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.
+In the terrain editor, tap **Drive bulldozer**. Tap the survivor, the bulldozer, then the ground. On the flat it handles exactly like the **Dozer test** at the port. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.
 
 ## Iron Ridge excavator test
 

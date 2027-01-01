@@ -9,7 +9,7 @@ import {x as sx,z as sz} from './dig-site.js';
 // The bulldozer at Iron Ridge. It lives in the saved world like the ground.
 // 3D physics loads only when it has to move or the soil under it does.
 const key='thing/iron-ridge-dozer';
-export const pad={west:-15,east:15,north:-9.5,south:15};
+export const pad={west:-13,east:15,north:-9.5,south:13};
 const home={x:6.5,z:10.6,yaw:-Math.PI/2};
 const number=Number.isFinite,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const blocks=[{x:0,z:0,w:3,h:2.8,d:4.5,yaw:TRACK_YAW},
@@ -32,7 +32,7 @@ export function createRidgeDozer(site=ridge){
   try{await world.load([key])}catch{return}
   const r=world.get(key),p=r?.pose,b=r?.body;
   if(!p||!b||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
-  machine.pose={...p,speed:0,slip:0};machine.body=b;site.machine=machine;saved=true;soil=site.soil;
+  machine.pose={...p,speed:0,slip:0,load:0,grounded:true};machine.body=b;site.machine=machine;saved=true;soil=site.soil;
  });
  function start(from){
   sim?.free();
@@ -45,7 +45,7 @@ export function createRidgeDozer(site=ridge){
  const aim=()=>blade.aim(soil.height(sim.pose.x,sim.pose.z));
  function show(){
   const p=sim.pose;
-  machine.pose=Object.assign(machine.pose??{},p,{x:p.x+sx,z:p.z+sz});
+  machine.pose=Object.assign(machine.pose??{},p,{x:p.x+sx,z:p.z+sz,grounded:p.tilt<.6,stalled:p.stuck||p.tipped});
   site.machine=machine;
  }
  async function bring(){

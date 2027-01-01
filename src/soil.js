@@ -13,6 +13,8 @@ function reachable(x,z){
 const index=(x,z)=>x+half+(z+half)*size;
 // A road cuts the corner of the grid. Blades keep to the bare earth.
 const bare=(i,j)=>Math.hypot(i,j)*step<=9.25;
+// The flat map opens this far round the excavator. Cuts must stay inside it.
+const diggable=n=>Math.hypot(n%size-half,Math.floor(n/size)-half)*step<=8.3;
 
 // Keep the perimeter level and leave room for interpolation at the tracks.
 const open=new Uint8Array(size*size);
@@ -176,7 +178,8 @@ export function createSoil(saved=null){
    }
    // At the edge of the worksite there is nowhere to put it, so it stays.
    if(!sum)continue;
-   const over=fill[n]-cut[n]-edge,top=Math.min(fill[n],over),base=Math.min(over-top,Math.max(0,maxDepth-cut[n]));
+   const over=fill[n]-cut[n]-edge,top=Math.min(fill[n],over),base=diggable(n)?Math.min(over-top,Math.max(0,maxDepth-cut[n])):0;
+   if(!top&&!base)continue;
    fill[n]-=top;cut[n]+=base;
    const dug=base*area*native,weight=top*area*loose+dug;
    dugKg+=dug;looseKg+=dug;kg+=weight;
@@ -192,7 +195,7 @@ export function createSoil(saved=null){
   let kg=0,firm=0,count=0;
   strip(x,z,yaw,1.78,.12,2.6,(n,v)=>{
    kg+=Math.max(0,Math.min(fill[n],fill[n]-cut[n]-edge))*area*loose;
-   if(v<.5){count++;if(cut[n]<maxDepth)firm+=Math.max(0,-cut[n]-edge)}
+   if(v<.5){count++;if(cut[n]<maxDepth&&diggable(n))firm+=Math.max(0,-cut[n]-edge)}
   });
   return {kg,firm:count?firm/count:0};
  }
