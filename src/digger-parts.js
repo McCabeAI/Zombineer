@@ -129,7 +129,24 @@ function sleeve(len,r,color){
 function piston(len,r){
  return k=>k.cyl(0,0,-len*.5,r,len,chrome,10,half);
 }
+// Loose dirt, one metre from the middle to the toe, scaled by its weight.
+function spoilHeap(k){
+ const n=12,ring=(r,y,j)=>{const a=j*Math.PI/6,w=r*(1+.07*Math.sin(3*a)+.05*Math.cos(5*a));return [w*Math.sin(a),y,w*Math.cos(a)]};
+ for(let j=0;j<n;j++){
+  const tone=['#713a20','#7f4426','#67351d'][j%3];
+  k.quad(ring(1,0,j),ring(1,0,j+1),ring(.5,.36,j+1),ring(.5,.36,j),tone);
+  k.tri(ring(.5,.36,j),ring(.5,.36,j+1),[.06,.66,-.04],'#8b4c2b');
+ }
+ for(let j=0;j<11;j++){const a=2.4*j,r=.5+.045*j;k.ball(r*Math.sin(a),.66*(1-r)*.9,r*Math.cos(a),.05,.045,.05,'#97603b',5)}
+}
+// The same dirt in the bed of a dump truck.
+function dirtLoad(k){
+ k.box(0,2.2,-1.17,1.96,.34,4.3,'#713a20',.1);
+ for(const [x,z,r] of [[-.2,-2.4,.72],[.1,-1.3,.84],[-.1,-.2,.7]])k.ball(x,2.34,z,r,.45,r,'#7f4426',8);
+ for(let j=0;j<9;j++)k.ball(.8*Math.sin(j*2.3),2.55,-1.2+1.7*Math.cos(j*1.7),.14,.12,.14,'#97603b',5);
+}
 export const diggerModels={
+ spoilHeap,dirtLoad,
  digTracks,digCab,digBoom,digStick,digBucket,digLoad,digClod,
  digLift:sleeve(1.88,.11,iron),digRam:piston(1.83,.066),
  digReach:sleeve(1.62,.113,gold),digSlide:piston(1.537,.071),

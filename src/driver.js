@@ -2,13 +2,20 @@
 // is the key, so leaving the test restores the exact original arrangement.
 export const actors={person:null,moved:new Map(),scenery:null,dig:null};
 
+// A finished dig stays on the map, so only draw it when it is in sight.
+export function digInView({cam,w,h}){
+ const p=actors.dig;
+ return !!p&&Math.abs(p.x-cam.x)<w/(2*cam.zoom)+19&&Math.abs(p.z-cam.z)<h/(1.2*cam.zoom)+20;
+}
+
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
-export function simulatedWild(item){
- const site=actors.dig;
+export function simulatedWild(item,site=actors.dig){
  if(site){
   const x=item.x-site.x,z=item.z-site.z;
   if(Math.hypot(x,z)<10.5)return true;
+  // Driving room around the dig.
+  if((site.dozer||site.cleared)&&Math.abs(x)<17&&z>-11&&z<17)return true;
   if(Math.abs(x)<10.5&&z>0&&z<18&&['tree','pine','fir'].includes(item.type))return true;
  }
  if(!actors.scenery)return false;
@@ -33,6 +40,8 @@ export function eachActor(draw){
  if(actors.dig)for(const part of actors.dig.parts){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
+ const dozer=actors.dig?.dozer;
+ if(dozer)draw(dozer.pose,dozer.type,dozer.variant);
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.
  if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));
@@ -59,6 +68,14 @@ function shovel(k,t){
  return [[grip[0]+reach*Math.sin(yaw),grip[1]-.49*Math.cos(tilt),grip[2]+reach*Math.cos(yaw)],grip];
 }
 
+// A heavy plate on a pole, lifted and dropped to pack dirt.
+function tamper(k,t){
+ const y=.34*t,z=.5;
+ k.rod([0,y+.06,z],[0,y+1.12,z],.036,'#ad6229');
+ k.box(0,y+.045,z,.36,.08,.36,'#4d626a',.02);k.cyl(0,y+.13,z,.07,.11,'#ffb530');
+ return [[-.05,y+.78,z],[.05,y+1,z]];
+}
+
 // Local +Z is forward. Swing arms opposite the stride, rolling each
 // boot flat at contact. The hard hat and pack read at street zoom.
 export function driver(k,lod,frame=0){
@@ -83,8 +100,8 @@ export function driver(k,lod,frame=0){
   k.cyl(x,y+.205,z,.148,.09,boot,9);
  }
  if(action){
-  const hands=action===1?shovel(k,t):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
-  if(action!==1&&(action===3||t>0)){
+  const hands=action===1?shovel(k,t):action===6?tamper(k,t):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
+  if(action===3||action===2&&t>0){
    const [,y,z]=hands[0];
    k.ball(0,y+.044,z,.242,.147,.202,'#714127');
    k.ball(-.065,y+.134,z+.028,.14,.086,.128,'#97603b');

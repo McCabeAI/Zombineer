@@ -8,6 +8,9 @@ import {terrainEditor} from './terrain-editor.js';
 import {digTest} from './dig-test.js';
 import {dozerTest} from './dozer-test.js';
 import {actors} from './driver.js';
+import {ridge} from './worksite.js';
+import {ridgeDozer} from './ridge-dozer.js';
+import {ridgeDrive} from './ridge-drive.js';
 import {driveBounds,planTrip} from './drive-route.js';
 import {journey,speedSteps} from './drive-motion.js';
 import {vehicleNames} from './vehicle-speeds.js';
@@ -70,7 +73,7 @@ export function drivingTest(view,camera,invalidate){
   return button;
  }
  const common={view,camera,invalidate,target,place,screen,survivorBox,carBox};
- const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common);
+ const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common),haul=ridgeDrive(common);
  let trial;
  const survivor=target('Select survivor on map',selectSurvivor);
  const handles=cars.filter(canRun).map(car=>[car,target('Board '+labels[car.type].toLowerCase(),()=>{
@@ -169,14 +172,29 @@ export function drivingTest(view,camera,invalidate){
   hud.hidden=!!mode;
   saved=view();section.hidden=false;
   document.querySelector('main').classList.add('testing');
-  if(mode)mode.reset();else reset();
+  if(mode)(mode.open??mode.reset)();else reset();
  }
  el('test-drive').onclick=()=>enter(null,'Eastport driving test','Eastport streets');
  el('test-dozer').onclick=()=>enter(port,'Port bulldozer test','Port approach');
- el('terrain').onclick=()=>enter(editor,'Terrain editor','Iron Ridge worksite');
+ el('terrain').onclick=async()=>{
+  await ridgeDozer.ready;
+  if(section.hidden)enter(editor,'Terrain editor','Iron Ridge worksite');
+ };
+ // Digging and driving share one worksite, so swap tools without leaving.
+ function swap(mode,label){
+  trial.clear();trial=mode;section.setAttribute('aria-label',label);mode.open();
+ }
+ const driveRidge=el('earth-drive');
+ driveRidge.onclick=async()=>{
+  driveRidge.disabled=true;
+  try{await ridgeDozer.bring();if(trial===editor&&!ridgeDozer.busy)swap(haul,'Iron Ridge bulldozer')}
+  catch(err){console.warn(err);if(trial===editor)editor.say('This browser can’t run the bulldozer')}
+  driveRidge.disabled=ridgeDozer.busy;
+ };
+ el('ridge-dig').onclick=()=>swap(editor,'Terrain editor');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');
  el('leave-drive').onclick=()=>{
-  trial?.clear();trial=null;
+  trial?.clear();trial=null;actors.dig=ridge.shown;
   survivor.hidden=true;
   for(const [,button] of handles)button.hidden=true;
   section.hidden=true;

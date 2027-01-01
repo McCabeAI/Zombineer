@@ -1,5 +1,5 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
 import {soilPatch} from './soil-render.js';
 import {groundDetail} from './sand-track.js';
@@ -23,6 +23,7 @@ import {regionChunk} from './wilds.js';
 import {painter} from './terrain.js';
 import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
+import {bladeModel} from './dozer-model.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
 const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
@@ -54,19 +55,20 @@ export function canvasWorld(canvas){
  let cachePixels=0;
  const urbanTypes=new Set(['highrise','townhouse','residence','green','storefront','car','lamp','litter','bench']);
  // A tumbling car needs only its most recent projection. Keep the board cache intact.
- const tilted=new WeakMap();
+ const tilted=new WeakMap(),dozer=bladeModel();
  function get(type,v,a,small,axis='',frame=0,pose){
    const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
-   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist:'');
+   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist+':'+pose.blade:'');
    if(pose&&tilted.get(pose)?.idx===idx)return tilted.get(pose).sprite;
    if(cache.has(idx)){
      const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
    }
-   if(!modelCache.has(key)){
+   const bladed=pose?.blade!==undefined;
+   if(!bladed&&!modelCache.has(key)){
      const k=createKit();const vent=models[type](k,lod,v);
      modelCache.set(key,{geo:k.finish(),vent});
    }
-   const {geo,vent}=modelCache.get(key);
+   const {geo,vent}=bladed?{geo:dozer(lod,v,pose.blade)}:modelCache.get(key);
    const building=Object.hasOwn(landmarkModels,type);
    const big=['peak','mesa','mine','highrise'].includes(type);
    const ppm=small===2?4:small?12:axis?38:building?21:urbanTypes.has(type)?(big?19:25):big?30:42;
@@ -145,7 +147,7 @@ export function canvasWorld(canvas){
    for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
     for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
   items.sort((a,b)=>a.depth-b.depth);
-  if(actors.person||actors.moved.size||actors.dig)foreground=items;
+  if(actors.person||actors.moved.size||digInView(dims))foreground=items;
   count=items.length;
   g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
   for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
@@ -180,15 +182,15 @@ export function canvasWorld(canvas){
   });
   visible.sort((a,b)=>a.depth-b.depth);
   for(const {pose,type,variant,footprint,depth} of visible){
-   const {x,z,yaw,lift=0,scale:k=1}=pose,y=z*RISE-lift*RUN;
+   const {x,z,yaw,lift=0,scale:k=1,grounded=false}=pose,y=z*RISE-lift*RUN;
    const [u,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
    // Bucket heading before rasterizing so long curves reuse the same art.
    const bins=type==='driver'?24:96;
-   const rotating=footprint||pose.pitch||pose.roll;
+   const rotating=footprint||pose.pitch||pose.roll||pose.blade!==undefined;
    const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
    const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
-   const size=1/(1+.09*lift);
-   g.save();g.translate(x,z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
+   const size=grounded?1:1/(1+.09*lift);
+   g.save();g.translate(x,grounded?y:z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
    if(reach)g.translate(0,reach);
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.drawImage(shadow,-u,-d,u*2,d*2);
@@ -206,7 +208,7 @@ export function canvasWorld(canvas){
   }
  }
  function paint(t){
-  const active=actors.person!==null||actors.moved.size>0||!!actors.dig;
+  const active=actors.person!==null||actors.moved.size>0||digInView(dims);
   if(repaint){renderBase();repaint=false}
   else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
   hadActors=active;
@@ -220,7 +222,7 @@ export function canvasWorld(canvas){
   g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
   if(active&&s>=.85){
    g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
-   if(actors.dig)drawSoil(g,actors.dig);
+   if(digInView(dims))drawSoil(g,actors.dig);
    drawActors(g,s);
   }
   g.setTransform(dpr,0,0,dpr,0,0);

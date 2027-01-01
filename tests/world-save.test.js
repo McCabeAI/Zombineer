@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld,tileKey} from '../src/world-save.js';
+import {memory} from './memory-store.js';
 
-export function memory(disk=new Map()){
- return {disk,writes:[],async read(keys){return keys.map(k=>structuredClone(disk.get(k)))},
-  async write(batch){this.writes.push(batch.map(b=>b[0]));for(const [k,v] of batch)v===undefined?disk.delete(k):disk.set(k,structuredClone(v))}};
-}
 const sum=a=>a.reduce((s,v)=>s+v,0);
 
 test('only changed tiles are stored, across negative coordinates, and every foot depth is exact',async()=>{
@@ -55,4 +52,16 @@ test('a damaged tile is reported, then can be cleared',async()=>{
  assert.throws(()=>w.readGround(0,0,5));
  w.clearGround(0,0,5);await w.flush();
  assert.equal(w.readGround(0,0,5),null);assert.equal(store.disk.size,0);
+});
+
+test('a change that lands just as a save finishes is still written',async()=>{
+ for(let hops=0;hops<12;hops++){
+  const disk=memory(),w=createWorld(disk);
+  w.set('work/a',{n:1});
+  // Step a few turns of the promise queue past the end of the write.
+  const write=disk.write.bind(disk);let late;
+  disk.write=async b=>{await write(b);late??=(async()=>{for(let i=0;i<hops;i++)await null;w.set('work/b',{n:2})})()};
+  await w.flush();await late;await w.flush();
+  assert(disk.disk.has('work/b'),'lost after '+hops+' hops');
+ }
 });

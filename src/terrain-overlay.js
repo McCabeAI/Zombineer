@@ -1,11 +1,13 @@
 import {RISE,RUN,clamp} from './camera.js';
 import {REACH_MAX,REACH_MIN} from './soil.js';
-import {depthLabel,feet} from './units.js';
+import {feet} from './units.js';
 import {location} from './dig-field.js';
+import {crestHeight,place} from './ramp.js';
+import {BAND} from './shape.js';
 
 const compact=h=>Number(feet(h).toFixed(1));
-const gold='#ffd459',mint='#74f4c3',ink='#143737';
-export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,ramp}){
+const gold='#ffd459',sky='#9be8ff',mint='#74f4c3',ink='#143737';
+export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job}){
  const s=dims.cam.zoom,step=site.soil.step;
  const project=(p,h=0)=>screen(location(site,p),dims,h);
  const [x,y]=screen(site,dims);
@@ -20,13 +22,23 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
   return width;
  }
  if(phase==='done'){
-  const p=plan.points.reduce((best,q)=>site.soil.depth(q.x,q.z)>site.soil.depth(best.x,best.z)?q:best);
-  const [u,v]=project(p),[a,b]=project(plan.to);
-  const h=site.soil.height(plan.to.x,plan.to.z);
-  tag(u,v+21,depthLabel(site.soil.depth(p.x,p.z))+(plan.graded?' max':' deep'),gold);
-  if(h>.01)tag(a,b-h*RUN*s-16,depthLabel(h)+' high',mint);
+  const {soil}=site,deep=plan.raise?plan.cuts??[]:plan.points,slope=plan.ramp??plan.finish;
+  // What most of the top came to, not its one highest lump.
+  if(plan.raise&&plan.points.length&&plan.level>0){
+   const order=plan.points.filter(p=>!(p.top<plan.level-.02)).sort((a,b)=>soil.height(a.x,a.z)-soil.height(b.x,b.z));
+   const p=slope?place(slope,slope.run):order[order.length>>1]??plan.points[0],h=slope?crestHeight(soil,slope):soil.height(p.x,p.z),[u,v]=project(p,h);
+   if(h>.08)tag(u,v-(slope?52:18),compact(h)+' ft high',sky);
+  }else if(plan.raise&&plan.points.length){const [u,v]=project(plan.center);tag(u,v-18,'Level',sky)}
+  if(deep.length){
+   const p=deep.reduce((best,q)=>soil.depth(q.x,q.z)>soil.depth(best.x,best.z)?q:best),[u,v]=project(p);
+   if(soil.depth(p.x,p.z)>.05)tag(u,v+21,compact(soil.depth(p.x,p.z))+' ft deep',gold);
+  }
+  const h=plan.raise&&!plan.spoil?0:soil.height(plan.to.x,plan.to.z);
+  if(h>.01){const [a,b]=project(plan.to);tag(a,b-h*RUN*s-16,compact(h)+' ft high',mint)}
   g.restore();return;
  }
+ // While the bulldozer shapes a slope, lines would only cover it.
+ if(phase==='work'&&(plan.ramp||job.finishing)){g.restore();return}
  g.save();
  g.translate(x,y);g.scale(s,s*RISE);
  if(phase==='plan'){
@@ -37,67 +49,82 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,r
   g.strokeStyle='#fff2b8';g.lineWidth=1.6/s;g.stroke();g.setLineDash([]);
  }
  if(cells.size){
-  // Draw equal-depth strips with a single fill to keep their seams clean.
-  const tones=['#ffbd21a8','#fff097ad','#ffd451bb','#ffb53cbe','#fc9136c9','#ed692ccc'];
-  const bands=tones.map(()=>[]);
-  for(const p of cells.values()){
-   const band=phase==='work'||p.grade===undefined?0:Math.min(5,1+Math.floor(5*p.grade/(ramp?.deep||site.soil.maxDepth)));
-   bands[band].push(p);
-  }
-  bands.forEach((points,i)=>{
-   if(!points.length)return;
+  // Blue goes up, gold goes down. Deeper colour means a bigger change.
+  for(const up of [true,false])for(const big of [false,true]){
    g.beginPath();
-   for(const p of points)g.rect(p.x-step/2,p.z-step/2,step,step);
-   g.fillStyle=phase==='work'?'#ffcb3f19':tones[i];g.fill();
-  });
+   for(const p of cells.values()){
+    const d=(p.top??0)-(phase==='plan'?site.soil.height(p.x,p.z):0);
+    if(d>0===up&&Math.abs(d)>.6===big)g.rect(p.x-step/2,p.z-step/2,step,step);
+   }
+   g.fillStyle=phase==='work'?(up?'#8fe3ff10':'#ffcb3f19'):up?(big?'#58bfe666':'#6fcdf24d'):big?'#f58a2cc4':'#ffc93ca8';g.fill();
+  }
   g.beginPath();
   for(const [a,b,c,d] of edges){g.moveTo(a,b);g.lineTo(c,d)}
-  g.strokeStyle='#704111';g.lineWidth=3.8/s;g.stroke();
-  g.strokeStyle=gold;g.lineWidth=2/s;g.stroke();
+  g.strokeStyle='#3b3320';g.lineWidth=3.8/s;g.stroke();
+  g.strokeStyle='#fff0b4';g.lineWidth=2/s;g.stroke();
  }
  if(stroke&&!stroke.moving){
-  g.beginPath();g.arc(stroke.last.x,stroke.last.z,.78,0,Math.PI*2);
+  g.beginPath();g.arc(stroke.last.x,stroke.last.z,stroke.smoothing?BAND:.78,0,Math.PI*2);
   g.fillStyle=stroke.erase?'#ff745989':'#fff2a540';g.fill();
   g.lineWidth=2/s;g.strokeStyle='#fffad3';g.stroke();
  }
  g.restore();
- if(ramp&&phase==='plan'){
-  const [ax,ay]=project(ramp.a),[bx,by]=project(ramp.b);
-  const angle=Math.atan2(by-ay,bx-ax);
-  g.strokeStyle=ink;g.lineWidth=2.5;
-  g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();
-  g.save();g.translate(bx,by);g.rotate(angle);
-  g.beginPath();g.moveTo(-8,-5);g.lineTo(0,0);g.lineTo(-8,5);g.stroke();g.restore();
+ // Show how high it will stand: the drawn surface, lifted to its finished top.
+ if(cells.size&&phase==='plan'){
+  const top=p=>p.top??0,at=(i,j)=>cells.get(i+j*128),list=[...cells.values()].filter(p=>top(p)>.04).sort((a,b)=>a.z-b.z);
+  // Corners are shared, so a slope comes out as one sheet.
+  const corner=(i,j,own)=>{let sum=0,n=0;for(const [u,v] of [[i,j],[i-1,j],[i,j-1],[i-1,j-1]]){const q=at(u,v);if(q&&Math.abs(top(q)-own)<.2){sum+=top(q);n++}}return n?sum/n:own};
+  const wall=new Path2D,sheet=new Path2D,rim=new Path2D;
+  for(const p of list){
+   const i=Math.round(p.x/step),j=Math.round(p.z/step),h=top(p),c=[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>[p.x+(a-.5)*step,p.z+(b-.5)*step,corner(i+a,j+b,h)]);
+   const to=([x,z,h])=>project({x,z},h),q=c.map(to);
+   sheet.moveTo(...q[0]);for(const v of q.slice(1))sheet.lineTo(...v);sheet.closePath();
+   for(const [k,u,v] of [[0,0,-1],[1,1,0],[2,0,1],[3,-1,0]]){
+    const near=at(i+u,j+v),low=near?top(near):Math.max(0,site.soil.height(p.x+u*step,p.z+v*step));if(h-low<.2)continue;
+    const a=c[k],b=c[(k+1)%4];rim.moveTo(...to(a));rim.lineTo(...to(b));
+    if(k===2){wall.moveTo(...to(a));wall.lineTo(...to(b));wall.lineTo(...to([b[0],b[1],low]));wall.lineTo(...to([a[0],a[1],low]));wall.closePath()}
+   }
+  }
+  g.fillStyle='#3f8fb0a8';g.fill(wall);g.fillStyle='#a5ecff8c';g.fill(sheet);
+  g.strokeStyle='#123f52';g.lineWidth=3.4;g.stroke(rim);g.strokeStyle='#dff8ff';g.lineWidth=1.8;g.stroke(rim);
+ }
+ if(stroke?.smoothing&&phase==='plan'){
+  // Which way it was dragged, and the heights it joins.
+  const [ax,ay]=project(stroke.first),[bx,by]=project(stroke.last),angle=Math.atan2(by-ay,bx-ax);
+  g.strokeStyle=ink;g.lineWidth=2.5;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();
+  g.save();g.translate(bx,by);g.rotate(angle);g.beginPath();g.moveTo(-8,-5);g.lineTo(0,0);g.lineTo(-8,5);g.stroke();g.restore();
   g.beginPath();g.arc(ax,ay,4,0,2*Math.PI);g.fillStyle=ink;g.fill();
-  const y=(ay+by)/2;
-  const caption=(ramp.match?'Matched  ':'')+compact(ramp.from)+' → '+compact(ramp.to)+' ft';
-  tag((ax+bx)/2,y+(y>=project({x:0,z:0})[1]?32:-32),caption,gold);
+  if(stroke.levels){const say=h=>Math.abs(h)<.03?'level':compact(Math.abs(h))+' ft '+(h>0?'up':'down');tag((ax+bx)/2,(ay+by)/2-34,say(stroke.levels[0])+' → '+say(stroke.levels[1]),gold)}
  }
  let handle;
- if(plan?.to){
-  const [u,base]=project(plan.to),r=s*plan.radius;
+ if(plan?.to&&!plan.even){
+  const dug=plan.source?.pits.length&&!plan.haul&&!stroke?.moving,[u,base]=project(plan.to),r=s*plan.radius;
   let v=base;
   const color=plan.error?'#ff8563':mint;
-  g.beginPath();g.ellipse(u,v,r,r*RISE,0,0,Math.PI*2);
+  g.beginPath();
+  // Only the ground that really gets dug, or the whole foot of a pile.
+  if(dug)for(const p of plan.source.nodes){const [a,b]=project(p);g.rect(a-step*s/2,b-step*s*RISE/2,step*s,step*s*RISE)}
+  else g.ellipse(u,v,r,r*RISE,0,0,Math.PI*2);
   g.fillStyle=phase==='work'?'#36d79816':plan.error?'#e0443b69':'#16cf9e68';g.fill();
-  g.setLineDash([6,4]);g.lineWidth=4;g.strokeStyle='#16333188';g.stroke();
-  g.strokeStyle=color;g.lineWidth=2;g.stroke();g.setLineDash([]);
+  if(!dug){g.setLineDash([6,4]);g.lineWidth=4;g.strokeStyle='#16333188';g.stroke();
+  g.strokeStyle=color;g.lineWidth=2;g.stroke();g.setLineDash([])}
   if(phase==='plan'){
+   const label=plan.haul&&!stroke?.moving?(plan.raise?'Truck brings dirt':'Truck takes it away'):plan.raise&&!plan.spoil?(stroke?.moving?'Dig here':'Dirt from here'):plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
    if(plan.stackedKg)v-=s*RUN*Math.max(0,site.soil.height(plan.to.x,plan.to.z));
-   const label=plan.error?'Move pile':plan.stackedKg?'Stack here':stroke?.moving?'Drop here':'Move pile';
-   const cy=v-(plan.stackedKg?39:Math.max(39,Math.min(68,r*RISE+13)));
-   const cx=clamp(u,49,dims.w-49);
-   g.beginPath();g.moveTo(u,v);g.lineTo(cx,cy);g.strokeStyle=ink;g.lineWidth=3;g.stroke();
-   const width=tag(cx,cy,label,color);
-   handle={x:u,y:v,cx,cy,width};
-   g.beginPath();g.arc(u,v,17,0,Math.PI*2);g.fillStyle=ink;g.fill();
-   g.lineWidth=2;g.strokeStyle=color;g.stroke();
-   g.save();g.translate(u,v);g.beginPath();
-   for(let i=0;i<4;i++){
-    g.rotate(Math.PI/2);
-    g.moveTo(0,0);g.lineTo(10,0);g.moveTo(7,3);g.lineTo(10,0);g.lineTo(7,-3);
+   // The handle waits outside the rings, so it is never in the way of drawing.
+   const half=g.measureText(label).width/2+9,far=(u,v)=>Math.hypot((u-x)/s,(v-y)/(s*RISE));let cx=clamp(u,half+4,dims.w-half-4),cy=v-39;
+   if(!stroke?.moving){
+    const a0=Math.atan2(plan.to.z,plan.to.x);
+    for(let n=0;n<48;n++){
+     const a=a0+(n%2?1:-1)*Math.ceil(n/2)*Math.PI/24,px=x+Math.cos(a)*s*8.7,py=y+Math.sin(a)*s*RISE*8.7+Math.sign(Math.sin(a))*8;
+     if(px<half+4||px>dims.w-half-4||py<150||py>dims.h-(dims.h>540?250:130))continue;
+     if([-half,0,half].every(d=>[-13,13].every(e=>far(px+d,py+e)>REACH_MAX+.15))){cx=px;cy=py;break}
+    }
    }
-   g.stroke();g.restore();
+   g.beginPath();g.moveTo(u,v);g.lineTo(cx,cy);g.strokeStyle=ink;g.lineWidth=4;g.stroke();g.strokeStyle=color;g.lineWidth=1.6;g.stroke();
+   g.beginPath();g.arc(u,v,stroke?.moving?17:6,0,Math.PI*2);g.fillStyle=ink;g.fill();g.lineWidth=2;g.strokeStyle=color;g.stroke();
+   const width=tag(cx,cy,label,color);
+   handle={x:cx,y:cy,cx,cy,width};
   }
  }
  if(phase==='work'&&job.workers.length){
