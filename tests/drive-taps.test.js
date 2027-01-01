@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controller,RISE,RUN} from '../src/camera.js';
-import {hitsSurvivor} from '../src/driving.js';
+import {drivingTest,hitsSurvivor} from '../src/driving.js';
 
 test('the number, helmet, boots and entire gold ring are one continuous target',()=>{
  const person={x:-1.9,z:4.5};
@@ -21,8 +21,8 @@ test('the number, helmet, boots and entire gold ring are one continuous target',
  assert(!hitsSurvivor(person,phone,195,398)); // Taxi before the survivor
 });
 
-function setup(t){
- const events={},hits=[],frames=[],touches={};
+function surfaces(t){
+ const events={},touches={};
  const canvas={addEventListener:(k,f)=>events[k]=f,hasPointerCapture:()=>true};
  const field={...canvas,addEventListener:(k,f)=>touches[k]=f,
   getBoundingClientRect:()=>({left:20,top:40,width:195,height:422})};
@@ -33,10 +33,61 @@ function setup(t){
   t.after(()=>original?Object.defineProperty(globalThis,k,original):delete globalThis[k]);
   globalThis[k]=v;
  }
+ return {canvas,field,events,touches};
+}
+
+function setup(t){
+ const {canvas,field,events,touches}=surfaces(t),hits=[],frames=[];
  const trial={active:true,field,bound:c=>c,detach(){}};
  controller(canvas,c=>frames.push(c),(x,y)=>{hits.push([x,y]);return true},trial);
  return {events,hits,frames,trial,touches};
 }
+
+function openPort(t){
+ t.after(()=>el('leave-drive').onclick());
+ const {canvas,field,touches}=surfaces(t);
+ const node=()=>({dataset:{},setAttribute(){},getAttribute(){},classList:{add(){},remove(){}}});
+ const nodes={'drive-field':Object.assign(field,node(),{append(){}})};
+ const el=id=>nodes[id]??=node();
+ Object.assign(document,{getElementById:el,querySelector:el,createElement:node});
+ let dims;
+ const trial=drivingTest(()=>dims,()=>cycle,()=>{});
+ const cycle=controller(canvas,(cam,name,w,h)=>{dims={cam,name,w,h}},trial.tap,trial);
+ el('test-dozer').onclick();
+ // The browser delivered the touch to the field instead of its button.
+ // Use the half-size preview above and allow a little drift at release.
+ function tap(x,y){
+  const contact={identifier:1,target:field,clientX:20+x/2,clientY:40+y/2};
+  touches.touchstart({changedTouches:[contact]});
+  contact.clientX+=3;contact.clientY+=2;
+  touches.touchmove({changedTouches:[contact]});
+  touches.touchend({changedTouches:[contact]});
+  return el('dozer-state').textContent;
+ }
+ return {el,tap,trial};
+}
+
+test('a map tap on the operator selects once, boards by the cab and queues the push',t=>{
+ const {el,tap,trial}=openPort(t);
+ assert.equal(tap(195,494),'Tap the survivor');
+ assert.equal(tap(104,505),'Tap the bulldozer');
+ assert.match(el('dozer-detail').textContent,/Survivor selected/);
+ assert.equal(tap(30,250),'Tap the bulldozer');
+ assert.equal(tap(195,494),'Boarding');
+ assert.equal(tap(195,212),'Boarding');
+ assert.equal(el('dozer-detail').textContent,'Push queued');
+ for(let i=0;i<60;i++)trial.tick(.05);
+ assert.match(el('dozer-state').textContent,/^Pushing/);
+});
+
+test('the operator badge, boots and gold ring work with the check and either side of the dozer ring',t=>{
+ const {el,tap}=openPort(t);
+ for(const [x,y,u,v] of [[104,484,269,512],[104,531,121,512],[85,531,195,448]]){
+  assert.equal(tap(x,y),'Tap the bulldozer');
+  assert.equal(tap(u,v),'Boarding');
+  el('dozer-reset').onclick();
+ }
+});
 
 test('touch-only selection reaches the survivor and taxi once, then maps the stop relative to the play area',t=>{
  const {touches,hits}=setup(t);

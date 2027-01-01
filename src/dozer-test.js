@@ -7,6 +7,7 @@ const {west,east,north,south}=portBounds;
 const el=id=>document.getElementById('dozer-'+id);
 const inside=p=>p.x>=west&&p.x<=east&&p.z>=north&&p.z<=south;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const dozerRadius=zoom=>Math.max(11,zoom*3.2);
 
 export function dozerTest({view,camera,invalidate,target,place,screen,survivorBox,carBox}){
  const hud=el('hud'),action=el('action'),back=el('back'),center=el('focus');
@@ -15,12 +16,27 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
  const person=target('Select dozer operator on map',select);
  const machine=target('Board bulldozer',board);
  const aim=target('Push across the road',()=>send(firstPush));
- function targets(dims){
-  const {w,h}=dims;
-  place(person,phase==='person'&&survivorBox(actors.person,dims),w,h);
-  place(machine,phase==='board'&&carBox(sim.machine,dims),w,h);
+ // Native buttons and touches delivered to the map use the same projection.
+ function targetBox(dims){
+  if(phase==='person')return survivorBox(actors.person,dims);
+  if(phase==='board')return carBox(sim.machine,dims);
+  if(!fresh)return null;
   const [x,y]=screen(firstPush,dims);
-  place(aim,phase==='run'&&fresh&&{left:x-24,right:x+24,top:y-24,bottom:y+24},w,h);
+  return {left:x-24,right:x+24,top:y-24,bottom:y+24};
+ }
+ function targets(dims){
+  const {w,h}=dims,box=targetBox(dims);
+  place(person,phase==='person'&&box,w,h);
+  place(machine,phase==='board'&&box,w,h);
+  place(aim,phase==='run'&&box,w,h);
+ }
+ function hitTarget(dims,x,y){
+  const b=targetBox(dims);
+  if(b&&x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom)return true;
+  // The mint ring extends past the tracks on either side of the machine.
+  if(phase!=='board')return false;
+  const [cx,cy]=screen(sim.pose,dims),r=dozerRadius(dims.cam.zoom);
+  return Math.hypot((x-cx)/(r+7),(y-cy)/(r*.67+7))<=1;
  }
  function update(){
   const p=sim.pose,run=phase==='run',moving=sim.moving||!!queued;
@@ -30,7 +46,7 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
   value('stage','Port  ·  Bulldozer  ·  '+stage);
   let title='Tap the survivor',detail='Look for the yellow hard hat',label='Select survivor';
   if(phase==='board'){
-   title='Tap the bulldozer';detail='Look for the green check';label='Board dozer';
+   title='Tap the bulldozer';detail='Survivor selected · Tap the green check';label='Board dozer';
   }else if(run){
    label=busy?'Stop':'Get out';
    if(walk){
@@ -79,7 +95,11 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
  }
  function tap(x,y){
   const dims=view();
-  if(phase==='run')send(worldAt(dims.cam,x,y,dims.w,dims.h));
+  if(hitTarget(dims,x,y)){
+   if(phase==='person')select();
+   else if(phase==='board')board();
+   else send(firstPush);
+  }else if(phase==='run')send(worldAt(dims.cam,x,y,dims.w,dims.h));
   else set(phase,phase==='person'?'Tap the gold ring or use Select survivor':'Tap the dozer or use Board dozer');
   return true;
  }
@@ -152,7 +172,7 @@ export function dozerTest({view,camera,invalidate,target,place,screen,survivorBo
    if(phase==='person')pin(actors.person,'#ffcf4c','1',1.9);
   }
   if(phase==='board'){
-   ring(p,'#69f3b9',Math.max(11,zoom*3.2));pin(p,'#69f3b9','check',2.9);
+   ring(p,'#69f3b9',dozerRadius(zoom));pin(p,'#69f3b9','check',2.9);
   }
   if(phase!=='run')return;
   if(fresh){
