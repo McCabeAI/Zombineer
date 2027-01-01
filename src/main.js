@@ -1,7 +1,7 @@
 import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
-import {crewPanel} from './crew-panel.js';
+import {workBoard} from './work-board.js';
 import {actors,digInView} from './driver.js';
 import {ridge} from './worksite.js';
 import {ridgeDozer} from './ridge-dozer.js';
@@ -52,7 +52,7 @@ function start(){
    const bar=scaleBar(cam.zoom,w);
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
- const crew=crewPanel({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
+ const crew=workBoard({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
  let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
