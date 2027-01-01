@@ -61,6 +61,7 @@ function start(){
    // Every crew keeps working wherever the camera is, in the tests too.
    const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
    // Crews keep real time even when the phone draws slowly.
+   ridge.watched=digInView(dims);
    const cutting=crew.tick(now),dug=ridge.tick(Math.min(5,passed));
    const worked=ridgeDozer.tick(span)||dug;
    const moving=trial.active&&trial.tick(span)||cutting||worked&&digInView(dims);

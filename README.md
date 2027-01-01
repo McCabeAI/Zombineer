@@ -12,6 +12,10 @@ At Camp, choose **Terrain editor** to try a dig at Iron Ridge. **Dig** starts se
 
 Choose **Smooth** and drag across a step in either direction. The crew trims high spots to meet the existing depths. On level ground, drag from the shallow end toward the selected depth. A longer stroke makes a gentler ramp. Check the arrow and end depths, then tap **Start grade**. This pass only cuts soil. It cannot fill a low spot.
 
+Choose **Raise** to bring ground up. **Level** fills a hole or ditch back to the original surface. 1, 2, 3 and 5 feet build a bank or wall that high. Draw the shape and lift your finger. The crew finds the dirt, using loose piles first, and the green **Dirt from here** handle moves the spot. The card then shows the weight, the time and the tools, and what the next best tool would take. Nothing moves until you tap **Start work**. No dirt is made: every pound comes out of the ground or a pile. Loose dirt leans at about 35 degrees, so a tall wall has a wide foot.
+
+The crew tries the job with the bulldozer on a copy of the ground first. It usually wins on holes and wide areas. Narrow or tall walls go to the excavator, because a wide blade would bury the ground around them. A character walks to the machine, climbs in, does the work and parks it. Long jobs warn you before you start.
+
 Drag the green **Move pile** handle to choose another spot. After **New dig**, mark the next cut and drag its handle onto the first mound until it says **Stack here**. Check the combined weight and footprint. Leave room for the pile to spread clear of the cut.
 
 The estimate includes the weight, carrying distance and time to prepare the equipment. **All tools** lets the crew compare the excavator, shovels and hands. To test a shortage, choose **Shovels** or **No tools**. The two workers make smaller trips by hand. One operator handles the excavator. The trial uses provisional work rates and a separate equipment supply from the regional vehicle settings.
@@ -30,7 +34,7 @@ Go anywhere else on the map and the work carries on. **See crew** takes you back
 
 ## Iron Ridge bulldozer
 
-In the terrain editor, tap **Drive bulldozer**. Tap the survivor, the bulldozer, then the ground. On the flat it handles exactly like the **Dozer test** at the port. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.
+The crew drives the bulldozer for **Raise** jobs. To do something by hand, tap **Drive bulldozer** in the terrain editor. It is unavailable while the crew is using it. Tap the survivor, the bulldozer, then the ground. On the flat it handles exactly like the **Dozer test** at the port. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.
 
 ## Iron Ridge excavator test
 
@@ -140,6 +144,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
 - `src/world-save.js` stores the ground the player has changed and the jobs in progress. `src/worksite.js` runs the Iron Ridge crew on or off screen. See [the save format](docs/world-save.md).
 - `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/blade.js` is its blade and `src/dozer-model.js` raises and lowers it on screen. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
+- `src/raise.js` plans raised ground, finds the dirt and rehearses the bulldozer for the time estimate. `src/dozer-plan.js` picks each pass from the ground as it is, `src/operator.js` is the character at the controls and `src/glide.js` is the bulldozer without 3D physics, for work off screen and at high speed. `src/crew-walk.js` walks the operator to and from the machine.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

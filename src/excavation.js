@@ -12,7 +12,7 @@ function reachable(p){
 
 // One job moves a bucket, never a copy of a pile. Retain the load while
 // waiting for a destination, then account for each batch until it lands.
-export function excavation(soil=createSoil(),take=null){
+export function excavation(soil=createSoil(),take=null,drop=null){
  const state={soil,phase:'idle',arm:{...rest},bucket:0,air:0,fall:[],last:null,repeat:false,
   from:null,to:null,stopped:false,notice:'',scoop,send,advance,again};
  let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload;
@@ -100,7 +100,7 @@ export function excavation(soil=createSoil(),take=null){
    if(i>=released)released++;
    if(t>=fall){
     if(i>=landed){
-     soil.dump(state.to.x,state.to.z,kg);landed++;
+     (drop??soil.dump)(state.to.x,state.to.z,kg);landed++;
     }
    }else for(let j=0;j<4;j++){
     const a=i*2.4+j*1.57,r=.11+t*(.18+.13*j);

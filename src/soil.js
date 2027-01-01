@@ -70,6 +70,16 @@ export function createSoil(saved=null){
   return Number.isFinite(limitKg)&&limitKg>0?column(x,z,depth,limitKg):0;
  }
 
+ // Raise one node to a level with loose soil. Returns the weight it took.
+ function fillTo(x,z,level,limitKg=Infinity){
+  if(![x,z,level].every(Number.isFinite)||!(limitKg>0)||Math.abs(x)>=half*step||Math.abs(z)>=half*step)return 0;
+  const n=index(Math.round(x/step),Math.round(z/step));
+  if(!open[n])return 0;
+  const kg=Math.min(limitKg,(level-fill[n]+cut[n])*area*loose);
+  if(!(kg>0))return 0;
+  fill[n]+=kg/(area*loose);looseKg+=kg;revision++;return kg;
+ }
+
  // A tap near the toe of a heap selects its connected mass. A bucket can
  // only take material near the teeth, even if two heaps have run together.
  function pile(x,z){
@@ -209,7 +219,7 @@ export function createSoil(saved=null){
   settle();revision++;
   return kg;
  }
- return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,fillTo,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,ahead,
   get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

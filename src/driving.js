@@ -187,9 +187,9 @@ export function drivingTest(view,camera,invalidate){
  const driveRidge=el('earth-drive');
  driveRidge.onclick=async()=>{
   driveRidge.disabled=true;
-  try{await ridgeDozer.bring();if(trial===editor)swap(haul,'Iron Ridge bulldozer')}
+  try{await ridgeDozer.bring();if(trial===editor&&!ridgeDozer.busy)swap(haul,'Iron Ridge bulldozer')}
   catch(err){console.warn(err);if(trial===editor)editor.say('This browser can’t run the bulldozer')}
-  driveRidge.disabled=false;
+  driveRidge.disabled=ridgeDozer.busy;
  };
  el('ridge-dig').onclick=()=>swap(editor,'Terrain editor');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');

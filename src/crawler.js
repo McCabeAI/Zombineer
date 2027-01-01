@@ -38,12 +38,12 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
  let stale=0;
  let goal=null,reverse=false,acc=0,best=Infinity,idle=0,still=0,throttle=0,quiet=0,asleep=false;
 
- function order(point,back=false){
+ function order(point,back=false,forward=false){
   goal=point;best=Infinity;idle=still=quiet=0;asleep=false;pose.stuck=pose.blocked=pose.heavy=false;reverse=back;
   if(!point)return;
   body.wakeUp();
   const a=Math.atan2(point.x-pose.x,point.z-pose.z)-pose.yaw;
-  if(Math.cos(a)<-.75)reverse=true;
+  if(!forward&&Math.cos(a)<-.75)reverse=true;
  }
  // Back straight out the way the machine points, whatever the slope.
  function backup(d=5){order({x:pose.x-d*Math.sin(pose.yaw),z:pose.z-d*Math.cos(pose.yaw)},true)}

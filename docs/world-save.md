@@ -17,6 +17,7 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `work/<id>` is plain data that is enough to carry on a job. It is written together with the ground at the end of each whole step, in one transaction.
 - Jobs advance from the main loop whether or not they are on screen. The renderer only reads the result.
 - Work pauses while the game is closed and resumes from the last whole step. A step that was under way is redone, so soil is never lost or doubled.
+- A raise job also keeps its finished `level` in metres and its `source`: the pits it takes dirt from and how far they have been opened up. The next bulldozer pass is worked out from the ground, so no route or half-finished pass is stored.
 
 ## Trees and logs
 

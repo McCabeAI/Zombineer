@@ -5,6 +5,7 @@ import {x,z,bounds} from './dig-site.js';
 import {ridge,speeds} from './worksite.js';
 import {ridgeDozer} from './ridge-dozer.js';
 import {depths,cellsFor,paint,planDig,outline} from './earthwork.js';
+import {levels,planRaise,rehearse} from './raise.js';
 import {smoothPass} from './grading.js';
 import {bankTarget} from './bank.js';
 import {drawPlan} from './terrain-overlay.js';
@@ -14,7 +15,9 @@ const duration=m=>m<60?Math.ceil(m)+' min':(m/60).toFixed(1)+' h';
 export function terrainEditor({view,camera,screen,invalidate}){
  const hud=document.getElementById('terrain-hud'),leave=document.getElementById('leave-drive');
  const kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
- let site,phase,cells,edges,bank,ramp,stroke,handle,plan,job,mode,ft,notice,dirty,asking=false;
+ let site,phase,cells,edges,bank,ramp,stroke,handle,plan,job,mode,ft,high,notice,dirty,asking=false;
+ // Raise keeps its own marks, so the eraser works on either kind.
+ let raising=false,trial=null;
  let undo=[],choices=[];
  function focus(){
   const {w,h}=view(),short=h<=540;
@@ -31,6 +34,8 @@ export function terrainEditor({view,camera,screen,invalidate}){
   const value=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s};
   if(hud.dataset.phase!==phase)hud.dataset.phase=phase;
   let message,info;
+  // A character has it. Stop the job to take it over.
+  const drive=el('drive');drive.disabled=ridgeDozer.busy;value('drive',ridgeDozer.busy?'Crew is driving':'Drive bulldozer');
   if(asking){
    message='Delete all the digging here?';info='Every cut and pile at Iron Ridge goes back to flat ground.';
    run.disabled=clearButton.disabled=false;
@@ -41,8 +46,17 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(planning){
    const area=Math.round(cells.size*feet(site.soil.step)**2);
    message=notice||(plan.crew?area+' ft²  ·  '+pounds(plan.kg)+'  ·  '+duration(plan.crew.minutes):plan.error);
-   info=plan.crew?plan.crew.name+'  ·  '+plan.crew.workers+(plan.crew.workers===1?' operator':' workers')+'  ·  Drag the green pile':
+   info=plan.crew?'Tools: '+plan.crew.name.toLowerCase().replace('hands','bare hands')+'  ·  '+plan.crew.workers+(plan.crew.workers===1?' operator':' workers')+'  ·  Drag the green pile':
     cells.size?'Change the depth or edit your marks.':'Drag to mark a cut. Use two fingers to pan.';
+   if(raising){
+    if(!cells.size){message=notice||'Drag where the ground should go up';info=ft?'The crew finds the dirt. Level fills a hole.':'Fills holes and ditches back to level ground.'}
+    else if(plan.checking){message='Working out the job…';info=area+' ft²  ·  '+pounds(plan.total)+' of dirt'}
+    else if(plan.crew){
+     const {name,workers,touch}=plan.crew,other=plan.options.find(o=>o.name!==name);
+     info='Tools: '+name.toLowerCase().replace('hands','bare hands')+(touch?', then excavator':'')+'  ·  '+workers+(workers===1?' operator':' workers')+
+      (other?'  ·  '+other.name+': '+duration(other.minutes):'');
+    }
+   }
    if(mode==='smooth'&&!cells.size){
     message=notice||'Drag across a step to smooth it';
     info='On flat ground drag downhill to '+ft+' ft.';
@@ -50,21 +64,26 @@ export function terrainEditor({view,camera,screen,invalidate}){
    if(plan.crew&&plan.stackedKg)info=plan.crew.name+'  ·  '+pounds(plan.kg+plan.stackedKg)+' in combined pile';
    if(plan.error&&plan.to)info='Drag the red marker to another spot.';
    if(mode==='erase'&&!notice)info='Drag over the gold marks to erase.';
-   for(const [d,b] of choices)b.setAttribute('aria-pressed',String(d===ft));
-   for(const id of ['dig','smooth','erase'])el(id).setAttribute('aria-pressed',String(mode===id));
+   const row=raising?levels:depths;
+   choices.forEach((b,i)=>{
+    const d=row[i],text=d?d+' ft':'Level';if(b.textContent!==text)b.textContent=text;
+    b.style.setProperty('--cut',(5+d*2)+'px');b.setAttribute('aria-pressed',String(d===ft));
+   });
+   choices[0].parentNode.toggleAttribute('data-up',raising);
+   for(const id of ['dig','raise','smooth','erase'])el(id).setAttribute('aria-pressed',String(mode===id));
    undoButton.disabled=!undo.length;
-   run.disabled=!plan.crew||!!stroke;
+   run.disabled=!plan.crew||!!stroke||!!plan.checking;
    clearButton.disabled=!cells.size&&site.soil.revision===0;
-   value('run',plan.graded?'Start grade':'Start dig');value('clear',cells.size?'Clear':'Reset');
+   value('run',raising?'Start work':plan.graded?'Start grade':'Start dig');value('clear',cells.size?'Clear':'Reset');
   }else{
    const done=phase==='done',pct=Math.min(.99,job.moved/plan.kg);
-   message=done?job.note||(job.stopped?'Work stopped':plan.graded?'Grade complete':'Dig complete'):job.stopped?'Finishing this load':plan.crew.name+'  ·  '+(plan.graded?'Grading':plan.ft+' ft')+'  ·  '+Math.floor(100*pct)+'%';
+   message=done?job.note||(job.stopped?'Work stopped':plan.raise?(plan.ft?'Ground raised':'Hole filled'):plan.graded?'Grade complete':'Dig complete'):job.stopped?'Finishing this load':(job.touching?'Excavator':plan.crew.name)+'  ·  '+(plan.raise?(plan.ft?'Raising '+plan.ft+' ft':'Filling'):plan.graded?'Grading':plan.ft+' ft')+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
-    job.moved>=plan.kg?'Checking final depth':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
+    ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking final '+(plan.raise?'height':'depth'):pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;
-   value('speed',speeds[ridge.speed]+'×');value('run',done?'New dig':'Stop');value('clear',done?'Reset':'Pause');
+   value('speed',speeds[ridge.speed]+'×');value('run',done?(plan.raise?'New job':'New dig'):'Stop');value('clear',done?'Reset':'Pause');
   }
   if(planning&&plan.crew?.minutes>=480&&!notice)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
   if(working&&job.paused){message='Paused';value('clear','Resume')}
@@ -75,6 +94,18 @@ export function terrainEditor({view,camera,screen,invalidate}){
  function refresh(note=''){
   dirty=true;notice=note;asking=false;
   edges=outline(cells,site.soil.step);
+  trial=null;
+  if(raising){
+   // Under the finger only the marks move. The crew plans once it lifts.
+   if(stroke){
+    if(stroke.moving)plan={...plan,to:bank,error:'',crew:null,source:{...plan.source,pits:[{...plan.source.pits[0],...bank}]}};
+    else plan={raise:true,level:ft*.3048,points:[],kg:0,error:'Lift your finger when it’s right'};
+    return update();
+   }
+   plan=planRaise(site.soil,cells,ft,bank,kit.value,p=>ridgeDozer.here&&ridgeDozer.overlaps(p));
+   if(!plan.error&&plan.points.some(p=>ridgeDozer.overlaps(p)))Object.assign(plan,{error:'The bulldozer is parked there. Move it first.',crew:null});
+   return update();
+  }
   plan=planDig(site.soil,cells,ft,bank,kit.value);
   // Nobody digs under a parked machine or buries it.
   if(!plan.error&&(plan.points.some(p=>ridgeDozer.overlaps(p))||ridgeDozer.overlaps(plan.to,plan.radius*.8)))
@@ -83,18 +114,18 @@ export function terrainEditor({view,camera,screen,invalidate}){
  }
  function newDig(){
   phase='plan';ridge.job=ridge.plan=null;job=stroke=bank=ramp=handle=null;
-  mode='dig';cells=new Map();undo=[];refresh();
+  mode=raising?'raise':'dig';cells=new Map();undo=[];refresh();
  }
  // Pick up whatever the crew is doing, or did while nobody was looking.
  function open(){
   asking=false;
   if(!choices.length){
    const row=hud.querySelector('.earth-depths');
-   choices=depths.map(d=>{
+   choices=depths.map((_,i)=>{
     const b=document.createElement('button');
-    b.textContent=d+' ft';b.style.setProperty('--cut',(5+d*2)+'px');
     b.onclick=()=>{
-     if(mode!=='smooth')mode='dig';
+     const d=(raising?levels:depths)[i];
+     if(mode!=='smooth')mode=raising?'raise':'dig';
      if(mode==='smooth'&&ramp?.base){
       const {a,b,base}=ramp;
       const revised=new Map(base);
@@ -105,15 +136,15 @@ export function terrainEditor({view,camera,screen,invalidate}){
      ft=d;
      refresh();
     };
-    row.append(b);return [d,b];
+    row.append(b);return b;
    });
   }
   hud.hidden=false;leave.textContent='Exit editor ×';
   actors.moved.clear();actors.person=null;
   site=actors.dig=ridge.site;
-  ft=3;kit.value='all';
+  ft=3;high=1;raising=false;trial=null;kit.value='all';
   if(ridge.job){
-   ({job,plan}=ridge);phase=job.done?'done':'work';ft=plan.ft;
+   ({job,plan}=ridge);phase=job.done?'done':'work';ft=plan.ft;raising=!!plan.raise;
    mode='dig';undo=[];stroke=bank=ramp=handle=null;notice='';dirty=true;
    cells=cellsFor(plan.points,site.soil.step);
    edges=outline(cells,site.soil.step);update();
@@ -127,11 +158,14 @@ export function terrainEditor({view,camera,screen,invalidate}){
  }
  function clear(){
   hud.hidden=true;leave.textContent='Exit test ×';
-  asking=false;site=stroke=job=plan=handle=cells=edges=ramp=null;undo=[];phase=null;
+  asking=false;site=stroke=job=plan=handle=cells=edges=ramp=trial=null;undo=[];phase=null;
  }
- const remember=()=>({cells:new Map(cells),bank,ramp});
+ const remember=()=>({cells:new Map(cells),bank,ramp,raising});
+ // Digging and raising are different jobs, so the marks start over.
+ function swapKind(up){raising=up;[ft,high]=[high,ft]}
  function restore(previous){
   cells=previous.cells;bank=previous.bank;ramp=previous.ramp;
+  if(previous.raising!==raising)swapKind(previous.raising);
   refresh();
  }
  function point(u,v){
@@ -142,7 +176,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(!stroke)return;
   const p=point(u,v);
   if(stroke.moving){
-   bank=bankTarget(site.soil,{x:p.x+stroke.dx,z:p.z+stroke.dz});
+   bank=raising?{x:p.x+stroke.dx,z:p.z+stroke.dz}:bankTarget(site.soil,{x:p.x+stroke.dx,z:p.z+stroke.dz});
    stroke.changed=true;
   }else if(stroke.smoothing){
    // Each move replaces the draft segment. Only finger-up commits it.
@@ -179,8 +213,9 @@ export function terrainEditor({view,camera,screen,invalidate}){
    const {changed,moving,before,note}=stroke;
    stroke=null;
    if(!changed){
-    restore(before);return refresh(note||(mode==='erase'?'Drag over the gold marks':'Stay between the dashed rings'));
+    restore(before);if(moving)return refresh();return refresh(note||(mode==='erase'?'Drag over the gold marks':'Stay between the dashed rings'));
    }
+   refresh();
    if(moving&&plan.error){
     const error=plan.error;
     restore(before);return refresh(error);
@@ -196,14 +231,20 @@ export function terrainEditor({view,camera,screen,invalidate}){
  };
  el('focus').onclick=focus;
  undoButton.onclick=()=>{if(undo.length)restore(undo.pop())};
- for(const tool of ['dig','smooth','erase'])el(tool).onclick=()=>{mode=tool;refresh()};
+ for(const tool of ['dig','raise','smooth','erase'])el(tool).onclick=()=>{
+  if(tool!=='erase'&&raising!==(tool==='raise')){
+   if(cells.size){undo.push(remember());if(undo.length>32)undo.shift()}
+   cells=new Map();bank=ramp=null;swapKind(!raising);
+  }
+  mode=tool;refresh();
+ };
  kit.onchange=()=>refresh();
  clearButton.onclick=()=>{
   if(asking){asking=false;update();return}
   if(phase==='work'){ridge.pause();update();return}
   if(phase==='plan'&&cells.size){
    undo.push(remember());if(undo.length>32)undo.shift();
-   cells=new Map();bank=ramp=null;mode='dig';refresh();return;
+   cells=new Map();bank=ramp=null;mode=raising?'raise':'dig';refresh();return;
   }
   asking=true;update();
  };
@@ -213,19 +254,26 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(phase==='done')return newDig();
   if(phase==='work')ridge.stop();
   else{
-   if(!plan.crew||stroke)return;
+   if(!plan.crew||stroke||plan.checking)return;
    plan.ft=ft;ridge.begin(plan);job=ridge.job;phase='work';
   }
   dirty=true;update();
  };
  function tick(dt){
   const changed=dirty;dirty=false;
+  // Rehearse the job a little each frame, so the phone never stalls on it.
+  if(phase==='plan'&&plan.checking&&!stroke&&!asking){
+   trial??=rehearse(site.soil,plan,ridgeDozer.spot??ridge.rig.yard.home,ridge.rig.yard);
+   const since=performance.now();
+   while(performance.now()-since<9)if(trial.advance(1)){trial=null;update();break}
+   return true;
+  }
   if(phase!=='work'||job.paused)return changed;
   if(job.done)phase='done';
   update();return true;
  }
  function draw(g,dims){
-  handle=drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,ramp});
+  handle=drawPlan(g,dims,site,screen,{raising,plan,cells,edges,phase,stroke,job,ramp});
  }
  return {stroke:brush,open,say:refresh,reset,clear,draw,tick,bound,bounds,detach(){},tap(){return true}};
 }
