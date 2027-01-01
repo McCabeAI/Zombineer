@@ -4,6 +4,7 @@ import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
 import {wreckMotion} from './crash.js';
 import {skidEffects} from './skid-effects.js';
+import {terrainEditor} from './terrain-editor.js';
 import {digTest} from './dig-test.js';
 import {dozerTest} from './dozer-test.js';
 import {actors} from './driver.js';
@@ -69,7 +70,7 @@ export function drivingTest(view,camera,invalidate){
   return button;
  }
  const common={view,camera,invalidate,target,place,screen,survivorBox,carBox};
- const port=dozerTest(common),mine=digTest(common);
+ const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common);
  let trial;
  const survivor=target('Select survivor on map',selectSurvivor);
  const handles=cars.filter(canRun).map(car=>[car,target('Board '+labels[car.type].toLowerCase(),()=>{
@@ -172,6 +173,7 @@ export function drivingTest(view,camera,invalidate){
  }
  el('test-drive').onclick=()=>enter(null,'Eastport driving test','Eastport streets');
  el('test-dozer').onclick=()=>enter(port,'Port bulldozer test','Port approach');
+ el('terrain').onclick=()=>enter(editor,'Terrain editor','Iron Ridge worksite');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');
  el('leave-drive').onclick=()=>{
   trial?.clear();trial=null;
@@ -366,5 +368,5 @@ export function drivingTest(view,camera,invalidate){
   if(chosen&&phase!=='impact'&&!(phase==='driving'&&Math.abs(ride.pose.skid)>.16))ring(pose(chosen),phase==='crashed'?'#ff7459':mint,Math.max(8,s*2.5));
   if(goal&&phase!=='arrived')pin(phase==='driving'?ride.end:goal,gold,'flag',0);
  }
- return {field,get active(){return !section.hidden},bound,tap,tick,draw,detach(){if(trial)return trial.detach();following=false;status()}};
+ return {field,get stroke(){return trial?.stroke},get active(){return !section.hidden},bound,tap,tick,draw,detach(){if(trial)return trial.detach();following=false;status()}};
 }

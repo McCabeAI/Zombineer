@@ -1,23 +1,17 @@
 import {pounds} from './units.js';
 import {RISE,clamp} from './camera.js';
 import {actors} from './driver.js';
-import {fleet} from './fleet.js';
-import {createDigger} from './digger.js';
+import {digSite,x,z,bounds} from './dig-site.js';
 import {excavation} from './excavation.js';
 import {digGuides,location,pickSoil,suggestion} from './dig-field.js';
 
 const el=id=>document.getElementById('dig-'+id);
-const rig=fleet.vehicles.find(p=>p.area==='mine'&&p.type==='excavator');
-const hidden=new Set([rig,...fleet.jobs.filter(p=>p.machine===rig)]);
-// Move the test machine clear of the parked hauler without editing the fleet.
-const x=rig.x+10.5,z=rig.z+3.6;
-const bounds={west:x-60,east:x+60,north:z-60,south:z+60};
 const stages={aim:'Reaching',cut:'Digging',lift:'Lifting',swing:'Swinging',tip:'Dumping',park:'Bucket clear'};
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 export function digTest({view,camera,invalidate,target,place,screen,survivorBox}){
  const hud=el('hud'),action=el('action');
- let phase,walk,dirty,site,job,notice,rigging;
+ let phase,walk,dirty,site,job,notice;
  const select=()=>{if(phase==='person')set('board')};
  const board=()=>{if(phase==='board'){walk=.88;set('work')}};
  const operator=target('Select excavator operator on map',select);
@@ -108,13 +102,13 @@ export function digTest({view,camera,invalidate,target,place,screen,survivorBox}
  }
  function clear(){
   hud.hidden=operator.hidden=machine.hidden=cut.hidden=drop.hidden=true;
-  actors.dig=actors.person=site=job=rigging=null;
+  actors.dig=actors.person=site=job=null;
  }
  function reset(){
   clear();hud.hidden=false;walk=0;
-  job=excavation();rigging=createDigger(x,z);
-  const clods=Array.from({length:16},()=>({type:'digClod',variant:0,scale:0,yaw:0,footprint:[.21,.21,0]}));
-  site=actors.dig={x,z,job,hidden,soil:job.soil,parts:[...rigging.parts,...clods],clods};
+  job=excavation();
+  site=actors.dig=digSite(job.soil);
+  site.job=job;
   actors.person={x:x+3.6,z:z+3.2,yaw:-1.9,step:0};
   actors.moved.clear();invalidate();focus();set('person');
  }
@@ -130,12 +124,7 @@ export function digTest({view,camera,invalidate,target,place,screen,survivorBox}
    Object.assign(actors.person,{x:x+3.6-2.16*t,z:z+3.2-2.5*t,step:6*t,yaw:-2.43});
    if(!walk)actors.person=null;
   }else job.advance(dt);
-  rigging.pose({...job.arm,kg:job.bucket});
-  site.clods.forEach((p,i)=>{
-   const clod=job.fall[i];
-   if(clod)Object.assign(p,clod,location(site,clod),{depth:z+clod.z+.7});
-   else p.scale=0;
-  });
+  site.pose(job);
   update();return true;
  }
  function draw(g,dims,ring,pin){

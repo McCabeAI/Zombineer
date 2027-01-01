@@ -3,6 +3,7 @@
 export const BUCKET_KG=1500,REACH_MIN=3.2,REACH_MAX=7.25;
 const size=81,step=.25,half=(size-1)/2,area=step*step;
 const native=1650,loose=1300,maxDepth=2.25;
+export {native as NATIVE_DENSITY,loose as LOOSE_DENSITY};
 const offsets=[1,-1,size,-size,size+1,size-1,1-size,-size-1];
 const slope=offsets.map((_,n)=>step*.7*(n<4?1:Math.SQRT2));
 function reachable(x,z){
@@ -27,6 +28,39 @@ export function createSoil(){
  const cut=new Float64Array(size*size),fill=new Float64Array(size*size);
  const height=(x,z)=>sample(fill,x,z)-sample(cut,x,z);
  let revision=0,dugKg=0,looseKg=0;
+
+ // A marked node has an absolute target below the original ground. A
+ // shallower target in a backfilled trench leaves part of the fill intact.
+ function column(x,z,depth,limit){
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(depth)||
+     depth<0||depth>maxDepth||!Number.isInteger(x/step)||!Number.isInteger(z/step)||!reachable(x,z))return 0;
+  const n=index(x/step,z/step);
+  const keep=Math.max(0,cut[n]-depth);
+  const top=Math.max(0,fill[n]-keep)*area*loose;
+  const base=Math.max(0,depth-cut[n])*area*native;
+  const available=top+base;
+  if(limit===undefined||!available)return available;
+
+  // Take loose soil first. Set completed layers exactly to grade so a
+  // second pass over the same cells never collects rounding residue.
+  const kg=Math.min(limit,available);
+  const skim=Math.min(top,kg),dig=kg-skim;
+  if(skim){
+   fill[n]=skim===top?keep:fill[n]-skim/(area*loose);
+   looseKg=Math.max(0,looseKg-skim);
+  }
+  if(dig){
+   cut[n]=kg===available?depth:cut[n]+dig/(area*native);
+   dugKg+=dig;
+  }
+  // The next dump settles the whole batch, independent of node order.
+  revision++;
+  return kg;
+ }
+ function quoteCut(x,z,depth){return column(x,z,depth)}
+ function cutTo(x,z,depth,limitKg){
+  return Number.isFinite(limitKg)&&limitKg>0?column(x,z,depth,limitKg):0;
+ }
 
  // A tap near the toe of a heap selects its connected mass. A bucket can
  // only take material near the teeth, even if two heaps have run together.
@@ -119,7 +153,7 @@ export function createSoil(){
   settle();revision++;
   return kg;
  }
- return {size,step,height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,quoteCut,cutTo,height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,
   get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

@@ -102,7 +102,7 @@ export function bindSurface(surface,controls,driving=false){
 }
 export function controller(canvas,update,hit=()=>null,trial=null){
  let w=innerWidth,h=innerHeight;
- let place='camp',cam=preset(place,w,h),base,animation,lastTap,travel=0;
+ let place='camp',cam=preset(place,w,h),base,animation,lastTap,stroke,travel=0;
  const held=new Map(),keys=new Set();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const position=()=>fingers([...held.values()]);
@@ -113,6 +113,15 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    cam=inside(trial?.active?trial.bound(next,w,h):next,w,h);update(cam,place,w,h,travel);
  }
  function cancel(){place=null;animation=null;}
+ function cancelStroke(){
+   const draft=stroke;
+   stroke=null;
+   draft?.cancel();
+ }
+ function release(){
+   held.clear();lastTap=null;
+   cancelStroke();
+ }
  function reset(){
    if(held.size)base={cam,at:position()};
    travel=held.size>1?50:0;
@@ -124,10 +133,11 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    animation={next,start:cam,time:performance.now(),duration,via:arc?Math.min(peak,cam.zoom,next.zoom):null};
  }
  function go(key){
-   held.clear();place=key;
+   release();place=key;
    fly(preset(key,w,h),920,true);
  }
  function zoom(f,x=w/2,y=h/2){
+   if(stroke)release();
    if(trial?.active)trial.detach();
    const target=(animation?.wheel?animation.next:cam).zoom*f;
    cancel();
@@ -136,15 +146,25 @@ export function controller(canvas,update,hit=()=>null,trial=null){
  }
  const pointAt=e=>trial?.active&&trial.field?surfacePoint(trial.field,e,w,h):{x:e.clientX,y:e.clientY};
  function down(e){
-   if(held.size>=2)return;
+   if(held.has(e.pointerId))return;
    const button=trial?.active&&e.target?.tagName==='BUTTON'?e.target:null;
-   held.set(e.pointerId,{...pointAt(e),button});
-   if(held.size>1)lastTap=null;
+   const p=pointAt(e);
+   held.set(e.pointerId,{...p,button});
    animation=null;reset();
+   // Only a fresh first contact can paint. Keep all fingers tracked until
+   // release so lifting one after a pinch never starts a stroke or tap.
+   if(held.size>1){
+    lastTap=null;cancelStroke();
+   }else if(trial?.active&&!button){
+    const tool=trial.stroke;
+    if(tool?.begin(p.x,p.y)){stroke=tool;lastTap=null}
+   }
  }
  function move(e){
    if(!held.has(e.pointerId))return;
-   Object.assign(held.get(e.pointerId),pointAt(e));
+   const p=pointAt(e);
+   Object.assign(held.get(e.pointerId),p);
+   if(stroke)return stroke.move(p.x,p.y);
    const pt=position();
    travel=Math.max(travel,Math.hypot(pt.x-base.at.x,pt.y-base.at.y));
    if(driveTouch(e)?travel>=14:travel>2){
@@ -154,6 +174,12 @@ export function controller(canvas,update,hit=()=>null,trial=null){
  }
  function end(e){
    if(!held.has(e.pointerId))return;
+   if(stroke){
+    if(e.type!=='pointerup')return release();
+    const tool=stroke,at=pointAt(e);
+    held.delete(e.pointerId);stroke=null;
+    return tool.end(at.x,at.y);
+   }
    const touch=driveTouch(e),point=touch?base.at:held.get(e.pointerId),at=pointAt(e);
    const canTap=held.size===1&&e.type==='pointerup'&&
      (touch?Math.max(travel,Math.hypot(at.x-point.x,at.y-point.y))<14:travel<5);
@@ -185,7 +211,7 @@ export function controller(canvas,update,hit=()=>null,trial=null){
  window.addEventListener('resize',()=>{
    const ratio=cam.zoom/limits(w,h).home;
    w=innerWidth;h=innerHeight;
-   animation=null;held.clear();
+   animation=null;release();
    const {min,max,home}=limits(w,h);
    apply(place?preset(place,w,h):{...cam,zoom:clamp(ratio*home,min,max)});
  });
@@ -199,7 +225,7 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    if(e.key==='Home')go('camp');
  });
  window.addEventListener('keyup',e=>keys.delete(e.key));
- window.addEventListener('blur',()=>{keys.clear();held.clear()});
+ window.addEventListener('blur',()=>{keys.clear();release()});
  for(const b of document.querySelectorAll('[data-place]'))b.onclick=()=>go(b.dataset.place);
  for(const b of document.querySelectorAll('[data-scale]'))b.onclick=()=>{
    let factor=+b.dataset.scale;
@@ -217,7 +243,7 @@ export function controller(canvas,update,hit=()=>null,trial=null){
  apply(cam);
  function cycle(now,dt){
   if(keys.size&&document.querySelector('dialog[open]'))keys.clear();
-  if(keys.size){
+  if(keys.size&&!stroke){
    if(trial?.active)trial.detach();
    cancel();const s=dt*390/cam.zoom;
    apply({...cam,x:cam.x+s*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
@@ -237,7 +263,7 @@ export function controller(canvas,update,hit=()=>null,trial=null){
   if(u>=1)animation=null;
  }
  cycle.frame=(next,where=null)=>{
-   cancel();place=where;held.clear();keys.clear();lastTap=null;
+   cancel();place=where;keys.clear();release();
    apply(next);
  };
  cycle.follow=next=>{if(!held.size&&!animation&&!keys.size)apply(next)};

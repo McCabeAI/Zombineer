@@ -6,6 +6,14 @@ Start at a bend in the river. Tap **Region** to see the road to the coast. Tap a
 
 This build tests scenery, scale and camera controls. The regional route is about 75 miles long. The map estimates three days on foot at 3.1 mph for eight hours a day, or four hours by truck at about 19 mph.
 
+## Terrain editor
+
+At Camp, choose **Terrain editor** to try a dig at Iron Ridge. **Dig** starts selected. Choose 1, 2, 3, 5 or 7 feet below the original surface. Drag one finger between the dashed rings to mark a cut in gold. Keep painting to widen it. **Erase** trims a mark and the curved arrow undoes the last stroke or pile move. Pan with two fingers, pinch to zoom and tap the crosshair to recenter.
+
+Drag the green **Move pile** handle to choose another spot. Keep the projected footprint clear of the cut. The estimate includes the weight, carrying distance and time to prepare the equipment. **All tools** lets the crew compare the excavator, shovels and hands. To test a shortage, choose **Shovels** or **No tools**. The two workers make smaller trips by hand. One operator handles the excavator. The trial uses provisional work rates and a separate equipment supply from the regional vehicle settings.
+
+Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** holds the job. **Stop** finishes the current load. A large job may need several smaller cuts so each pile has room. The crew checks for loose soil that slides back into the cut. A new dig retains the previous terrain, and marking an existing pile moves its soil before cutting the ground below. **Reset**, exiting the editor and reloading the page discard the worksite.
+
 ## Iron Ridge excavator test
 
 Choose **Dig test** at Camp. Tap the survivor, the excavator, the gold dig target and the mint drop target. You can tap any ground between the dashed lines instead. The operator will hold a loaded bucket until you choose a spot. Tap **Repeat** to build a bigger pile. **Stop repeat** finishes the current bucket.

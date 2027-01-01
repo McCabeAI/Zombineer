@@ -12,6 +12,13 @@
  <canvas aria-label="River valley. Drag to pan and pinch or scroll to zoom. Tap a place on the region map or double-tap open ground. Use arrow keys to pan, plus and minus to zoom."></canvas>
  <header><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#f8ac32" stroke="#4b2f26" stroke-width="2.6" stroke-linejoin="round"><path d="M25 2h14l2 8 4 2 8-4 7 11-5 6 1 5 7 4-4 13-9-1-4 4-1 8-13 4-4-7-6-1-7 4-9-9 4-8-2-5-7-3 1-13 9-2 3-5-1-7z"/><circle fill="#2b5050" cx="32" cy="31" r="20"/></g><path fill="#fff0bd" d="M22 19h23l-1 5-16 15h13l-1 5H18l1-6 16-14H21z"/></svg><h1>Zombineer</h1></header>
  <canvas id="condition-marks" hidden aria-hidden="true"></canvas>
+ <button id="terrain" aria-controls="terrain-hud">
+  <svg viewBox="0 0 32 32" aria-hidden="true">
+   <path fill="#90d893" d="M1 23 11 8l6 9 5-6 9 12-14 5Z"/>
+   <path fill="#d4944c" d="M1 23h13l7-3 10 3v4l-14 4-16-4Z"/>
+   <path fill="#fff9c1" d="m8 13 3-5 4 7-4-2-2 2Z"/>
+  </svg>Terrain editor
+ </button>
  <button id="vehicles" aria-haspopup="dialog" aria-controls="conditions">
   <svg viewBox="0 0 36 29" aria-hidden="true">
    <path fill="#e68e32" d="M2 6h17v16H2z"/><path fill="#ffce62" d="M19 3h9l6 10v9H19z"/>
@@ -32,6 +39,44 @@
  <section id="drive-test" aria-label="Eastport driving test" hidden>
   <div id="drive-field" role="group" aria-label="Eastport streets"></div>
   <button id="leave-drive">Exit test ×</button>
+  <div id="terrain-hud" hidden>
+   <div class="earth-title">
+    <small>IRON RIDGE</small>
+    <strong>Terrain editor</strong>
+   </div>
+   <section class="earth-card" aria-label="Dig plan">
+    <div class="earth-mode">
+     <div class="earth-tools">
+      <button id="earth-dig" aria-pressed="true">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l6 6-2 2-6 1 1-7ZM7 16l10-10m-2-2 3-3 5 5-3 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>Dig
+      </button>
+      <button id="earth-erase" aria-pressed="false">Erase</button>
+      <button id="earth-undo" aria-label="Undo last stroke" title="Undo last stroke">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 5M4 10h10q7 0 7 6t-7 5" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>
+      </button>
+      <label class="earth-kit"><select id="earth-kit" aria-label="Available equipment">
+       <option value="all">All tools</option><option value="shovels">Shovels</option><option value="hands">No tools</option>
+      </select></label>
+     </div>
+     <div class="earth-depths" role="group" aria-label="Dig depth"></div>
+    </div>
+    <div class="earth-summary">
+     <div class="earth-report">
+      <strong id="earth-message" aria-live="polite"></strong>
+      <span id="earth-info"></span>
+      <progress id="earth-progress" max="1" value="0" aria-label="Soil moved" hidden></progress>
+     </div>
+     <div class="earth-actions">
+      <button id="earth-focus" title="Center worksite" aria-label="Center worksite">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.6" stroke="currentColor"/><path d="M12 0v8m0 8v8M0 12h8m8 0h8" stroke="currentColor" stroke-width="2.5"/></svg>
+      </button>
+      <button id="earth-clear">Clear</button>
+      <button id="earth-speed" hidden>4×</button>
+      <button id="earth-run">Start dig</button>
+     </div>
+    </div>
+   </section>
+  </div>
   <div id="dig-hud" class="drive-hud" hidden>
    <div class="drive-info">
     <span id="dig-stage"></span>

@@ -12,8 +12,7 @@ function reachable(p){
 
 // One job moves a bucket, never a copy of a pile. Retain the load while
 // waiting for a destination, then account for each batch until it lands.
-export function excavation(){
- const soil=createSoil();
+export function excavation(soil=createSoil(),take=null){
  const state={soil,phase:'idle',arm:{...rest},bucket:0,air:0,fall:[],last:null,repeat:false,
   from:null,to:null,stopped:false,notice:'',scoop,send,advance,again};
  let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload;
@@ -58,7 +57,7 @@ export function excavation(){
   if(state.phase==='aim'){
    begin('cut',.57,{...polar(from),height:top(from)-.23,curl:.52});
   }else if(state.phase==='cut'){
-   state.bucket=soil.scoop(from.x,from.z,looseOnly);
+   state.bucket=take?take():soil.scoop(from.x,from.z,looseOnly);
    if(!state.bucket){
     state.notice=looseOnly?'Pile cleared':'At digging limit · Pick a new cut';
     state.repeat=false;state.stopped=true;state.from=state.to=null;

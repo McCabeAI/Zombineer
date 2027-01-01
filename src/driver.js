@@ -38,21 +38,68 @@ export function eachActor(draw){
  if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));
 }
 
+// Measure the two grips along one rigid shaft so neither hand slips
+// while the blade lifts from the cut. The worker faces local +Z.
+function shovel(k,t){
+ const tilt=.75+.7*t,yaw=-.69,grip=[.29,.91+.17*t,.39];
+ const wood='#ad6229',iron='#4d626a',edge='#b3cbd0';
+ k.group(...grip,0,yaw,0,()=>k.group(0,0,0,-tilt,0,0,()=>{
+  k.cyl(0,-.495,0,.047,.79,wood);
+  for(const side of [-1,1]){
+   k.rod([0,-.15,0],[side*.126,0,0],.028,iron);
+   k.box(side*.181,-.959,.028,.034,.251,.092,iron);
+  }
+  k.rod([-.15,0,0],[.15,0,0],.046,'#ffb530');
+  k.box(0,-.984,0,.388,.345,.063,edge,.026);
+  k.box(0,-.958,.026,.34,.294,.037,iron,.018);
+  k.cyl(0,-.829,.032,.062,.193,iron);
+  if(t>0)k.ball(0,-.999,.06,.176,.168,.119,'#724328');
+ }));
+ const reach=.49*Math.sin(tilt);
+ return [[grip[0]+reach*Math.sin(yaw),grip[1]-.49*Math.cos(tilt),grip[2]+reach*Math.cos(yaw)],grip];
+}
+
 // Local +Z is forward. Swing arms opposite the stride, rolling each
 // boot flat at contact. The hard hat and pack read at street zoom.
 export function driver(k,lod,frame=0){
- const stride=frame/4,bob=.035*Math.abs(stride),sides=[-1,1];
+ // Each work action uses five reusable poses. Keep -4..4 for the driver.
+ const action=frame>=10?Math.floor(frame/10):0,t=(frame%10)/4;
+ const stride=!action?frame/4:action===3?2*t-1:0,bob=.035*Math.abs(stride),sides=[-1,1];
+ const bend=action===1?.63*(1-t):action===2?1-t:0;
+ const hip=.65+bob-.245*bend,back=-.14*bend,lean=.046+.54*bend;
  const boot='#72472d',sole='#372825',bib='#33586b',denim='#446d81',shirt='#cc4b27',skin='#edaa72';
  const hair='#452a20',band='#b96a1b',gold='#ffba2d',strap='#51342b',pack='#226260';
  const box=(...args)=>k.box(...args),ball=(...args)=>k.ball(...args);
  for(const side of sides){
   const x=side*.148,z=side*stride*.25,y=Math.abs(stride)*(z<0?.091:.006);
-  k.rod([x,.65+bob,0],[x,.18+y,z],.136,bib,9);
+  if(bend){
+   const knee=[x*1.19,.351,.218*Math.sqrt(bend)];
+   k.rod([x,hip,back],knee,.136,bib,9);
+   ball(...knee,.132,.134,.134,denim);
+   k.rod(knee,[x,.18+y,z],.122,bib,9);
+  }else k.rod([x,.65+bob,0],[x,.18+y,z],.136,bib,9);
   box(x,.125+y,z+.038,.263,.205,.39,boot,.072);
   box(x,.034+y,z+.042,.272,.068,.4,sole,.03);
   k.cyl(x,y+.205,z,.148,.09,boot,9);
  }
- k.group(0,bob,0,.046,0,0,()=>{
+ if(action){
+  const hands=action===1?shovel(k,t):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
+  if(action!==1&&(action===3||t>0)){
+   const [,y,z]=hands[0];
+   k.ball(0,y+.044,z,.242,.147,.202,'#714127');
+   k.ball(-.065,y+.134,z+.028,.14,.086,.128,'#97603b');
+  }
+  hands.forEach((hand,i)=>{
+   const side=sides[i],shoulder=[side*.356,hip+.368*Math.cos(lean),back+.368*Math.sin(lean)];
+   const elbow=[side*.458,(shoulder[1]+hand[1])/2-.13,(shoulder[2]+hand[2])/2-.055];
+   k.rod(shoulder,elbow,.129,shirt);
+   ball(...shoulder,.139,.138,.139,shirt);
+   ball(...elbow,.127,.129,.127,'#ed7736');
+   k.rod(elbow,hand,.098,skin);
+   ball(...hand,.116,.119,.124,'#8b4c28');
+  });
+ }
+ k.group(0,action?hip-.65*Math.cos(lean):bob,action?back-.65*Math.sin(lean):0,lean,0,0,()=>{
   box(0,.818,0,.629,.65,.51,shirt,.168);
   box(0,.651,.01,.642,.336,.535,bib,.119);
   box(0,.923,.214,.38,.32,.118,denim,.046);
@@ -67,7 +114,7 @@ export function driver(k,lod,frame=0){
    ball(x,1.026,.265,.032,.032,.019,gold);
    box(x,.972,-.459,.052,.22,.036,strap,.012);
    box(x,.942,-.482,.061,.057,.019,gold);
-   k.group(.359*side,1.018,0,side*stride*.49-.18,0,.118*side,()=>{
+   if(!action)k.group(.359*side,1.018,0,side*stride*.49-.18,0,.118*side,()=>{
     ball(0,-.082,0,.144,.187,.148,shirt);
     k.cyl(0,-.191,.002,.14,.061,'#ee7837');
     k.rod([0,-.208,0],[0,-.368,.07],.11,skin);
