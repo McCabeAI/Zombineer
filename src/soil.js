@@ -24,10 +24,14 @@ function sample(field,x,z){
  return (field[n]*(1-a)+field[n+1]*a)*(1-b)+(field[n+size]*(1-a)+field[n+size+1]*a)*b;
 }
 
-export function createSoil(){
+export function createSoil(saved=null){
  const cut=new Float64Array(size*size),fill=new Float64Array(size*size);
  const height=(x,z)=>sample(fill,x,z)-sample(cut,x,z);
  let revision=0,dugKg=0,looseKg=0;
+ if(saved){
+  cut.set(saved.cut);fill.set(saved.fill);revision=1;
+  for(let n=0;n<cut.length;n++){dugKg+=cut[n]*area*native;looseKg+=fill[n]*area*loose}
+ }
 
  // A marked node has an absolute target below the original ground. A
  // shallower target in a backfilled trench leaves part of the fill intact.
@@ -153,7 +157,7 @@ export function createSoil(){
   settle();revision++;
   return kg;
  }
- return {size,step,maxDepth,quoteCut,cutTo,height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,
   get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

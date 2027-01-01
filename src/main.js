@@ -1,6 +1,8 @@
 import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
+import {actors,digInView} from './driver.js';
+import {ridge} from './worksite.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
@@ -38,6 +40,7 @@ function start(){
  }
  const markConditions=vehiclePanel(invalidate);
  const trial=drivingTest(()=>dims,()=>cycle,invalidate);
+ ridge.ready.then(()=>{if(!trial.active){actors.dig=ridge.shown;invalidate()}});
  const cycle=controller(canvas,(cam,name,w,h,travel=false)=>{
    dims={cam,name,w,h,travel};dirty=true;
    route.hidden=cam.zoom>.023||travel;
@@ -52,7 +55,9 @@ function start(){
    if(document.hidden)return;
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
    cycle(now,dt);
-   const moving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000));
+   // The crew keeps working wherever the camera is.
+   const worked=ridge.tick(Math.min(.12,(now-simulationTime)/1000));
+   const moving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000))||worked&&digInView(dims);
    simulationTime=now;
    if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;

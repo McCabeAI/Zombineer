@@ -1,5 +1,5 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
 import {soilPatch} from './soil-render.js';
 import {groundDetail} from './sand-track.js';
@@ -145,7 +145,7 @@ export function canvasWorld(canvas){
    for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
     for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
   items.sort((a,b)=>a.depth-b.depth);
-  if(actors.person||actors.moved.size||actors.dig)foreground=items;
+  if(actors.person||actors.moved.size||digInView(dims))foreground=items;
   count=items.length;
   g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
   for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
@@ -206,7 +206,7 @@ export function canvasWorld(canvas){
   }
  }
  function paint(t){
-  const active=actors.person!==null||actors.moved.size>0||!!actors.dig;
+  const active=actors.person!==null||actors.moved.size>0||digInView(dims);
   if(repaint){renderBase();repaint=false}
   else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
   hadActors=active;
@@ -220,7 +220,7 @@ export function canvasWorld(canvas){
   g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
   if(active&&s>=.85){
    g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
-   if(actors.dig)drawSoil(g,actors.dig);
+   if(digInView(dims))drawSoil(g,actors.dig);
    drawActors(g,s);
   }
   g.setTransform(dpr,0,0,dpr,0,0);

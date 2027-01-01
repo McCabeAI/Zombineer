@@ -16,7 +16,9 @@ Drag the green **Move pile** handle to choose another spot. After **New dig**, m
 
 The estimate includes the weight, carrying distance and time to prepare the equipment. **All tools** lets the crew compare the excavator, shovels and hands. To test a shortage, choose **Shovels** or **No tools**. The two workers make smaller trips by hand. One operator handles the excavator. The trial uses provisional work rates and a separate equipment supply from the regional vehicle settings.
 
-Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** holds the job. **Stop** finishes the current load. A large job may need several smaller cuts so each pile has room. The crew checks for loose soil that slides back into the cut. A new dig retains the previous terrain, and marking an existing pile moves its soil before cutting the ground below. **Reset**, exiting the editor and reloading the page discard the worksite.
+Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** holds the job. **Stop** finishes the current load. A large job may need several smaller cuts so each pile has room. The crew checks for loose soil that slides back into the cut. A new dig retains the previous terrain, and marking an existing pile moves its soil before cutting the ground below.
+
+The worksite is part of the game. The crew keeps digging while you look around the rest of the map, and the cuts and piles stay after you close and reopen it. They also show on the map at **Region → Mine**. Closing the game pauses the work, and it picks up from the last finished load. **Reset** asks first, then deletes every dig and pile there. Marks you have not started are lost when you leave. Saves live in this browser. Safari can clear them if you don't open the game for about a week.
 
 ## Iron Ridge excavator test
 
@@ -124,6 +126,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/world.js` streams visible chunks and batches repeated models in a Three.js orthographic scene. `src/surface.js` shades the ground, river and trails. Three levels of mesh detail limit work at street scale. The map uses a separate lightweight canvas.
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
 - `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
+- `src/world-save.js` stores the ground the player has changed and the jobs in progress. `src/worksite.js` runs the Iron Ridge crew on or off screen. See [the save format](docs/world-save.md).
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

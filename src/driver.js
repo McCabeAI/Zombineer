@@ -2,6 +2,12 @@
 // is the key, so leaving the test restores the exact original arrangement.
 export const actors={person:null,moved:new Map(),scenery:null,dig:null};
 
+// A finished dig stays on the map, so only draw it when it is in sight.
+export function digInView({cam,w,h}){
+ const p=actors.dig;
+ return !!p&&Math.abs(p.x-cam.x)<w/(2*cam.zoom)+14&&Math.abs(p.z-cam.z)<h/(1.2*cam.zoom)+16;
+}
+
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
 export function simulatedWild(item){

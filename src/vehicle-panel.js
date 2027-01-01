@@ -1,6 +1,7 @@
 import {mph} from './units.js';
 import {fleet} from './fleet.js';
 import {RISE} from './camera.js';
+import {actors} from './driver.js';
 import {adjust,assignConditions,categories,counts,runningLimit,settings,share,states} from './vehicle-mix.js';
 import {vehicleNames,vehicleSpeeds} from './vehicle-speeds.js';
 
@@ -44,6 +45,7 @@ function drawMarkers(enabled,{cam,w,h,travel}){
  g.font='900 '+Math.round(r*1.6)+'px system-ui';
  g.textAlign='center';g.textBaseline='middle';g.lineWidth=1.6;
  for(const group of Object.values(fleet.groups))for(const p of group){
+  if(actors.dig?.hidden.has(p))continue;
   const x=w/2+s*(p.x-cam.x),y=h/2+s*RISE*(p.z-cam.z);
   if(x<0||y<0||x>w||y>h)continue;
   const [,glyph,color]=legend[states.indexOf(p.condition)];

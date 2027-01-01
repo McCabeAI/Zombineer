@@ -1,5 +1,5 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
 import {soilPatch,groundOpening} from './soil-render.js';
 import {orchard} from './orchard.mjs';
@@ -238,7 +238,7 @@ export function world(canvas){
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }
  function paint(t){
-   drawSoil(actors.dig);
+   drawSoil(digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
     mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');
