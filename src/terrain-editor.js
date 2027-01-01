@@ -3,6 +3,7 @@ import {RISE,RUN,clamp,worldAt} from './camera.js';
 import {feet,pounds} from './units.js';
 import {x,z,bounds} from './dig-site.js';
 import {ridge,speeds} from './worksite.js';
+import {ridgeDozer} from './ridge-dozer.js';
 import {depths,cellsFor,paint,planDig,outline} from './earthwork.js';
 import {smoothPass} from './grading.js';
 import {bankTarget} from './bank.js';
@@ -75,6 +76,9 @@ export function terrainEditor({view,camera,screen,invalidate}){
   dirty=true;notice=note;asking=false;
   edges=outline(cells,site.soil.step);
   plan=planDig(site.soil,cells,ft,bank,kit.value);
+  // Nobody digs under a parked machine or buries it.
+  if(!plan.error&&(plan.points.some(p=>ridgeDozer.overlaps(p))||ridgeDozer.overlaps(plan.to,plan.radius*.8)))
+   Object.assign(plan,{error:'Move the bulldozer or the pile first.',crew:null});
   update();
  }
  function newDig(){
@@ -223,5 +227,5 @@ export function terrainEditor({view,camera,screen,invalidate}){
  function draw(g,dims){
   handle=drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job,ramp});
  }
- return {stroke:brush,open,reset,clear,draw,tick,bound,bounds,detach(){},tap(){return true}};
+ return {stroke:brush,open,say:refresh,reset,clear,draw,tick,bound,bounds,detach(){},tap(){return true}};
 }

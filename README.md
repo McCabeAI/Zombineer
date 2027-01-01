@@ -20,6 +20,10 @@ Choose **Start dig**. The speed button cycles through 4×, 12×, 48× and 1× pl
 
 The worksite is part of the game. The crew keeps digging while you look around the rest of the map, and the cuts and piles stay after you close and reopen it. They also show on the map at **Region → Mine**. Closing the game pauses the work, and it picks up from the last finished load. **Reset** asks first, then deletes every dig and pile there. Marks you have not started are lost when you leave. Saves live in this browser. Safari can clear them if you don't open the game for about a week.
 
+## Iron Ridge bulldozer
+
+In the terrain editor, tap **Drive bulldozer**. Tap the survivor, the bulldozer, then the ground. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Its blade doesn't push soil yet.
+
 ## Iron Ridge excavator test
 
 Choose **Dig test** at Camp. Tap the survivor, the excavator, the gold dig target and the mint drop target. You can tap any ground between the dashed lines instead. The operator will hold a loaded bucket until you choose a spot. Tap **Repeat** to build a bigger pile. **Stop repeat** finishes the current bucket.
@@ -96,7 +100,7 @@ At **Region → Mine**, look on either side of the entrance for the bulldozer, e
 
 ## Play offline
 
-Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js and Planck.js, both licenses, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
+Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js, Planck.js and Rapier, their licenses, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
 
 ## Rebuild
 
@@ -127,6 +131,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
 - `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
 - `src/world-save.js` stores the ground the player has changed and the jobs in progress. `src/worksite.js` runs the Iron Ridge crew on or off screen. See [the save format](docs/world-save.md).
+- `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

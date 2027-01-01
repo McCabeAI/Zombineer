@@ -4,11 +4,12 @@ import {readFile, writeFile} from 'node:fs/promises';
 
 // Keep the playable artifact portable. No server, module loader or asset folder.
 export async function renderHTML() {
-  const [shell, css, license, physicsLicense, bundle] = await Promise.all([
+  const [shell, css, license, physicsLicense, solidLicense, bundle] = await Promise.all([
     readFile('src/shell.html', 'utf8'),
     readFile('style.css', 'utf8'),
     readFile('node_modules/three/LICENSE', 'utf8'),
     readFile('node_modules/planck/LICENSE.txt', 'utf8'),
+    readFile('node_modules/@dimforge/rapier3d-simd-compat/LICENSE', 'utf8'),
     build({
       entryPoints: ['src/main.js'], bundle: true, format: 'iife',
       minify: true, lineLimit: 4096, write: false, legalComments: 'inline',
@@ -22,7 +23,7 @@ export async function renderHTML() {
   const style=await transform(css,{loader:'css',minifyWhitespace:true,target:['safari16','chrome106']});
   return shell
     .replace('<!-- styles -->', () => '<style>\n' + style.code + '</style>')
-    .replace('<!-- game -->', () => '<!-- Three.js\n' + license + '\nPlanck.js\n' + physicsLicense + '-->\n<script>\n' + script + '</script>');
+    .replace('<!-- game -->', () => '<!-- Three.js\n' + license + '\nPlanck.js\n' + physicsLicense + '\nRapier\n' + solidLicense + '-->\n<script>\n' + script + '</script>');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

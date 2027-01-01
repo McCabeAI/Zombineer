@@ -18,6 +18,11 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - Jobs advance from the main loop whether or not they are on screen. The renderer only reads the result.
 - Work pauses while the game is closed and resumes from the last whole step. A step that was under way is redone, so soil is never lost or doubled.
 
+## Things
+
+- `thing/<id>` is one object that can move, such as `thing/iron-ridge-dozer`. It holds `body`, what physics needs to carry on, and `pose`, what the renderer needs to draw it without loading physics.
+- Write it about once a second while it moves and again when it comes to rest.
+
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 1, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. An older build then refuses to open a newer save and leaves it alone.
