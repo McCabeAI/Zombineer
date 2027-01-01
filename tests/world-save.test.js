@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld,tileKey} from '../src/world-save.js';
+import {memory} from './memory-store.js';
 
-export function memory(disk=new Map()){
- return {disk,writes:[],async read(keys){return keys.map(k=>structuredClone(disk.get(k)))},
-  async write(batch){this.writes.push(batch.map(b=>b[0]));for(const [k,v] of batch)v===undefined?disk.delete(k):disk.set(k,structuredClone(v))}};
-}
 const sum=a=>a.reduce((s,v)=>s+v,0);
 
 test('only changed tiles are stored, across negative coordinates, and every foot depth is exact',async()=>{

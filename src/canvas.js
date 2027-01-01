@@ -1,5 +1,5 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
 import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch} from './soil-render.js';
@@ -208,7 +208,7 @@ export function canvasWorld(canvas){
   }
  }
  function paint(t){
-  const active=actors.person!==null||actors.moved.size>0||!!actors.dig||actors.crew.length>0;
+  const active=actors.person!==null||actors.moved.size>0||digInView(dims)||actors.crew.length>0;
   if(repaint){renderBase();repaint=false}
   else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
   hadActors=active;
@@ -222,7 +222,7 @@ export function canvasWorld(canvas){
   g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
   if(active&&s>=.85){
    g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
-   if(actors.dig)drawSoil(g,actors.dig);
+   if(digInView(dims))drawSoil(g,actors.dig);
    drawActors(g,s);
   }
   g.setTransform(dpr,0,0,dpr,0,0);

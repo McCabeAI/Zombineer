@@ -4,11 +4,8 @@ import {createWorld} from '../src/world-save.js';
 import {PACE,SITE,siteKeys,treeCrew,route,woods,treeKey,stockKey,workKey} from '../src/tree-crew.js';
 import {standing,working} from '../src/crew-art.js';
 import {actors,simulatedWild} from '../src/driver.js';
+import {memory} from './memory-store.js';
 
-function memory(disk=new Map()){
- return {disk,writes:[],async read(keys){return keys.map(k=>structuredClone(disk.get(k)))},
-  async write(batch){this.writes.push(batch.map(b=>b[0]));for(const [k,v] of batch)v===undefined?disk.delete(k):disk.set(k,structuredClone(v))}};
-}
 async function open(store){
  const world=createWorld(store);await world.load(siteKeys());
  return Object.assign(treeCrew(world),{world});

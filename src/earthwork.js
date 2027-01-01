@@ -28,6 +28,9 @@ export function paint(cells,a,b,step,erase=false){
  return changed;
 }
 
+// Marks for a job that was drawn earlier.
+export const cellsFor=(points,step)=>new Map(points.map(p=>[grid(Math.round(p.x/step),Math.round(p.z/step)),p]));
+
 export function outline(cells,step){
  const lines=[];
  for(const [id,p] of cells)for(const [i,j] of [[0,1],[1,0],[0,-1],[-1,0]]){
@@ -52,7 +55,8 @@ export function planDig(soil,cells,ft,bank=null,tools='all'){
  let kg=0,x=0,z=0;
  for(const p of cells.values()){
   const amount=soil.quoteCut(p.x,p.z,p.grade??depth);
-  if(amount<1e-7)continue;
+  // Ignore under half an ounce, the rounding left in saved ground.
+  if(amount<.01)continue;
   points.push(p);kg+=amount;x+=p.x*amount;z+=p.z*amount;
  }
  if(!kg)return {error:cells.size?'Already at this depth':'Draw between the rings',points,kg};
@@ -67,15 +71,16 @@ export function planDig(soil,cells,ft,bank=null,tools='all'){
 
 // A crew finishes nearby nodes together. Never teleport a scoop from a
 // disconnected mark or remove soil outside the painted columns.
-export function startDig(soil,plan){
+export function startDig(soil,plan,saved=null){
  if(!plan.crew||plan.error)throw Error('Dig requires a valid plan');
  const manual=plan.crew.name!=='Excavator';
- const remaining=new Set(plan.points);
+ // A resumed job skips finished columns. Its last check catches any slides.
+ const remaining=new Set(saved?plan.points.filter(p=>soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05):plan.points);
  // A hand crew carries one load between two workers, never a bucketful.
  const limit=manual?(plan.crew.name==='Hands'?23:48):BUCKET_KG;
- let passes=0;
- let moved=0,from,to,handTime=0,load=0,last=plan.points[0];
- const state={advance,done:false,stopped:false,note:'',workers:[],get moved(){return moved}};
+ let passes=saved?.passes??0;
+ let moved=saved?.moved??0,from,to,handTime=0,load=0,last=plan.points[0];
+ const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get moved(){return moved},get passes(){return passes}};
  function take(){
   let mass=0,volume=0;
   for(const p of remaining){
