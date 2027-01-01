@@ -2,6 +2,7 @@ import {TRACK_YAW} from './digger.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {loadPhysics} from './physics.js';
 import {createCrawler} from './crawler.js';
+import {createBlade} from './blade.js';
 import {ridge} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
 
@@ -17,11 +18,14 @@ const blocks=[{x:0,z:0,w:3,h:2.8,d:4.5,yaw:TRACK_YAW},
  })];
 
 export function createRidgeDozer(site=ridge){
- let sim=null,soil=null,revision=-1,pending=null,failed=false,since=0,saved=false;
+ let sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
  const machine={type:'bulldozer',variant:0,pose:null};
  const dozer={machine,bring,tick,tow,overlaps,order,stop,backup,
   get here(){return !!machine.pose},get pose(){return machine.pose},
   get goal(){const g=sim?.goal;return g&&{x:g.x+sx,z:g.z+sz}},
+  // The crew's marks must stay put, so the blade waits for them to finish.
+  get crew(){return !!site.job&&!site.job.done},
+  get blade(){return mode},set blade(m){mode=m;if(blade){blade.mode=m;aim()}},get load(){return blade?.load??0},
   get moving(){return !!sim?.moving},get reverse(){return !!sim?.reverse}};
  dozer.ready=site.ready.then(async()=>{
   const {world}=site;
@@ -34,9 +38,11 @@ export function createRidgeDozer(site=ridge){
   sim?.free();
   soil=site.soil;revision=soil.revision;
   const ground=soil;
-  sim=createCrawler({start:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks});
+  blade=createBlade(ground,()=>!dozer.crew);blade.mode=mode;
+  sim=createCrawler({start:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade});
   show();
  }
+ const aim=()=>blade.aim(soil.height(sim.pose.x,sim.pose.z));
  function show(){
   const p=sim.pose;
   machine.pose=Object.assign(machine.pose??{},p,{x:p.x+sx,z:p.z+sz});
@@ -57,6 +63,7 @@ export function createRidgeDozer(site=ridge){
   site.world.set(key,{body:machine.body=sim.save(),pose:{x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}});
  }
  function order(p){
+  aim();
   sim.order({x:clamp(p.x-sx,pad.west,pad.east),z:clamp(p.z-sz,pad.north,pad.south)});show();
  }
  function stop(){sim.order(null)}
@@ -77,9 +84,11 @@ export function createRidgeDozer(site=ridge){
   }else if(changed){revision=soil.revision;sim.reshape()}
   if(!sim.moving)return changed;
   sim.advance(dt);show();
+  // Our own blade has already told the physics.
+  const pushed=soil.revision!==revision;revision=soil.revision;dug||=pushed;
   // Once a second on the move, and again the moment it stops.
   since+=dt;
-  if(!sim.moving||since>1)save();
+  if(!sim.moving||since>1){if(dug){dug=false;site.keep()}save()}
   return true;
  }
  // Would this spot, in worksite metres, be under the machine?

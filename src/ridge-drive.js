@@ -1,4 +1,4 @@
-import {speedLabel,feetLeft} from './units.js';
+import {speedLabel,feetLeft,pounds} from './units.js';
 import {clamp,RISE,RUN,worldAt} from './camera.js';
 import {actors} from './driver.js';
 import {ridge} from './worksite.js';
@@ -19,7 +19,8 @@ export function groundTap(soil,cam,u,v,w,h){
 }
 
 export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorBox,carBox}){
- const hud=el('hud'),action=el('action'),back=el('back'),tow=el('tow');
+ const hud=el('hud'),action=el('action'),back=el('back'),tow=el('tow'),blade=el('blade');
+ const modes=['up','push','cut'],help={up:'Blade up. Drives over the dirt',push:'Blade down. Pushes dirt and levels the ground',cut:'Blade digs 6 inches as it goes'};
  let phase,walk,queued,notice,dirty,rolling=false,aboard=false,following=false;
  const person=target('Select bulldozer operator at Iron Ridge',()=>{if(phase==='person')set('board')});
  const cab=target('Board the Iron Ridge bulldozer',()=>{if(phase==='board')board()});
@@ -41,22 +42,25 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    if(walk){title='Boarding';detail='Tap where to drive'}
    else if(p.tipped){title='Tipped over';detail='Too steep. Tow it out and try another way'}
    else if(p.blocked){title='Blocked';detail='Back up and go around'}
+   else if(p.heavy){title='Too much dirt';detail='Back up and take a smaller bite'}
    else if(p.stuck){title='Stuck';detail='Back up, or dig the bank down'}
    else if(going){
     const climb=-p.pitch*Math.sign(p.speed||1);
     title=p.slip>.45?'Tracks slipping':climb>.14?'Climbing':climb<-.14?'Heading down':dozer.reverse?'Reversing':'Driving';
+    if(dozer.load>50)title='Pushing '+pounds(dozer.load);
     detail=left+(p.tilt>.09?'  ·  '+tilt:'');
    }else{title=moving?'Settling':'Tap where to drive';detail='Try going over a pile or into a ditch'}
   }
   value('stage','IRON RIDGE  ·  BULLDOZER');value('state',title);value('detail',notice||detail);
-  value('speed',phase==='run'&&!walk&&going?speedLabel(p.speed):'');value('action',label);
+  value('speed',phase==='run'&&!walk&&going?Math.abs(p.speed)>.05&&Math.abs(p.speed)<.25?'Under 1 mph':speedLabel(p.speed):'');value('action',label);
   action.hidden=phase==='run'&&!going;
   back.hidden=phase!=='run'||going||!!walk||p.tipped;
+  blade.hidden=phase!=='run'||!!walk||p.tipped;value('blade','Blade '+dozer.blade);
   tow.hidden=phase!=='run'||!(p.stuck||p.tipped);
   el('focus').setAttribute('aria-pressed',String(following));
  }
  function set(next,note=''){phase=next;notice=note;dirty=true;targets(view());update()}
- function go(p){queued=null;dozer.order(p);following=true;set('run')}
+ function go(p){queued=null;notice='';dozer.order(p);following=true;set('run')}
  function tap(u,v){
   const dims=view(),b=box(dims);
   if(b){
@@ -79,6 +83,10 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
  }
  action.onclick=()=>{
   if(phase==='person')set('board');else if(phase==='board')board();else{dozer.stop();set('run')}
+ };
+ blade.onclick=()=>{
+  dozer.blade=modes[(modes.indexOf(dozer.blade)+1)%3];
+  set('run',dozer.crew&&dozer.blade!=='up'?'Blade waits until the crew finishes digging':help[dozer.blade]);
  };
  back.onclick=()=>{dozer.backup();following=true;set('run')};
  tow.onclick=()=>{dozer.tow();set('run');focus()};

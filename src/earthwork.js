@@ -55,7 +55,7 @@ export function planDig(soil,cells,ft,bank=null,tools='all'){
  let kg=0,x=0,z=0;
  for(const p of cells.values()){
   const amount=soil.quoteCut(p.x,p.z,p.grade??depth);
-  // Ignore under half an ounce, the rounding left in saved ground.
+  // Ignore under 10 grams, the rounding left in saved ground.
   if(amount<.01)continue;
   points.push(p);kg+=amount;x+=p.x*amount;z+=p.z*amount;
  }

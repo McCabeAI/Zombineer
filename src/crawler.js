@@ -21,7 +21,7 @@ const turn=(q,x,y,z)=>{
 const prism=(xs,profile)=>xs.flatMap(x=>profile.map(([z,y])=>[x,y-ORIGIN,z]));
 
 // height(x,z) is the live ground, loose(x,z) the depth of spoil on it.
-export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40}){
+export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,blade=null}){
  // Loose spoil gives way under the belly, packed earth does not.
  const firm=(x,z)=>height(x,z)-Math.min(.6,loose(x,z));
  const feelers=layout.map(f=>({...f}));
@@ -34,12 +34,13 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40})
   hulls:[{points:prism([-1.45,1.45],[[-2.42,.8],[-1.9,.33],[1.9,.33],[2.42,.8],[2.42,1.15],[-2.42,1.15]])},
    {points:prism([-.95,.95],[[-1.9,1],[1.5,1],[-1.7,2.75],[.6,2.75]])},
    {points:prism([-1.78,1.78],[[2.05,.1],[2.74,.1],[2.05,1.3],[2.74,1.3]]),above:true}]});
- const pose={x:start.x,z:start.z,yaw:0,pitch:0,roll:0,lift:0,pivot:ORIGIN,speed:0,slip:0,tilt:0,stuck:false,blocked:false,tipped:false};
+ const pose={x:start.x,z:start.z,yaw:0,pitch:0,roll:0,lift:0,pivot:ORIGIN,speed:0,slip:0,tilt:0,stuck:false,blocked:false,heavy:false,tipped:false};
  const left={v:0},right={v:0};
+ let stale=0;
  let goal=null,reverse=false,acc=0,best=Infinity,idle=0,quiet=0,asleep=false;
 
  function order(point,back=false){
-  goal=point;best=Infinity;idle=quiet=0;asleep=false;pose.stuck=pose.blocked=false;reverse=back;
+  goal=point;best=Infinity;idle=quiet=0;asleep=false;pose.stuck=pose.blocked=pose.heavy=false;reverse=back;
   if(!point)return;
   body.wakeUp();
   const a=Math.atan2(point.x-pose.x,point.z-pose.z)-pose.yaw;
@@ -66,8 +67,10 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40})
    spin=clamp(err*1.7,-.75,.75)*clamp(far/.8,0,1);
    if(far<.25){goal=null;return [0,0]}
    if(far<best-.1){best=far;idle=0}else idle+=STEP;
+   // With a load on, close is good enough. Don't grind round for the last yard.
+   if(blade?.load>200&&far<2.5&&idle>.8){goal=null;return [0,0]}
    // Turning on the spot makes no headway, so allow time for it.
-   if(idle>(Math.abs(err)>.35?6:3.2)){pose.stuck=true;pose.blocked=against();goal=null;return [0,0]}
+   if(idle>(Math.abs(err)>.35?6:3.2)){pose.stuck=true;pose.blocked=against();pose.heavy=blade?.load>1500;goal=null;return [0,0]}
   }
   return [want+spin*1.06,want-spin*1.06];
  }
@@ -115,6 +118,17 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40})
     f.bx=-(fx+rub*vx)/bristle;f.by=-(fy+rub*vy)/bristle;f.bz=-(fz+rub*vz)/bristle;
    }
    body.addForceAtPoint({x:fx+nx*N,y:fy+ny*N,z:fz+nz*N},{x,y,z},false);
+  }
+  if(blade){
+   const {moved,drag}=blade.step(pose,reverse||!goal,STEP);
+   if(moved)stale||=STEP;
+   // The hull's copy of the ground can lag a little. The tracks' can't.
+   if(stale&&(stale+=STEP)>.15){stale=0;physics.setGround(size,cell,firm)}
+   const on=pose.speed>0?drag*Math.min(1,pose.speed/.12):0;
+   if(on>1){
+    const [px,py,pz]=turn(r,0,.35-ORIGIN,2.74);
+    body.addForceAtPoint({x:-ahead[0]*on,y:-ahead[1]*on,z:-ahead[2]*on},{x:t.x+px,y:t.y+py,z:t.z+pz},false);
+   }
   }
   physics.step();
   read();
