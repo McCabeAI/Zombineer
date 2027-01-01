@@ -16,6 +16,9 @@ const bare=(i,j)=>Math.hypot(i,j)*step<=9.25;
 // The flat map opens this far round the excavator. Cuts must stay inside it.
 const diggable=n=>Math.hypot(n%size-half,Math.floor(n/size)-half)*step<=8.3;
 
+// Is this spot bare earth that can carry a pile, in metres?
+export const inGround=(x,z)=>Math.hypot(x,z)<=9.2&&Math.hypot(x,z)>=2.9;
+
 // Keep the perimeter level and leave room for interpolation at the tracks.
 const open=new Uint8Array(size*size);
 for(let z=1-half;z<half;z++)for(let x=1-half;x<half;x++)

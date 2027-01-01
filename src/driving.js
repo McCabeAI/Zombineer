@@ -193,6 +193,10 @@ export function drivingTest(view,camera,invalidate){
  };
  el('ridge-dig').onclick=()=>swap(editor,'Terrain editor');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');
+ el('test-ramp').onclick=async()=>{
+  await ridgeDozer.ready;
+  if(section.hidden){enter(editor,'Terrain editor','Iron Ridge worksite');editor.demo()}
+ };
  el('leave-drive').onclick=()=>{
   trial?.clear();trial=null;actors.dig=ridge.shown;
   survivor.hidden=true;

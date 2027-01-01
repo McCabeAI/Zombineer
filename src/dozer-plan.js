@@ -26,14 +26,14 @@ export function laneClear(x,z,yaw,length,{blocks,pad}){
  }
 }
 
-const turning=(p,blocks)=>blocks.every(b=>{
+export const turning=(p,blocks)=>blocks.every(b=>{
  const dx=p.x-b.x,dz=p.z-b.z,s=Math.sin(b.yaw),c=Math.cos(b.yaw);
  return Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-b.w/2),Math.max(0,Math.abs(dx*s+dz*c)-b.d/2))>3.3;
 });
 // Firm dirt on a node, above the original ground.
 export const firm=(soil,p)=>soil.height(p.x,p.z)-soil.looseHeight(p.x,p.z);
 export const missing=(soil,plan)=>plan.steep?plan.points.reduce((kg,p)=>kg+Math.max(0,(p.top-firm(soil,p))*native-soil.looseHeight(p.x,p.z)*loose)*area,0):
- plan.points.reduce((kg,p)=>kg+Math.max(0,plan.level-soil.height(p.x,p.z))*area*loose,0);
+ plan.points.reduce((kg,p)=>kg+Math.max(0,(p.top??plan.level)-soil.height(p.x,p.z))*area*loose,0);
 
 // Soil that may be taken at a node of the source: a pile down to the original
 // surface first, then the ground below it.

@@ -1,16 +1,22 @@
 import {nextPass,route,missing,widen} from './dozer-plan.js';
+import {crest,foot,rampPass} from './ramp.js';
 import {BLADE} from './blade.js';
 
 // A character at the controls. They look at the ground, pick a pass, drive
 // round behind it, drop the blade, push and back off, until the ground is the
 // shape the player drew. `machine` is either the 3D bulldozer or the plain one.
 export function createOperator(soil,plan,site,saved=null){
- const total=plan.kg,done0=Math.max(40,total*.03);
- let begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=missing(soil,plan),passes=saved?.passes??0,best=left,poor=0,tries=0;
+ const total=plan.kg,done0=Math.max(40,total*(plan.ramp?.08:.03)),next=plan.ramp?rampPass:nextPass;
+ let halt=false,machineTo=null,rest=0,climbed=false,begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=missing(soil,plan),passes=saved?.passes??0,best=left,poor=0,tries=0;
  const op={done:false,note:'',get phase(){return phase},get pass(){return pass},get passes(){return passes},get peak(){return peak},
   get moved(){return Math.max(0,Math.min(total,total-left))},drive,between:true};
  // Leave the machine back at its parking spot, clear of the work.
  function finish(note=''){
+  // A ramp isn't done until the machine has been up it.
+  if(plan.ramp&&!climbed&&!halt&&left<total*.15){
+   climbed=true;path=route(soil,at,foot(plan.ramp),site);
+   if(path){machineTo(path[0]);phase='line up';return}
+  }
   op.note=note;path=site.home&&!parked?route(soil,at,site.home,site):null;parked=true;
   phase=path?'leave':'done';op.done=!path;
  }
@@ -18,21 +24,39 @@ export function createOperator(soil,plan,site,saved=null){
   left=missing(soil,plan);
   // Early passes build the ramp, so dirt carried counts as well as shape.
   if(left<best-Math.max(15,total*.008)){best=left;poor=0;avoid=[]}
-  else{poor+=peak>1300?.5:1;if(peak<400||poor>=1)avoid.push(pass);if(poor>4)finish('The bulldozer did what it could')}
+  else{poor+=peak>1300?.5:1;if(peak<400||poor>=1)avoid.push(pass);if(poor>(plan.ramp?2:4))finish('The bulldozer did what it could')}
  }
  function drive({machine,blade,stopping}){
-  const p=at=machine.pose;op.between=false;
+  const p=at=machine.pose;op.between=false;halt=!!stopping;machineTo=machine.order;
   if(p.tipped){op.note='The bulldozer tipped over';op.done=op.tipped=true;return}
   if(phase==='think'){
    if(stopping||left<=done0){op.between=true;finish();return}
-   pass=nextPass(soil,plan,p,site,avoid);
+   pass=next(soil,plan,p,site,avoid);
    // Out of dirt: widen the pit a little, as far as the plan lets them.
-   while((!pass||pass.have<Math.min(1100,left*.7))&&widen(plan.source))pass=nextPass(soil,plan,p,site,avoid);
+   while((!pass||pass.have<Math.min(1100,left*.7))&&widen(plan.source))pass=next(soil,plan,p,site,avoid);
    if(!pass){op.between=true;finish(left<total*.08?'':'No more dirt the bulldozer can reach');return}
-   if(plan.level>.05)plan.side??=pass.yaw;
+   if(plan.level>.05&&!plan.ramp)plan.side??=pass.yaw;
    blade.mode='up';path=route(soil,p,pass.start,site);
    if(!path){avoid.push(pass);if(++fails>12)finish('The bulldozer can’t get round');return}
    machine.order(path[0]);phase='go';return;
+  }
+  if(phase==='line up'||phase==='climb'||phase==='top'||phase==='down'){
+   if(machine.goal||Math.abs(p.speed)>.05)return;
+   if(phase==='top'){
+    if(++rest<50)return;
+    machine.order(foot(plan.ramp),true);phase='down';return;
+   }
+   if(phase==='line up'&&!p.stuck){
+    path.shift();
+    if(path.length)return machine.order(path[0]);
+    machine.order(crest(plan.ramp),false,true);phase='climb';return;
+   }
+   if(phase==='climb'){
+    op.climbed=Math.hypot(p.x-crest(plan.ramp).x,p.z-crest(plan.ramp).z)<.8;
+    if(!op.climbed)op.note='The bulldozer couldn’t get up it';
+    phase='top';return;
+   }
+   return finish(op.note);
   }
   if(phase==='leave'){
    if(machine.goal)return;

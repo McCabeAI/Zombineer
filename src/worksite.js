@@ -69,12 +69,12 @@ export function createWorksite(opening=openStorage()){
    return false;
   },
   spot(p,self){
-   const others=[...movers().filter(s=>s.of!==self),...scenery(site)];
+   const others=[...give(movers().filter(s=>s.of!==self),.2),...scenery(site)];
    return freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6})??p;
   },
-  path:(a,b)=>walkPath(a,b,[...movers().filter(s=>s.of!==a),...scenery(site)])};
+  path:(a,b)=>walkPath(a,b,[...give(movers().filter(s=>s.of!==a),.17),...scenery(site)])};
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
- const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,get truck(){return hauler()},
+ const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,mound,heap,space,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
   get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.held??0):0,hauler()?.held??0)},
   // For the planner: can the truck do it, and how long is a trip?
@@ -117,7 +117,7 @@ export function createWorksite(opening=openStorage()){
  function resume(r){
   const {plan:p}=r;
   const raised=p.raise&&[p.level,p.source?.grown].every(finite)&&Array.isArray(p.source.pits)&&p.source.pits.length&&p.source.pits.every(q=>spot(q)&&finite(q.r)&&finite(q.depth)&&(q.side===undefined||finite(q.side)));
-  if(p.raise&&!raised||!Array.isArray(p.points)||!p.points.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
+  if(p.raise&&!raised||p.ramp&&(!spot(p.ramp)||![p.ramp.yaw,p.ramp.level,p.ramp.run,p.bite].every(finite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
      !spot(p.to)||![p.kg,p.depth,p.radius,p.ft,r.moved,r.passes,p.crew?.minutes].every(finite)||p.haul&&(!spot(p.haul.stop)||!spot(p.haul.spot)||!r.truck||![p.haul.stop.yaw,p.haul.stop.turn,r.truck.time,r.truck.load].every(finite)))throw Error('Damaged job');
   step={plan:p,moved:r.moved,passes:r.passes};
   ridge.plan=p;ridge.speed=speeds[r.speed]?r.speed:1;
@@ -166,6 +166,7 @@ export function createWorksite(opening=openStorage()){
    Object.assign(step.plan,{raise:true,level,total,center,source:{pits:pits.map(p=>({...p})),grown}});
    if(side!==undefined)step.plan.side=side;
    if(plan.steep)step.plan.steep=true;
+   if(plan.ramp)Object.assign(step.plan,{ramp:{...plan.ramp},bite:plan.bite});
    step.touching=!!job.touching;
   }
   if(plan.haul){step.plan.haul={...plan.haul};step.truck=truck.save}
@@ -177,6 +178,7 @@ export function createWorksite(opening=openStorage()){
   if(job&&!job.done&&step&&!world.failed)world.set(key,{...step,stopped:job.stopped,paused:!!job.paused,speed});
  }
  function begin(plan){
+  if(plan.crew.name==='Bulldozer')ridge.rig?.park();
   // Still on its way back from the last job.
   if(truck&&(!truck.home||truck.load>1)){leaving=truck;leaving.finish()}
   arm={...space.arm};
@@ -238,6 +240,11 @@ export function createWorksite(opening=openStorage()){
   if(job.done&&hand){hand.out(door(ridge.plan));hand.go(standby,standby.yaw)}
   show();
   return true;
+ }
+ // A mound of loose dirt to work with, brought over from the spoil heap.
+ function mound(kg,at){
+  if(heap.kg<kg)return false;
+  heap.kg-=kg;soil.dump(at.x,at.z,kg);site.cleared=true;settle();save();return true;
  }
  return ridge;
 }

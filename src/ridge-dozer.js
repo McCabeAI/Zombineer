@@ -22,7 +22,7 @@ const blocks=[{x:0,z:0,w:3.12,h:2.8,d:4.5,yaw:TRACK_YAW},
 export function createRidgeDozer(site=ridge){
  let plain=false,ready=false,loaded=false,sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
  const machine={type:'bulldozer',variant:0,pose:null};
- const dozer={machine,bring,tick,tow,overlaps,order,stop,backup,
+ const dozer={machine,bring,park,tick,tow,overlaps,order,stop,backup,
   get here(){return !!machine.pose},get pose(){return machine.pose},
   // Where it stands, in worksite metres.
   get spot(){const p=machine.pose;return p&&{x:p.x-sx,z:p.z-sz,yaw:p.yaw}},
@@ -80,11 +80,14 @@ export function createRidgeDozer(site=ridge){
   if(!saved)save();
  }
  function save(){
-  saved=true;since=0;
+  saved=true;since=0;machine.body=sim.save();
   if(site.world.failed)return;
   const {x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}=machine.pose;
-  site.world.set(key,{body:machine.body=sim.save(),pose:{x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}});
+  site.world.set(key,{body:machine.body,pose:{x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}});
  }
+ // Stand it at its parking place, for a job that is about to use it. Nobody
+ // walks over to a machine that isn't there yet.
+ function park(){if(machine.pose)return;start(clear(home),true);save();sim.free();sim=blade=null}
  function order(p){
   aim();
   sim.order({x:clamp(p.x-sx,pad.west,pad.east),z:clamp(p.z-sz,pad.north,pad.south)});show();
@@ -96,7 +99,7 @@ export function createRidgeDozer(site=ridge){
  // A character drives it for a job. Close up that is the full 3D machine.
  // Out of sight or sped up, the plain one does the same passes.
  const yard={blocks,pad,home};
- site.rig={yard,
+ site.rig={yard,park,
   door(){
    const p=machine.pose??{x:home.x+sx,z:home.z+sz,yaw:home.yaw},c=Math.cos(p.yaw),s=Math.sin(p.yaw),side=s>0?-1:1;
    // Whichever side has room, the near one first.
