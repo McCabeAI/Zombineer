@@ -11,6 +11,8 @@ function reachable(x,z){
  return r>=REACH_MIN-1e-7&&r<=REACH_MAX+1e-7;
 }
 const index=(x,z)=>x+half+(z+half)*size;
+// A road cuts the corner of the grid. Blades keep to the bare earth.
+const bare=(i,j)=>Math.hypot(i,j)*step<=9.25;
 
 // Keep the perimeter level and leave room for interpolation at the tracks.
 const open=new Uint8Array(size*size);
@@ -90,16 +92,17 @@ export function createSoil(saved=null){
 
  // Relax each unstable column down its steepest face. Transfer the same
  // thickness to its neighbour, leaving the underlying cut untouched.
- function settle(){
+ // A blade holds soil back, so nothing slides into the nodes it covers.
+ function settle(i0=-half,i1=half,j0=-half,j1=half,held=null){
   if(!looseKg)return;
   for(let pass=0;pass<120;pass++){
    let moved=false;
-   for(let n=0;n<fill.length;n++)if(fill[n]>0){
+   for(let j=j0;j<=j1;j++)for(let n=index(i0,j),end=index(i1,j);n<=end;n++)if(fill[n]>0){
     const y=fill[n]-cut[n];
     let dest=0,drop=.001;
     for(let k=0;k<8;k++){
      const m=n+offsets[k],excess=y-(fill[m]-cut[m])-slope[k];
-     if(open[m]&&excess>drop){drop=excess;dest=m}
+     if(open[m]&&excess>drop&&!held?.has(m)){drop=excess;dest=m}
     }
     if(!dest)continue;
     const slide=Math.min(fill[n],drop/2);
@@ -148,6 +151,52 @@ export function createSoil(saved=null){
   return kg;
  }
 
+ // Nodes in a strip across a machine facing yaw: within reach either side of
+ // x,z and from back to front along the way it points.
+ function strip(x,z,yaw,reach,back,front,use){
+  const s=Math.sin(yaw),c=Math.cos(yaw),r=Math.hypot(reach,Math.max(-back,front));
+  for(let j=Math.max(1-half,Math.ceil((z-r)/step));j<=Math.min(half-1,(z+r)/step);j++)
+   for(let i=Math.max(1-half,Math.ceil((x-r)/step));i<=Math.min(half-1,(x+r)/step);i++){
+    const dx=i*step-x,dz=j*step-z,v=dx*s+dz*c;
+    if(v>=back&&v<=front&&Math.abs(dx*c-dz*s)<=reach&&open[index(i,j)]&&bare(i,j))use(index(i,j),v,i,j);
+   }
+ }
+ // A blade whose face is at x,z clears everything above edge and leaves it
+ // on the ground just ahead. Returns the weight moved.
+ function shove(x,z,yaw,edge){
+  const held=new Set(),work=[],s=Math.sin(yaw),c=Math.cos(yaw);
+  strip(x,z,yaw,1.78,-.55,.12,(n,v,i,j)=>{held.add(n);if(fill[n]-cut[n]>edge+1e-4)work.push({n,v,i,j})});
+  let kg=0;
+  for(const {n,v,i,j} of work){
+   const d=(.4-v)/step,u=i+s*d,w=j+c*d,a=Math.floor(u),b=Math.floor(w),to=[];
+   let sum=0;
+   for(const [p,q,k] of [[a,b,(a+1-u)*(b+1-w)],[a+1,b,(u-a)*(b+1-w)],[a,b+1,(a+1-u)*(w-b)],[a+1,b+1,(u-a)*(w-b)]]){
+    if(k<1e-6||Math.abs(p)>=half||Math.abs(q)>=half||!bare(p,q))continue;
+    const m=index(p,q);if(open[m]&&!held.has(m)){to.push([m,k]);sum+=k}
+   }
+   // At the edge of the worksite there is nowhere to put it, so it stays.
+   if(!sum)continue;
+   const over=fill[n]-cut[n]-edge,top=Math.min(fill[n],over),base=Math.min(over-top,Math.max(0,maxDepth-cut[n]));
+   fill[n]-=top;cut[n]+=base;
+   const dug=base*area*native,weight=top*area*loose+dug;
+   dugKg+=dug;looseKg+=dug;kg+=weight;
+   for(const [m,k] of to)fill[m]+=weight/(area*loose)*k/sum;
+  }
+  if(!kg)return 0;
+  const reach=16,i=Math.round((x+1.2*s)/step),j=Math.round((z+1.2*c)/step),fit=v=>Math.max(-half,Math.min(half,v));
+  settle(fit(i-reach),fit(i+reach),fit(j-reach),fit(j+reach),held);revision++;
+  return kg;
+ }
+ // What the blade is leaning on: loose weight, and metres of firm earth.
+ function ahead(x,z,yaw,edge){
+  let kg=0,firm=0,count=0;
+  strip(x,z,yaw,1.78,.12,2.6,(n,v)=>{
+   kg+=Math.max(0,Math.min(fill[n],fill[n]-cut[n]-edge))*area*loose;
+   if(v<.5){count++;if(cut[n]<maxDepth)firm+=Math.max(0,-cut[n]-edge)}
+  });
+  return {kg,firm:count?firm/count:0};
+ }
+
  function dump(x,z,kg){
   if(!reachable(x,z)||!(kg>0&&Number.isFinite(kg)))return 0;
   const i=Math.round(x/step),j=Math.round(z/step),n=index(i,j);
@@ -158,6 +207,6 @@ export function createSoil(saved=null){
   return kg;
  }
  return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
-  looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,
+  looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,ahead,
   get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

@@ -66,3 +66,17 @@ test('knows what ground it covers and can be towed out',async()=>{
  const home={x:p.x,z:p.z};g.dozer.order({x:x-8,z:z+9});run(g,10);g.dozer.tow();
  near(g.dozer.pose.x,home.x);near(g.dozer.pose.z,home.z);
 });
+
+test('pushed ground and the bulldozer are saved together, and the blade waits for the crew',async()=>{
+ const disk=memory();let g=await open(disk);await g.dozer.bring();
+ g.dozer.blade='cut';g.dozer.order({x:x-9,z:z+9});run(g,12);await g.site.settled();
+ const kg=g.site.soil.looseKg;assert(kg>100);
+ assert(disk.writes.some(b=>b.includes(key)&&b.some(k=>k.startsWith('ground/'))));
+ g=await open(disk);assert(Math.abs(g.site.soil.looseKg-kg)<.5);
+ await g.dozer.bring();
+ const cells=new Map();paint(cells,{x:-5,z:-3},{x:-5,z:-2},g.site.soil.step);
+ g.site.begin({...planDig(g.site.soil,cells,3,null,'hands'),ft:3});
+ assert(g.dozer.crew);const before=g.site.soil.revision;
+ g.dozer.blade='cut';g.dozer.order({x:x-2,z:z+9});for(let i=0;i<60;i++)g.dozer.tick(.05);
+ assert.equal(g.site.soil.revision,before);
+});

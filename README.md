@@ -22,7 +22,7 @@ The worksite is part of the game. The crew keeps digging while you look around t
 
 ## Iron Ridge bulldozer
 
-In the terrain editor, tap **Drive bulldozer**. Tap the survivor, the bulldozer, then the ground. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Its blade doesn't push soil yet.
+In the terrain editor, tap **Drive bulldozer**. Tap the survivor, the bulldozer, then the ground. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.
 
 ## Iron Ridge excavator test
 
@@ -131,7 +131,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/bake.js` projects the same models into a depth buffer on browsers without accelerated WebGL 2. `src/canvas.js` caches the projected artwork while rotors and smoke move independently. This path can differ in shading, occlusion and water detail.
 - `src/port-trial.js` reads the port queue and local scenery. `src/dozer.js` simulates contact at 60 steps per second, independent of rendering. `src/dozer-scenery.js` handles rock friction, root resistance and the growing contact area of a falling trunk. Both renderers draw the temporary positions without changing the original fleet or terrain.
 - `src/world-save.js` stores the ground the player has changed and the jobs in progress. `src/worksite.js` runs the Iron Ridge crew on or off screen. See [the save format](docs/world-save.md).
-- `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
+- `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/blade.js` is its blade. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review

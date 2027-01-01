@@ -53,3 +53,15 @@ test('a damaged tile is reported, then can be cleared',async()=>{
  w.clearGround(0,0,5);await w.flush();
  assert.equal(w.readGround(0,0,5),null);assert.equal(store.disk.size,0);
 });
+
+test('a change that lands just as a save finishes is still written',async()=>{
+ for(let hops=0;hops<12;hops++){
+  const disk=memory(),w=createWorld(disk);
+  w.set('work/a',{n:1});
+  // Step a few turns of the promise queue past the end of the write.
+  const write=disk.write.bind(disk);let late;
+  disk.write=async b=>{await write(b);late??=(async()=>{for(let i=0;i<hops;i++)await null;w.set('work/b',{n:2})})()};
+  await w.flush();await late;await w.flush();
+  assert(disk.disk.has('work/b'),'lost after '+hops+' hops');
+ }
+});

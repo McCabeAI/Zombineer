@@ -24,6 +24,8 @@ export function createWorksite(opening=openStorage()){
   // Leave the original scenery alone until somebody has worked here.
   get shown(){return ridge.edited?site:null},
   get saving(){return !world.failed},
+  // Save ground a machine has changed, unless a load is in the air.
+  keep(){if(!ridge.job||ridge.job.done)save()},
   settled:()=>world.flush()};
 
  ridge.ready=opening.then(async storage=>{

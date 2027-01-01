@@ -45,7 +45,11 @@ export function createWorld(storage=null){
     dirty.clear();
     await storage.write(batch);
    }
-  }).catch(()=>{world.failed=true}).finally(()=>{writing=null});
+  }).catch(()=>{world.failed=true}).finally(()=>{
+   writing=null;
+   // A change can land after the loop ends and before this runs.
+   if(dirty.size)queue();
+  });
  }
  async function flush(){while(writing)await writing}
 
