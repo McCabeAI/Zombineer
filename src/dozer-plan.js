@@ -26,7 +26,10 @@ export function laneClear(x,z,yaw,length,{blocks,pad}){
  }
 }
 
-export const missing=(soil,plan)=>plan.points.reduce((kg,p)=>kg+Math.max(0,plan.level-soil.height(p.x,p.z))*area*loose,0);
+// Firm dirt on a node, above the original ground.
+export const firm=(soil,p)=>soil.height(p.x,p.z)-soil.looseHeight(p.x,p.z);
+export const missing=(soil,plan)=>plan.steep?plan.points.reduce((kg,p)=>kg+Math.max(0,(p.top-firm(soil,p))*native-soil.looseHeight(p.x,p.z)*loose)*area,0):
+ plan.points.reduce((kg,p)=>kg+Math.max(0,plan.level-soil.height(p.x,p.z))*area*loose,0);
 
 // Soil that may be taken at a node of the source: a pile down to the original
 // surface first, then the ground below it.

@@ -12,7 +12,9 @@ At Camp, choose **Terrain editor** to try a dig at Iron Ridge. **Dig** starts se
 
 Choose **Smooth** and drag across a step in either direction. The crew trims high spots to meet the existing depths. On level ground, drag from the shallow end toward the selected depth. A longer stroke makes a gentler ramp. Check the arrow and end depths, then tap **Start grade**. This pass only cuts soil. It cannot fill a low spot.
 
-Choose **Raise** to bring ground up. **Level** fills a hole or ditch back to the original surface. 1, 2, 3 and 5 feet build a bank or wall that high. Draw the shape and lift your finger. The crew finds the dirt, using loose piles first, and the green **Dirt from here** handle moves the spot. The card then shows the weight, the time and the tools, and what the next best tool would take. Nothing moves until you tap **Start work**. No dirt is made: every pound comes out of the ground or a pile. Loose dirt leans at about 35 degrees, so a tall wall has a wide foot.
+Choose **Raise** to bring ground up. **Level** fills a hole or ditch back to the original surface. 1, 2, 3 and 5 feet build a bank or wall that high. Draw the shape and lift your finger. The crew finds the dirt, using loose piles first, and the green **Dirt from here** handle moves the spot. The card then shows the weight, the time and the tools, and what the next best tool would take. Nothing moves until you tap **Start work**. No dirt is made: every pound comes out of the ground or a pile. Loose dirt leans at about 35 degrees, so a tall wall has a wide foot. Turn on **Steep** for a wall that stands almost upright: two people pack the dirt in thin layers as it arrives, which takes longer.
+
+Drag the green handle well outside the dashed ring and a dump truck joins the job. For **Raise** it brings dirt from the heap across the mine road. For **Dig** it takes the dirt there, and it also does this when there is no room for a pile. The card lists the truck and its loads and adds the trips to the time. The heap shrinks and grows by exactly what the truck carries.
 
 The crew tries the job with the bulldozer on a copy of the ground first. It usually wins on holes and wide areas. Narrow or tall walls go to the excavator, because a wide blade would bury the ground around them. A character walks to the machine, climbs in, does the work and parks it. Long jobs warn you before you start.
 
@@ -145,6 +147,7 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/world-save.js` stores the ground the player has changed and the jobs in progress. `src/worksite.js` runs the Iron Ridge crew on or off screen. See [the save format](docs/world-save.md).
 - `src/physics.js` is the only file that talks to Rapier, the 3D physics engine. `src/crawler.js` is a tracked machine on real ground. `src/blade.js` is its blade and `src/dozer-model.js` raises and lowers it on screen. `src/ridge-dozer.js` keeps the Iron Ridge bulldozer in the saved world and `src/ridge-drive.js` is its controls.
 - `src/raise.js` plans raised ground, finds the dirt and rehearses the bulldozer for the time estimate. `src/dozer-plan.js` picks each pass from the ground as it is, `src/operator.js` is the character at the controls and `src/glide.js` is the bulldozer without 3D physics, for work off screen and at high speed. `src/crew-walk.js` walks the operator to and from the machine.
+- `src/haul-truck.js` plans the truck's stop and route and runs its trips to the heap. `src/tampers.js` is the two people who pack a steep wall.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review
