@@ -1,0 +1,17 @@
+{
+  "name": "zombineer-phone-physics-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "node vendor.mjs",
+    "compare": "node compare.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-simd-compat": "0.21.0",
+    "@perplexdotgg/bounce": "1.10.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11"
+  }
+}

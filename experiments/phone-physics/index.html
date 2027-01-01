@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Zombineer phone test</title>
+<meta name="claude:search" content="A speed test for a zombie town-building game. Bulldozers climb a dirt pile, drop into a ditch and tip over while a crowd of simple stand-in zombies grows, and the page measures frames per second. The person taps once to run it, then can drive a bulldozer by tapping the ground. Also known as a physics benchmark or stress test.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark}
+body{margin:0;background:#6f9a54;color:#fff;font:16px/1.45 -apple-system,system-ui,sans-serif;position:fixed;inset:0;overflow:hidden;-webkit-user-select:none;user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#hud{position:absolute;inset:0 0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px 0;pointer-events:none;display:flex;justify-content:space-between;gap:12px}
+#hud div{background:#22352bd9;border-radius:12px;padding:8px 14px}
+#fps{font:700 34px/1 ui-rounded,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+small{display:block;font-size:13px;color:#d5e3cd}
+#now{max-width:62%;font-weight:600}
+#panel{position:absolute;inset:auto 0 0;max-height:78%;overflow:auto;background:#22352b;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+#panel>*{max-width:560px;margin-inline:auto}
+h1{font-size:26px;line-height:1.15;margin:0 0 8px}h2{font-size:17px;margin:18px auto 6px}
+p{margin:0 0 12px}
+button{font:inherit;font-weight:600;font-size:17px;min-height:50px;border:0;border-radius:14px;padding:0 20px;background:#f2b63c;color:#2b2413;width:100%;margin:6px 0;display:block}
+button.quiet{background:#3d5748;color:#fff}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;gap:10px}
+ul{list-style:none;padding:0;margin:0 auto 8px}li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #ffffff22}li b{text-align:right;font-variant-numeric:tabular-nums}
+.bad{color:#ffb4a1}
+#tools{position:absolute;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px}#tools button{margin:0;font-size:15px;padding:0 8px;box-shadow:0 2px 8px #0005}
+[hidden]{display:none!important}
+</style></head><body>
+<canvas id="view" aria-label="Test scene"></canvas>
+<div id="hud" hidden><div id="now"></div><div><span id="fps">–</span><small>frames a second</small></div></div>
+<div id="tools" hidden><button id="more">+100 zombies</button><button id="dig" class="quiet">Dig: off</button><button id="back" class="quiet">Done</button></div>
+<section id="panel" aria-live="polite">
+<div id="intro"><h1>Can your phone carry Zombineer?</h1>
+<p>Tap once and watch for about two minutes. Keep the page open and Low Power Mode off. The shapes are stand-ins, not game art.</p>
+<button id="start" disabled>Loading…</button>
+<button id="play" class="quiet" disabled>Just drive the bulldozer</button></div>
+<div id="result" hidden></div>
+</section>
+<script type="module" src="main.js"></script>
+</body></html>
