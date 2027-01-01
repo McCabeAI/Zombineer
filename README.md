@@ -22,9 +22,11 @@ The worksite is part of the game. The crew keeps digging while you look around t
 
 ## Tree crew test
 
-Choose **Tree crew** at Camp, then **Start cutting**. Three workers walk to the nearest trees, fell them and carry each log to one pile. A stump stays where each tree stood. Go anywhere else on the map. The count on the card keeps rising, and **See crew** takes you back to the woods as they are now. **×** hides the card without stopping the work.
+Choose **Tree crew**, pick how many logs to bring in, and the card shows how long it will take, how many people and what they will use. Press **Start** and the crew does the rest: they walk to the woods north of Camp, fell trees and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
 
-Trees cut, logs and the crew's progress are saved in this browser. Work pauses while the game is closed or in the background and carries on when it returns. **Pause** holds the crew. **Start over** asks once more, then brings every tree back. The crew stops after 78 trees. Crew size and speed are placeholders in `PACE` in `src/tree-crew.js`.
+The crew always uses the quickest way it has the tools for, travel included (`src/crew-choice.js`). Without a truck they carry each log home. With one, a driver backs the pickup up to the woods, they load up to seven logs, and it drives them in. The pickup follows the Eastport route planner and driving motion at safe cruise. Nobody picks workers or vehicles by hand. The **Test** menu stands in for finding and repairing a truck, which is not built yet, and can be changed mid-job.
+
+Go anywhere else on the map and the work carries on. **See crew** takes you back to the woods as they are now. **×** hides the card without stopping the work. Everything is saved in this browser. Work pauses while the game is closed or in the background. **Pause** holds the crew. **Start over** asks once more, then brings every tree back. Crew size, load and work rates are placeholders in `PACE` in `src/tree-crew.js`.
 
 ## Iron Ridge bulldozer
 

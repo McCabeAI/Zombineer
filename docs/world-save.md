@@ -22,7 +22,8 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 
 - `trees/<tx>,<tz>` lists the trees cut in that tile, each `{type, x, z, scale}` at its original planting point. The map generator still makes the tree. Both renderers skip it and draw a stump from this record.
 - `stock/<tx>,<tz>` lists goods lying in that tile, such as `{kind: 'logs', x, z, count}`.
-- `src/tree-crew.js` runs the crew as `work/camp-woods`. Each worker has a step, the seconds left in it and, when walking, a path. Their position is worked out from those, never stored by the renderer. A long stretch off screen is a jump from step to step, and gives the same trees and logs as watching it. The job is also saved once a second between steps, at exact seconds left, so nothing needs redoing.
+- `src/tree-crew.js` runs the crew as `work/camp-logs` (`v: 2`). Logs waiting in the woods and logs delivered to Camp are two separate entries in `stock/`. The job holds the order, the way of working, whether Camp has a pickup, where that pickup is and how many logs are on it. Each person has a step, the seconds left in it and, when walking, a path. A drive is saved as where it is going and the seconds left. Positions are worked out from those, never stored by the renderer. A long stretch off screen is a jump from step to step, and gives the same trees and logs as watching it. The job is also saved once a second between steps, at exact seconds left, so nothing needs redoing.
+- The time shown before starting comes from doing the whole job on a copy.
 - `PACE` in that file holds the crew size and work rate. All of it is a placeholder.
 
 ## Things
