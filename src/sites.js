@@ -413,7 +413,8 @@ export function createSites(home=ridge){
  const pickup={get here(){return holder().pickup.here},get pose(){return holder().pickup.pose},get phase(){return holder().pickup.phase},
   get save(){const s=holder(),saved=s.pickup.save;return saved&&s!==home?{...saved,at:{x:s.x,z:s.z,rig:s.rigged}}:saved},
   get moving(){return everywhere().some(s=>s.pickup.moving)},get people(){return at().pickup.people},
-  arrive(ids){if(between())coming=ids;else at().pickup.arrive(ids)},enter:id=>at().pickup.enter(id),park:()=>home.pickup.park(),
+  arrive(ids){if(between())coming=ids;else at().pickup.arrive(ids)},enter(id){const s=at();let from=null;for(const o of everywhere())if(o!==s){const p=o.pickup.claim(id);if(p&&hypot(p.x-s.x,p.z-s.z)<NEAR)from=p}s.pickup.enter(id,from)},
+  recall(id,on){for(const s of everywhere())s.pickup.recall(id,on)},park:()=>home.pickup.park(),
   restore(r){const p=r?.at;if(p&&!(ok(p.x)&&ok(p.z)))throw Error('Damaged pickup');(p?siteAt({...p,marks:[]},[]):home).pickup.restore(r)},
   advance(dt,heard){bring();let on=false;for(const s of everywhere())if(s.pickup.advance(dt,heard))on=true;return on}};
  const crew=sites.crew={last:null,

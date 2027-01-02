@@ -130,3 +130,16 @@ test('a drawing looked at a little at a time ends the same as one worked out at 
   assert(quote.done);assert.deepEqual(quote.value,plan);
  }
 });
+
+test('somebody called back for a dig close by is one person, not two',async()=>{
+ const sites=await open(),at={x:300,z:400},{crew}=sites;
+ sites.begin({stations:sites.survey(marks(5,3,-.6),at,{tools:'shovels'}),options:{tools:'shovels'}});await later(100);
+ await work(sites);crew.pickup.advance(.1);
+ crew.leave('a',false);for(let i=0;i<20;i++)crew.pickup.advance(.1);
+ const seen=()=>sites.list.flatMap(s=>s.pickup.people.map(p=>({x:p.x+s.x,z:p.z+s.z}))),was=seen();assert.equal(was.length,1,'on the way home');
+ sites.begin({stations:sites.survey(marks(3,3,-.6),{x:325,z:400},{tools:'shovels'}),options:{tools:'shovels'}});await later(100);
+ crew.pickup.recall('a',true);for(let i=0;i<50;i++)crew.pickup.advance(.1);
+ const back=seen();assert.equal(back.length,1);
+ crew.pickup.enter('a');const now=seen();assert.equal(now.length,1);
+ assert(hypot(now[0].x-back[0].x,now[0].z-back[0].z)<2,'starts from where they stood');
+});

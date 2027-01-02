@@ -96,7 +96,7 @@ export function createTown(world,camp,ridge,rates=RATES){
    // Nobody sets off before it is known whether the pickup can get there.
    if(p.site==='camp'&&at(p)==='ridge'&&ridge.drives!==null)camp.leave(p.id);
    // Somebody in the pickup finishes the trip. On foot they turn round.
-   if(p.site==='road'&&!p.rode&&p.to!==at(p)){p.to=at(p);p.trip=Math.max(1,trip()-p.trip)}
+   if(p.site==='road'&&!p.rode&&p.to!==at(p)){p.to=at(p);p.trip=Math.max(1,trip()-p.trip);ridge.pickup?.recall?.(p.id,p.to==='ridge')}
   }
   const local=people.filter(p=>p.site==='camp'&&at(p)==='camp');
   camp.staff(local.filter(p=>p.job==='wood').map(p=>p.id));
