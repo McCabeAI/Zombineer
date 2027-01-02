@@ -49,9 +49,18 @@ test('whichever machine is really quicker gets the job, and one person does it',
  soil=createSoil();plan=think(soil,planRaise(soil,patch(),1));assert.equal(plan.crew.name,'Bulldozer');
  for(const ft of [1,2]){soil=createSoil();plan=think(soil,planRaise(soil,wall(),ft));assert.equal(plan.crew.name,'Bulldozer',ft+' ft');assert.equal(plan.crew.workers,1);assert.equal(plan.crew.touch,false,'no second machine')}
   // Both are timed on a copy of the same ground.
- soil=createSoil();plan=think(soil,planRaise(soil,patch(.6),3,null,'all',()=>false,true));assert.equal(plan.crew.name,'Bulldozer');assert(plan.options[1].minutes>=plan.crew.minutes-1);
+ soil=createSoil();plan=think(soil,planRaise(soil,patch(.6),3,null,'all',()=>false,true));assert.equal(plan.crew.name,'Excavator','steep sides need pressing, and it does that as it goes');assert.equal(plan.tries.length,2,'the bulldozer was tried');
  soil=createSoil();plan=think(soil,planRaise(soil,wall(),5,null,'all',()=>false,true));
  assert.equal(plan.crew.name,'Excavator','too thin and tall to drive on');assert.equal(plan.crew.workers,1);
+});
+
+test('the excavator takes as long on the job as the plan said, and digs the pit it planned',()=>{
+ for(const [cells,ft] of [[patch(.6),3],[wall(),5]]){
+  const soil=createSoil(),plan=think(soil,planRaise(soil,cells,ft,null,'all',()=>false,true));
+  assert.equal(plan.crew.name,'Excavator');assert.equal(plan.source.grown,0,'the trial left the pit alone');
+  const job=startFill(soil,plan);let t=0;while(!job.done&&t<5000){job.advance(.05);t+=.05}
+  near(t/48+16,plan.crew.minutes,.5);
+ }
 });
 
 test('trying a job out first leaves the real ground alone',()=>{
