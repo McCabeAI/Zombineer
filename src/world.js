@@ -213,7 +213,7 @@ export function world(canvas){
  const mobile=[],dozer=bladeModel();
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false},type,variant,footprint)=>{
+   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
      const pad=footprint?12:6;
      if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
      const geo=blade===undefined?model(type,0,variant).geo:dozer(0,variant,blade);
@@ -232,11 +232,11 @@ export function world(canvas){
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
      mesh.position.set(x,pivot*s+lift,z);mesh.translateY(-pivot*s);
-     const [w,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
+     const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
-     const size=grounded?1:1/(1+.09*lift);
+     const size=grounded||bed?1:1/(1+.09*lift);
      contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.set(grounded?pitch:0,yaw,grounded?roll:0,'YXZ');
-     if(grounded)contact.position.y+=lift+.04;
+     if(grounded||bed)contact.position.y+=lift+.04;
      contact.scale.set(w*s*size,1,d*s*size);contact.material.opacity=ao.material.opacity*size*size;
    });
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;

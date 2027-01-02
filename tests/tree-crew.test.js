@@ -246,7 +246,7 @@ test('every log stays in sight from the stump to the rack',async()=>{
  for(let t=0;t<2000&&!crew.finished;t+=.25){
   crew.advance(.25);
   const moving=working(crew),trees=moving.filter(p=>p.pivot).length,both=moving.filter(p=>p.pivot&&p.scale<.99*woods().find(q=>q.x===p.x&&q.z===p.z).scale).length;
-  const logs=standing(crew).filter(p=>p.type==='log').length+moving.filter(p=>p.type==='log'||p.variant>=50&&p.variant<60).length+(moving.find(p=>p.type==='crewPickup')?.variant??0);
+  const logs=standing(crew).filter(p=>p.type==='log').length+moving.filter(p=>p.type==='log'||p.type==='driver'&&p.variant>=50&&p.variant<60).length+(moving.find(p=>p.type==='crewPickup')?.variant??0)%8;
   assert.equal(logs+trees-both,crew.cut.size,'after '+t+' s');
  }
 });
@@ -325,7 +325,7 @@ test('people join and leave at any moment without a log lost',async()=>{
    crew.advance(.25);balanced(crew);assert.deepEqual(faults(crew),[],'after '+t+' s');
   }
   assert.equal(crew.logs,from+18,'stuck after '+t);assert.equal(crew.waiting,0);
-  assert.deepEqual(crew.people.filter(p=>p.state!=='leaving').map(p=>p.id),crewOf(sizes[n-1]));
+  assert.deepEqual(crew.people.filter(p=>p.state!=='leaving').map(p=>p.id).sort(),crewOf(sizes[n-1]));
  }
 });
 

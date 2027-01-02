@@ -30,7 +30,10 @@ export function drawn(crew){
  }
  let own='log on the ground';
  for(const p of working(crew)){
-  if(p.type==='crewPickup')list.push(...vehicle('pickup',p,'pickup'));
+  if(p.type==='crewPickup'){
+   list.push(...vehicle('pickup',p,'pickup'));
+   for(const r of p.riders)list.push(...person(r,'person '+ ++n).map(s=>({...s,bed:true})));
+  }
   if(p.type==='driver'){
    own='log on the ground';
    const of='person '+ ++n;list.push(...person(p,of).map(s=>({...s,bed:p.bed})));

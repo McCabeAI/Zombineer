@@ -40,6 +40,8 @@ const {hypot,atan2,floor,min,max}=Math;
 const heft=(tree,pace)=>pace.log*tree.scale**2;
 export const pull=(w,pace=PACE)=>CARRY(w.kg??pace.log);
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+// How high somebody in the bed is: on the floor, or on the logs.
+export const perch=(seat,logs)=>seats.pickup.floor+(logs&&seat.logs<logs?2*LOG.radius+.01+(logs>4?.345:0):0);
 const finite=(...n)=>n.every(Number.isFinite);
 const whole=n=>Number.isInteger(n)&&n>=0;
 
@@ -867,9 +869,9 @@ export function treeCrew(world,site=SITE,pace=PACE){
  function aboard(w){
   const climbing=w.step==='mount'||w.step==='down',n=state.job.truck.load;
   if(w.step==='drive'||!climbing&&!ABOARD.has(w.step))return null;
-  const seat=seats.pickup.places[w.seat??w.berth],at=wheels(),{floor:deck,tailgate}=seats.pickup;
+  const seat=seats.pickup.places[w.seat??w.berth],at=wheels(),{tailgate}=seats.pickup;
   if(seat.cab)return climbing?{...w.at,yaw:atan2(at.x-w.at.x,at.z-w.at.z)}:{...ahead(at,seat.along,seat.side),yaw:at.yaw,cab:true};
-  const top=deck+(n?2*LOG.radius+.01:0)+(n>4?.345:0),spot={...ahead(at,seat.along,seat.side),yaw:at.yaw,bed:true,lift:n&&seat.logs<n?top:deck};
+  const spot={...ahead(at,seat.along,seat.side),yaw:at.yaw,bed:true,lift:perch(seat,n)};
   if(!climbing)return spot;
   const t=w.total?1-w.left/w.total:1,u=w.step==='mount'?t:1-t,up=min(1,u*2),over=max(0,u*2-1);
   const lip=ahead(at,tailgate+.45*up,seat.side*up),yaw=at.yaw;

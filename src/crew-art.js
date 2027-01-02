@@ -1,6 +1,8 @@
 // What the tree crew leaves in the world and how the workers look while on
 // screen. Reads the crew's data and never changes it.
-import {LOG,ROW,YARD,PITCH as pitch,PACE,lie,pull} from './tree-crew.js';
+import {LOG,ROW,YARD,PITCH as pitch,PACE,lie,pull,perch} from './tree-crew.js';
+import {driver} from './driver.js';
+import {seats} from './seats.js';
 import {errands} from './errands.js';
 import {stops,stacks,ahead,shouldered} from './camp-ways.js';
 export {makesWay} from './camp-ways.js';
@@ -52,9 +54,14 @@ export function skids(k,l){
   if(l<2)for(const s of [-1,1])k.rod([s*1.38,.05,z],[s*1.48,.62,z],.06,dark,6);
  }
 }
-// The pickup with its logs, as one model so the bed always hides their feet.
-export function crewPickup(k,l,n=0){
+// The pickup with its logs and whoever sits in the bed, as one model so the
+// cab and the sides of the bed hide what is behind them. The variant is the
+// number of logs plus 8 for each bit of a mask of taken places.
+const bedded=(logs,taken)=>logs+8*taken.reduce((m,i)=>m|1<<i,0);
+export function crewPickup(k,l,v=0){
+ const n=v%8,mask=v>>3;
  motorModels.pickup(k,l,0);
+ seats.pickup.places.forEach((p,i)=>{if(mask>>i&1)k.group(p.side,perch(p,n),p.along,0,0,0,()=>driver(k,l,90))});
  const r=LOG.radius*.96;
  for(let i=0;i<n;i++){
   const [x,floor]=bedSpot(i),y=floor+r,c=i%3?bark:dark;
@@ -117,13 +124,14 @@ const strokes={chop:7,trim:3};
 const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=(s,rate)=>50+round(4+4*sin(s*WALK*rate*STRIDE))/2;
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
- const driver=workers.find(w=>w.step==='drive');
+ const atWheel=workers.find(w=>w.step==='drive');
+ const sitting=workers.filter(w=>['sit','ride'].includes(w.step)&&crew.pose(w).bed);
  if(pickup||truck.load||workers.some(w=>w.seat!==undefined)||workers.some(w=>w.task!==undefined)){
   const {x,z,yaw}=crew.wheels();
-  parts.push({x,z,yaw,type:'crewPickup',variant:min(7,truck.load)});
+  parts.push({x,z,yaw,type:'crewPickup',variant:bedded(min(7,truck.load),sitting.map(w=>w.seat)),riders:sitting.map(crew.pose)});
  }
  for(const w of workers){
-  if(w===driver)continue;
+  if(w===atWheel||sitting.includes(w))continue;
   const p=crew.pose(w),{step,tree}=w,at={x:p.x,z:p.z,yaw:p.yaw};
   // Out of sight in the cab.
   if(p.cab||p.inside)continue;
@@ -136,7 +144,6 @@ export function working(crew){
    const taker=step==='help'&&workers.find(o=>o.step==='unload'),q=taker&&crew.pose(taker);
    if(q){at.yaw=atan2(q.x-p.x,q.z-p.z);frame=q.still&&q.part<1?70:0}
    else if(p.climbing)frame=gait(p.done*.8);
-   else if(step!=='help')frame=90;
   }else if(step==='mount'||step==='down')frame=gait(p.done);
   if(['go','fetch','meet','board','home','leave','walk'].includes(step))frame=gait(p.done);
   if(step==='wait'&&p.load)frame=52;
