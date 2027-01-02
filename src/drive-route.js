@@ -1,3 +1,4 @@
+import {WALK,PATH} from './pace.js';
 import {district,box} from './districts.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {sites} from './region.js';
@@ -18,14 +19,14 @@ function distanceSquared(p,b){
 
 // One area of the map that people and vehicles can find their way around.
 // survey() stamps in its roads and everything that stands in the way.
-export function driveArea({west,east,north,south},survey,{radius:swept=2.68,stroll=1.6}={}){
+export function driveArea({west,east,north,south},survey,{radius:swept=2.68,stroll=WALK,rough:slow=2.1}={}){
 const cache=new Map();
 // Metre grid for cars, half metres on foot. Costs are seconds per metre.
 // Inflate obstacles by the swept radius so even a rotating wagon fits.
 function terrain(walking){
  if(cache.has(walking))return cache.get(walking);
  const step=walking?.5:1,w=1+(east-west)/step,h=1+(south-north)/step;
- const radius=walking?.48:swept,rough=1/(walking?stroll:2.1);
+ const radius=walking?.48:swept,rough=1/(walking?stroll:slow);
  const base=new Float32Array(w*h).fill(rough);
  // Blocking a cell with a wreck changes its travel cost, not its surface.
  const paved=walking?null:new Uint8Array(w*h);
@@ -44,7 +45,15 @@ function terrain(walking){
   }
  }
  survey({walking,base,radius,stamp:(b,pad,cost)=>stamp(base,b,pad,cost)});
- const map={base,paved,rough,index,point,w,h,step,stamp,radius,obstacles};
+ // What each eight metre square has to look out for.
+ const wide=ceil((east-west)/8)+1,squares=Array.from({length:wide*(ceil((south-north)/8)+1)},()=>[]);
+ const each=(x0,x1,z0,z1,f)=>{
+  const clip=(v,n)=>max(0,min(n-1,v)),deep=squares.length/wide;
+  for(let j=clip(floor((z0-north)/8),deep);j<=clip(floor((z1-north)/8),deep);j++)for(let i=clip(floor((x0-west)/8),wide);i<=clip(floor((x1-west)/8),wide);i++)f(squares[j*wide+i]);
+ };
+ for(const b of obstacles){const r=b.rad+b.pad+.9;each(b.x-r,b.x+r,b.z-r,b.z+r,list=>list.push(b))}
+ function around(x,z,dx,dz){const found=new Set();each(x-dx,x+dx,z-dz,z+dz,list=>{for(const b of list)found.add(b)});return [...found]}
+ const map={around,base,paved,rough,index,point,w,h,step,stamp,radius,obstacles};
  cache.set(walking,map);
  return map;
 }
@@ -126,7 +135,7 @@ function clearance(obstacles){
  };
 }
 
-function planTrip(car,target,moved=new Map(),walking=false){
+function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
  const origin=moved.get(car)??car;
  if(!inside(origin)||!inside(target))return null;
  const map=terrain(walking),{base,index,point,step}=map;
@@ -139,7 +148,8 @@ function planTrip(car,target,moved=new Map(),walking=false){
   const [width,length]=vehicleSizes[p.type];
   map.stamp(grid,{...box(x,z,yaw,width*.5,length*.5),vehicle:true},map.radius,0,obstacles);
  }
- const start=index(origin);
+ for(const b of extra)map.stamp(grid,b,map.radius,0,obstacles);
+ const added=obstacles.slice(map.obstacles.length),start=index(origin);
  if(!grid[start])return null;
  const snap=walking?1.5:10;
  let goal=index(target),end=target;
@@ -155,7 +165,7 @@ function planTrip(car,target,moved=new Map(),walking=false){
   }
   if(!found)return null;
  }
- const nodes=search(grid,map,start,goal,walking?1.6:main,target,snap);
+ const nodes=search(grid,map,start,goal,walking?PATH:main,target,snap);
  if(!nodes)return null;
  if(index(nodes.at(-1))!==goal)end=nodes.at(-1);
  const points=[{x:origin.x,z:origin.z}];
@@ -171,7 +181,7 @@ function planTrip(car,target,moved=new Map(),walking=false){
   // Only the final vehicle path needs the extra 0.9 m around each swept
   // footprint. Ordinary buildings and roadside planting do not count.
   const margin=emit&&!walking ? .9 : 0;
-  const near=obstacles.filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
+  const near=[...map.around(x,z,dx,dz),...added].filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
   let time=0,previous,passing,dirt;
   function append(p){
    const segment={x:p.x,z:p.z,speed:1/previous};
@@ -230,7 +240,26 @@ function planTrip(car,target,moved=new Map(),walking=false){
  if(!walking)route.clear=clearance(obstacles);
  return route;
 }
-return {planTrip};
+// The open grid point nearest to a place squeezed in beside something, with a
+// clear straight step between the two. Null when the place itself is blocked.
+function doorstep(p,walking=false,extra=[]){
+ if(!inside(p))return null;
+ const {base,index,point,step,around,radius}=terrain(walking),k=index(p),c=point(k);
+ const near=[...around(p.x,p.z,2,2),...extra.map(b=>({...b,pad:radius}))].filter(b=>dist(b,p)<b.rad+b.pad+2);
+ const open=(q)=>near.every(b=>distanceSquared(q,b)>=(b.pad-.06)**2);
+ if(!open(p))return null;
+ if(base[k]&&near.every(b=>distanceSquared(c,b)>=b.pad**2))return p;
+ let best=null,far=1.6;
+ for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
+  const q={x:c.x+i*step,z:c.z+j*step},d=dist(p,q);
+  if(d>=far||!inside(q)||!base[index(q)]||!near.every(b=>distanceSquared(q,b)>=b.pad**2))continue;
+  let clear=true;
+  for(let t=.1;t<1&&clear;t+=.1)clear=open(lerp(p,q,t));
+  if(clear){best=q;far=d}
+ }
+ return best;
+}
+return {planTrip,doorstep};
 }
 
 function surveyCity({walking,radius,stamp}){

@@ -26,6 +26,22 @@ The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** hold
 
 The worksite is part of the game. The crew keeps digging while you look around the rest of the map, and the cuts and piles stay after you close and reopen it. They also show on the map at **Region → Mine**. Closing the game pauses the work, and it picks up from the last finished load. **Reset** asks first, then deletes every dig and pile there. Marks you have not started are lost when you leave. Saves live in this browser. Safari can clear them if you don't open the game for about a week.
 
+## Tree crew test
+
+Choose **Tree crew**, pick how many logs to bring in, and the card shows how long it will take, how many people and what they will use. Press **Start** and the crew does the rest: they walk to the closest trees they can get a log out of, fell them and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
+
+Nobody sets off until the whole of what they are about to do is clear of everyone else, falling trees, the pickup, trunks and the stacks. They go around, or wait. `tests/crew-solid-check.js` reads what is drawn through whole jobs and fails if any two solid things share a space. The trees they may cut are listed in `src/crew-trees.js`, which a test compares with `choose()` in `src/tree-crew.js`.
+
+The crew always uses the quickest way it has the tools for, travel included (`src/crew-choice.js`). Without a truck they carry each log home. With one, they work as a team around it. See below. A log weighs about 130 pounds from a middling tree and more from a big one (`CARRY` in `src/pace.js`), so carrying one is slow. Trees near the rack still go home by hand, log by log, and those more than about 50 feet off go by pickup. The pickup follows the Eastport route planner and driving motion at safe cruise. Nobody picks workers or vehicles by hand. The **Test** menu stands in for finding and repairing a truck, which is not built yet, and can be changed mid-job.
+
+The pickup parks by whichever group of trees suits the job, at one of three spots in `src/camp-ways.js` with room to back in. People cut what is closest to it and load what is waiting before starting another tree. When the trees there run out it moves on and they go with it. Two can ride in the cab and the rest in the bed, as far as space and weight allow (`src/seats.js`). They climb over the tailgate, and nobody sits where a log lies. Back at Camp one person can hand logs down while another stacks them.
+
+None of that is a fixed script. Each time somebody is free they price what they could do next in seconds and take the cheapest: cut another tree, load a waiting log, ride, walk, carry a log along, or move the pickup. `best`, `onFoot` and `riders` in `src/crew-choice.js` know nothing about trees, so other jobs and vehicles can use them.
+
+Go anywhere else on the map and the work carries on. **See crew** takes you back to the woods as they are now. **×** hides the card without stopping the work. Everything is saved in this browser. Work pauses while the game is closed or in the background. **Pause** holds the crew. **Start over** asks once more, then brings every tree back. Load and work rates are placeholders in `PACE` in `src/tree-crew.js`.
+
+Any number of people from 1 to 12 can do the job, and `crew.staff(ids)` changes who they are at any moment. Newcomers come out of the cottage. Anybody called away finishes the tree or log in hand, walks back and is free. With nobody left, the goal, the logs and the truck stay as they are.
+
 ## Iron Ridge bulldozer
 
 The crew drives the bulldozer when a job needs it. To do something by hand, tap **Drive bulldozer** in the terrain editor. It is unavailable while the crew is using it. Tap the survivor, the bulldozer, then the ground. On the flat it handles exactly like the **Dozer test** at the port. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.

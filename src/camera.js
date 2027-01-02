@@ -266,6 +266,8 @@ export function controller(canvas,update,hit=()=>null,trial=null){
    cancel();place=where;keys.clear();release();
    apply(next);
  };
+ // Fly to any spot, including one that has no name on the map.
+ cycle.visit=next=>{release();place=null;keys.clear();fly(next,920,true)};
  cycle.follow=next=>{if(!held.size&&!animation&&!keys.size)apply(next)};
  return cycle;
 }

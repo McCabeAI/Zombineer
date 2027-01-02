@@ -36,6 +36,15 @@
   <path d="M2 19V12h7V6h8l4 13Z" fill="#ffefad"/><path d="M11 9h4l2 5h-6Z" fill="#548783"/>
   <path d="m18 17 7-15 8 3 4 15h-3l-4-12-3-1-6 12Z" fill="#ffdf76"/><path d="M37 18v6l-4 3-8-3 6-1 3-5Z" fill="#58605b"/>
  </svg>Dig test</button>
+ <button id="tree-crew" aria-controls="crew" disabled><svg viewBox="0 0 34 30" aria-hidden="true"><path d="m8 27 14-17" stroke="#8b4c28" stroke-width="4"/><path d="M17 5q7-5 12 1l-5 9q-1-6-9-6Z" fill="#dbe7df"/></svg>Tree crew</button>
+ <section id="crew" aria-label="Tree crew" hidden>
+  <small>TREE CREW</small><button id="crew-close" aria-label="Hide tree crew">×</button>
+  <strong id="crew-goal"></strong>
+  <div id="crew-amount"><button id="crew-less" aria-label="Fewer logs">−</button><button id="crew-more" aria-label="More logs">+</button></div>
+  <span id="crew-time"></span><span id="crew-how"></span><span id="crew-now" aria-live="polite"></span>
+  <label><select id="crew-kit" aria-label="What Camp has, for testing"><option value="">Test: no truck</option><option value="pickup">Test: working pickup</option><option value="far">Test: pickup, near trees gone</option></select></label>
+  <div><button id="crew-run">Start</button><button id="crew-other">See crew</button></div>
+ </section>
  <section id="drive-test" aria-label="Eastport driving test" hidden>
   <div id="drive-field" role="group" aria-label="Eastport streets"></div>
   <button id="leave-drive">Exit test ×</button>

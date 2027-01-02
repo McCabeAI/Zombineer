@@ -24,6 +24,14 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `plan.pair` and `plan.single` are the two ways of doing the same job: both machines at once, or one. `single` is there only while two people are at it. `pit` is the hole the excavator digs. `held` is the dirt in its bucket, in kilograms, which goes back in that hole on loading. `onward` keeps the share done steady when the crew changes.
 - A job that uses the truck also keeps `haul`, where the truck stops and tips, and `truck`, its phase, the seconds into that phase and its load in kilograms. The route is worked out again on loading.
 
+## Trees and logs
+
+- `trees/<tx>,<tz>` lists the trees cut in that tile, each `{type, x, z, scale}` at its original planting point. The map generator still makes the tree. Both renderers skip it and draw a stump from this record.
+- `stock/<tx>,<tz>` lists goods lying in that tile, such as `{kind: 'logs', x, z, count}`.
+- `src/tree-crew.js` runs the crew as `work/camp-logs` (`v: 4`). Each person has an `id`, and `off` once they have been called away. `coming` lists the ids still to step out of the cottage and `look` the seconds until the next may try. `kg` is the weight of the log somebody carries. A `v: 3` save gets ids 1 to 3. Loading a `v: 2` save, or one with people inside each other, keeps every tree and log, puts any log in hand on the pile in the woods and starts everyone again from Camp. Logs delivered to Camp, and logs waiting at each of the pickup's parking spots, are separate entries in `stock/`. The job holds the order, the way of working, whether Camp has a pickup, where that pickup is (`camp`, `woods`, `west` or `north`) and how many logs are on it. `site` is the spot being worked and `trip` the trip people are boarding for. Each person has a step, the seconds left in it and, when walking, a path. A drive is saved as where it is going (`to`), where it left (`from`) and the seconds left. `seat` is the place somebody has in the pickup and `berth` the one they are climbing to or from. A save from before there were seats puts whoever was driving in seat 0. Positions are worked out from those, never stored by the renderer. A long stretch off screen is a jump from step to step, and gives the same trees and logs as watching it. The job is also saved once a second between steps, at exact seconds left, so nothing needs redoing.
+- The time shown before starting comes from doing the whole job on a copy.
+- `PACE` in that file holds the work rate, and the crew size until somebody has been assigned. All of it is a placeholder.
+
 ## Things
 
 - `thing/<id>` is one object that can move, such as `thing/iron-ridge-dozer`. It holds `body`, what physics needs to carry on, and `pose`, what the renderer needs to draw it without loading physics.
