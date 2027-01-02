@@ -14,7 +14,7 @@ export function createOperator(soil,plan,site,saved=null){
  const total=plan.kg,done0=Math.max(40,total*(plan.ramp?.08:.03)),next=plan.ramp?rampPass:nextPass;
  // For a ramp: what has been tidied since it took shape.
  const fresh=()=>({sweeps:0,skims:0,tucks:[],list:[]});
- let tidy=null,halt=false,machineTo=null,rest=0,climbed=false,begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=lacks(),passes=saved?.passes??0,best=left,poor=0,tries=0,offs=0,onward=null;
+ let tidy=null,halt=false,aside=false,machineTo=null,rest=0,climbed=false,begun=false,pass=null,path=null,parked=false,at=null,phase='think',peak=0,fails=0,avoid=[],left=lacks(),passes=saved?.passes??0,best=left,poor=0,tries=0,offs=0,onward=null;
  if(plan.finishing)tidy={...fresh(),sweeps:9,tucks:[1,-1]};
  const op={done:false,note:'',get phase(){return phase},get pass(){return pass},get passes(){return passes},get peak(){return peak},
   get moved(){return Math.max(0,Math.min(total,total-left))},drive,between:true};
@@ -123,7 +123,13 @@ export function createOperator(soil,plan,site,saved=null){
     const d=p.yaw+(tries%2?Math.PI:0);
     const far=1.6+.5*tries;path=[{x:p.x+far*Math.sin(d),z:p.z+far*Math.cos(d)},...route(soil,p,site.home,site)??[site.home]];
    }
-   if(!path.length){op.done=true;phase='done';return}
+   if(!path.length){
+    // Parked at an angle, a corner of the blade can sit where the excavator
+    // swings its bucket. Back up out of its way.
+    const s=Math.sin(p.yaw),c=Math.cos(p.yaw),tip=Math.min(...[-1.78,1.78].map(l=>Math.hypot(p.x+2.75*s+l*c,p.z+2.75*c-l*s)));
+    if(tip<9.7&&!aside){aside=true;machine.order({x:p.x-1.3*s,z:p.z-1.3*c},true);return}
+    op.done=true;phase='done';return;
+   }
    machine.order(path[0],back);back=false;begun=true;return;
   }
   if(phase==='go'){
