@@ -10,7 +10,7 @@ import {land} from './land.js';
 const {min,max,floor,ceil,hypot,abs,sqrt}=Math,PAD=6,W=N+1+2*PAD,CELLS=N*N,UNIT=10000,SIZE=81,HALF=40;
 const clamp=t=>t<0?0:t>1?1:t,mix=(a,b,t)=>a+(b-a)*t,mod=(a,n)=>((a%n)+n)%n;
 // How far bare earth shows round the work, in metres.
-const APRON=.75;
+const APRON=.95;
 // A steady number for every spot on the map.
 const speck=(i,j,k)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(k,1274126177);n=Math.imul(n^n>>>13,1103515245);return ((n^n>>>16)>>>0)/4294967296-.5};
 
@@ -71,8 +71,10 @@ function build(mesh,tx,tz,h,f,lie){
  const w=b-a+1,q=d-c+1;if(w<2||q<2){mesh.visible=false;return}
  const m=2*w-1,n=2*q-1,count=m*n;
  smooth(h,a,c,w,q,H,rows);smooth(f,a,c,w,q,F,rows);smooth(far,a,c,w,q,A,rows);
- // The lie itself stays as it is, or a sharp bank would poke through.
- for(let j=0,k=0;j<n;j++)for(let i=0;i<m;i++,k++){const o=a+(i>>1)+(c+(j>>1))*W,e=i&1,t=j&1?W:0;L[k]=(lie[o]+lie[o+e]+lie[o+t]+lie[o+e+t])/4}
+ // At the rim the lie stays as it is, or a sharp bank would poke through.
+ // Inside, the dig has worn it smooth.
+ smooth(lie,a,c,w,q,L,rows);
+ for(let j=0,k=0;j<n;j++)for(let i=0;i<m;i++,k++){const o=a+(i>>1)+(c+(j>>1))*W,e=i&1,t=j&1?W:0;L[k]=mix(L[k],(lie[o]+lie[o+e]+lie[o+t]+lie[o+e+t])/4,clamp(A[k]*3))}
  let g=mesh.geometry;
  if(!g.attributes.position||g.attributes.position.count<count){
   g.dispose();g=mesh.geometry=new T.BufferGeometry();const room=min(R,ceil(count*1.4));
@@ -86,7 +88,7 @@ function build(mesh,tx,tz,h,f,lie){
   const y=H[k],loosely=F[k],edge=.16*Math.sin(2*x+z)+.1*Math.cos(3*z-x)+.5*fleck;
   const tone=1+.072*Math.sin(x*1.8+z)*Math.cos(z*1.3)+fleck*.215+grain*.095;
   let red=.495*tone,green=.288*tone,blue=.132*tone;
-  const alpha=A[k]<.42?1:clamp((APRON+edge*.5-A[k])*4);
+  const alpha=A[k]<.62?1:clamp((APRON+edge*.5-A[k])*4);
   const below=clamp(-y*7),loose=clamp(loosely*16),built=clamp((y-loosely)*9);
   const s=i>1?H[k-2]:y,e=i<m-2?H[k+2]:y,t=j>1?H[k-2*m]:y,r=j<n-2?H[k+2*m]:y;
   let graded=0;

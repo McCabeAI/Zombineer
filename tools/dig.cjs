@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const [,,file,look,...rest]=process.argv;const W=+(process.env.W||900),H=+(process.env.H||640);
 const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:1});
-p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>{const t=m.text();if((m.type()==='error'||m.type()==='warning')&&!/GL Driver/.test(t))console.log(t.slice(0,300))});
+const heard=new Set();p.on('pageerror',e=>{if(!heard.has(e.message)){heard.add(e.message);console.log('ERR',e.stack.slice(0,300))}});p.on('console',m=>{const t=m.text();if((m.type()==='error'||m.type()==='warning')&&!/GL Driver/.test(t))console.log(t.slice(0,300))});
 await p.goto('file:///home/user/Zombineer/index.html?gpu&stats');await p.waitForTimeout(1500);
 const [x,z,zoom]=look.split(',').map(Number);await p.evaluate(([x,z,zoom])=>window.zombineer.look({x,z,zoom}),[x,z,zoom]);await p.waitForTimeout(800);
 await p.click('#terrain');await p.waitForTimeout(1200);

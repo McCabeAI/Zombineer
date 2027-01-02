@@ -26,6 +26,9 @@ const USUAL=30;
 const RUNOFF=[.003,.01,.03,.1];
 const power=h=>h*cbrt(h*h);
 
+// The save keys of a window, without making it.
+const keysOf=(cx,cz,N)=>{const tag='@'+cx+','+cz;return [...waterKeys(cx-(N-1)/2,cz-(N-1)/2,N).map(k=>k+tag),'thing/site-water'+tag]};
+createSiteWater.keys=(x,z,N=SITE_NODES)=>keysOf(nodeAt(x),nodeAt(z),N);
 export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
  const HALF=(N-1)/2,IN=(N-SOIL)/2,CELLS=N*N,area=NODE*NODE;
  const cx=nodeAt(place.x),cz=nodeAt(place.z),x0=cx-HALF,z0=cz-HALF,tag='@'+cx+','+cz,KEY='thing/site-water'+tag;
@@ -85,7 +88,7 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
  const tally={made:0,piped:0,soaked:0,start:0};
  const self={size:N,step:NODE,span:(N-1)*NODE,x:cx*NODE,z:cz*NODE,datum,ground,lie,rest,relief:true,
   // River flow through the untouched window, m³/s.
-  discharge:Q,tick,reset,save,restore,keys,audit,
+  discharge:Q,tick,reset,save,restore,keys,audit,sync,take,nodeX:x0,nodeZ:z0,get touched(){return touched},
   get depth(){return water.depth},get qx(){return water.qx},get qz(){return water.qz},
   get version(){return version},get asleep(){return asleep},get owed(){return owed},get flow(){return rate},
   get busy(){return water.awake}};
@@ -142,6 +145,27 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
   }
   if(matters){water.disturbed();wake()}
  }
+ // The same for a window that several worksites share. `change` tells how far
+ // a world node stands from natural ground. The box is in world nodes.
+ function sync(change,a0=x0,b0=z0,a1=x0+N,b1=z0+N){
+  const {depth}=water;let matters=false;
+  for(let b=max(z0+1,b0);b<min(z0+N-1,b1);b++)for(let a=max(x0+1,a0),n=a-x0+(b-z0)*N;a<min(x0+N-1,a1);a++,n++){
+   const y=Math.fround(lie[n]+change(a,b));
+   if(y===ground[n])continue;
+   ground[n]=y;version++;
+   if(depth[n]>DRY||depth[n-1]>DRY||depth[n+1]>DRY||depth[n-N]>DRY||depth[n+N]>DRY)matters=true;
+  }
+  if(matters){water.disturbed();wake()}
+ }
+ // Carry on from a smaller window that lies inside this one.
+ function take(old){
+  const u=old.nodeX-x0,v=old.nodeZ-z0,M=old.size,o=old.depth,ox=old.qx,oz=old.qz,was=water.volume();
+  for(let j=1;j<M-1;j++)for(let i=1;i<M-1;i++){
+   const a=u+i,b=v+j;if(a<1||b<1||a>N-2||b>N-2)continue;
+   const m=i+j*M,n=a+b*N;water.depth[n]=o[m];water.qx[n]=ox[m];water.qz[n]=oz[m];
+  }
+  tally.start+=water.volume()-was;water.disturbed();wake();version++;
+ }
  function burst(dt){
   if(!watch)shot={depth:water.depth.slice(),made:tally.made,gone:tally.piped+tally.soaked,piped:tally.piped};
   water.run(dt);
@@ -158,7 +182,7 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
  // catches up instead of skipping it. Small frames are saved up into steps
  // of a thirtieth of a second, which halves the work at normal speed.
  function tick(next,dt,budget=Infinity){
-  follow(next);owed+=dt;
+  if(next)follow(next);owed+=dt;
   if(asleep){
    // Books for a river flowing by. Before any dirt moves there are none.
    if(touched){const v=steady*owed;tally.made+=v;tally.piped+=v*share;tally.soaked+=v*(1-share)}
@@ -177,7 +201,7 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
  function audit(){const held=water.volume();return {...tally,held,adrift:tally.start+tally.made-tally.piped-tally.soaked-held}}
  // Each site keeps its own water tiles, even where two windows overlap.
  const own=world=>({get:k=>world.get(k+tag),set:(k,v)=>world.set(k+tag,v),remove:k=>world.remove(k+tag)});
- function keys(){return [...waterKeys(x0,z0,N).map(k=>k+tag),KEY]}
+ function keys(){return keysOf(cx,cz,N)}
  function save(world){
   if(!touched){for(const k of keys())if(world.get(k))world.remove(k);return}
   writeWater(own(world),x0,z0,N,water,rest,APART);

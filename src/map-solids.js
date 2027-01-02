@@ -107,7 +107,7 @@ const VERGE=3;
 // Measuring a town for the first time takes a moment, so it can be spread over
 // frames: step through survey(), or call surroundings() to have it at once.
 export function surroundings(...args){const work=survey(...args);for(;;){const {done,value}=work.next();if(done)return value}}
-export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground}={}){
+export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground,wade=false}={}){
  const n=2*ceil(reach/CELL)+1,west=x-(n-1)/2*CELL,north=z-(n-1)/2*CELL;
  const wall=new Uint8Array(n*n),bar=new Uint8Array(n*n),shade=new Uint8Array(n*n);
  const col=v=>round((v-west)/CELL),row=v=>round((v-north)/CELL);
@@ -164,7 +164,7 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
  yield;
  // Water, except where a road crosses it. The shore is smooth, so look every metre.
  for(let j=0;j<n;j+=4)for(let i=0;i<n;i+=4){
-  const wet=waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
+  const wet=!wade&&waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
   if(wet||rough)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&(rough||!pace[k])){bar[k]=1;if(wet)wall[k]=1}}
  }
  yield;const room=distance(bar,n);yield;const berth=distance(wall,n);

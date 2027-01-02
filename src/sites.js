@@ -5,21 +5,21 @@
 //
 // The town's list, the editor and the main loop talk to `crew`, which is
 // whatever worksite has the job, so none of them needs to know where it is.
-import {ridge,createWorksite} from './worksite.js';
+import {ridge,createWorksite,speeds} from './worksite.js';
 import {nodeAt,NODE} from './world-save.js';
 import {createSoil,REACH_MAX} from './soil.js';
 import {grid,cellsFor} from './earthwork.js';
 import {planShape} from './shape.js';
 import {surroundings} from './map-solids.js';
-import {createSiteWater} from './site-water.js';
+import {createWaters} from './waters.js';
 import {land} from './land.js';
 import {actors} from './driver.js';
 import {WALK} from './pace.js';
 import {EDGE} from './tree-crew.js';
-import {calm,changeAt,groundAt,live,nearWater,nodeIn,wading} from './lay.js';
+import {calm,changeAt,groundAt,live,nodeIn} from './lay.js';
 
 const {abs,min,max,hypot,floor,ceil,round}=Math;
-const KEY='work/project',POOLS='work/waters',NEAR=150;
+const KEY='work/project',NEAR=150;
 const snap=v=>nodeAt(v)*NODE;
 // Close enough to Camp to walk there and back in sight.
 const camp=p=>hypot(p.x-EDGE.x,p.z-EDGE.z);
@@ -27,7 +27,8 @@ const camp=p=>hypot(p.x-EDGE.x,p.z-EDGE.z);
 export function createSites(home=ridge){
  let project=null,now=null,busy=false;
  const queue=[],list=[],world=()=>home.world;
- const sites={home,list,queue,begin,cancel,goHome,flatten,survey,plan,sketch,tick,rest,near,show,ready:null,crew:null,
+ const waters=createWaters(()=>home.world);
+ const sites={home,list,queue,waters,begin,cancel,goHome,flatten,survey,plan,sketch,tick,rest,near,show,ready:null,crew:null,
   get project(){return project},get busy(){return !!project||!!home.job&&!home.job.done}};
 
  // --- The ground before any work -------------------------------------------
@@ -35,7 +36,7 @@ export function createSites(home=ridge){
  // What stands round here. Trees the crew has cut are gone.
  function around(x,z,reach=34){
   const key=x+','+z+','+reach;let w=walls.get(key);
-  if(!w){w=surroundings({x,z},reach,{gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
+  if(!w){w=surroundings({x,z},reach,{wade:true,gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
   return w;
  }
  // Nobody digs the ground from under something, or out in deep water.
@@ -54,7 +55,7 @@ export function createSites(home=ridge){
    if(seen!==sites.version){known.clear();seen=sites.version}
    const k=round(u*64)*1048576+round(v*64);let h=known.get(k);if(h===undefined)known.set(k,h=changeAt(world(),x+u,z+v));return h;
   };
-  const shuts=new Map(),shut=(u,v)=>{const k=round(u*4)*65536+round(v*4);let t=shuts.get(k);if(t===undefined)shuts.set(k,t=hypot(x+u-home.x,z+v-home.z)<10||taken(around(snap32(x+u),snap32(z+v),44),x+u,z+v));return t};
+  const shuts=new Map(),shut=(u,v)=>{const k=round(u*4)*65536+round(v*4);let t=shuts.get(k);if(t===undefined)shuts.set(k,t=hypot(x+u-home.x,z+v-home.z)<10||waters.wet(x+u,z+v,0)||taken(around(snap32(x+u),snap32(z+v),44),x+u,z+v));return t};
   const loose=(u,v)=>nodeIn(world(),nodeAt(x+u),nodeAt(z+v))[1];
   const soil={step:NODE,size:81,inner:0,height,depth:(u,v)=>max(0,-height(u,v)),looseHeight:loose,looseKg:0,revision:1,lieAt:(u,v)=>land(x+u,z+v)-datum,
    shut};
@@ -70,7 +71,7 @@ export function createSites(home=ridge){
   const box=l=>{let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const p of l){a=min(a,p.x);b=max(b,p.x);c=min(c,p.z);d=max(d,p.z)}return {a,b,c,d,x:snap((a+b)/2),z:snap((c+d)/2)}};
   const reach=(o,l)=>l.every(p=>hypot(p.x-o.x,p.z-o.z)<=REACH_MAX-.05);
   // Where there is water on the move already, stay with it.
-  const old=list.find(s=>s.water!==calm&&reach(s,all));if(old)return [{x:old.x,z:old.z,marks:all}];
+  const old=list.find(s=>s===now&&reach(s,all));if(old)return [{x:old.x,z:old.z,marks:all}];
   const whole=box(all);if(reach(whole,all))return [{x:whole.x,z:whole.z,marks:all}];
   const w=whole.b-whole.a,d=whole.d-whole.c,nx=ceil(w/10),nz=ceil(d/10),out=new Map();
   for(const p of all){const i=min(nx-1,floor((p.x-whole.a)/w*nx||0)),j=min(nz-1,floor((p.z-whole.c)/d*nz||0)),k=i+j*nx;if(!out.has(k))out.set(k,[]);out.get(k).push(p)}
@@ -84,7 +85,7 @@ export function createSites(home=ridge){
  function shutFor(st,stations){
   const w=around(st.x,st.z),marks=new Set();
   for(const o of stations)if(o!==st)for(const p of o.marks)marks.add(grid(round((p.x-st.x)/NODE),round((p.z-st.z)/NODE)));
-  return (u,v)=>taken(w,st.x+u,st.z+v)||wading(st.x+u,st.z+v)||marks.size>0&&marks.has(grid(round(u/NODE),round(v/NODE)));
+  return (u,v)=>taken(w,st.x+u,st.z+v)||waters.wet(st.x+u,st.z+v)||marks.size>0&&marks.has(grid(round(u/NODE),round(v/NODE)));
  }
  // What a station takes. Worked out again when its turn comes, because the
  // ones before it may have spilled onto it.
@@ -110,8 +111,9 @@ export function createSites(home=ridge){
  function siteAt(st,stations){
   const shut=shutFor(st,stations),had=list.find(s=>s.x===st.x&&s.z===st.z);
   if(had){had.soil.shut=shut;return had}
-  const water=nearWater(st.x,st.z)?createSiteWater(st):calm;
-  const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,world:world(),water,walls:around(st.x,st.z),shut,gate:()=>gate(st)});
+  // One body of water for the whole drawing, so a ditch runs from end to end.
+  const water=waters.body(stations.length?stations:[st],st)?.view??calm;
+  const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,world:world(),water,wet:waters.wet,walls:around(st.x,st.z),shut,gate:()=>gate(st)});
   s.managed=home.managed;s.saved=()=>{for(const o of list)if(o!==s&&abs(o.x-s.x)<20.5&&abs(o.z-s.z)<20.5)o.reread();sites.version++};list.push(s);live.unshift({get x(){return s.x},get z(){return s.z},get soil(){return s.soil},site:s});show();
   return s;
  }
@@ -171,8 +173,6 @@ export function createSites(home=ridge){
   const w=world();if(w.failed)return;
   const strip=p=>({stations:p.stations.map(s=>({x:s.x,z:s.z,kg:s.kg,marks:s.marks.map(({x,z,top})=>[x,z,top])})),options:p.options,bank:p.bank,index:p.index,moved:p.moved,kg:p.kg});
   if(project||queue.length)w.set(KEY,{now:project&&strip(project),next:queue.map(strip)});else if(w.get(KEY))w.remove(KEY);
-  const pools=list.filter(s=>s.water!==calm&&s.soil.revision>0).map(s=>[s.x,s.z]);
-  if(pools.length||w.get(POOLS))w.set(POOLS,pools);
  }
  const ok=Number.isFinite,whole=p=>p&&Array.isArray(p.stations)&&p.stations.length&&p.stations.every(s=>ok(s.x)&&ok(s.z)&&Array.isArray(s.marks)&&s.marks.every(m=>m.length===3&&m.every(ok)))&&ok(p.index)&&ok(p.moved)&&ok(p.kg);
  const unpack=p=>({...p,token:{},id:p.stations[0].x+','+p.stations[0].z,stations:p.stations.map(s=>({...s,marks:s.marks.map(([x,z,top])=>({x,z,top}))}))});
@@ -180,14 +180,12 @@ export function createSites(home=ridge){
  sites.ready=home.ready.then(async()=>{
   awake=true;
   try{
-   await world().load([KEY,POOLS]);
-   const r=world().get(KEY),pools=world().get(POOLS);
+   await world().load([KEY]);await waters.restore();
+   const r=world().get(KEY);
    for(const q of r?.next??[])if(whole(q))queue.push(unpack(q));
-   if(Array.isArray(pools))sites.pools=pools.filter(p=>p?.length===2&&p.every(ok)).map(([x,z])=>({x,z}));
    if(whole(r?.now)){project=unpack(r.now);await load(project.stations[project.index]??project.stations[0]);await open()}
   }catch(err){console.warn('The digs could not be restored',err)}
  });
- sites.pools=[];
  // Changed ground round a place, from the save.
  const asked=new Set();
  function load({x,z},r=60){
@@ -195,31 +193,26 @@ export function createSites(home=ridge){
   const x0=nodeAt(x-r),z0=nodeAt(z-r),keys=world().groundKeys(x0,z0,nodeAt(2*r)).filter(k=>!asked.has(k));
   if(!keys.length)return null;
   for(const k of keys)asked.add(k);
-  return world().load(keys).then(()=>{sites.version++;return true}).catch(()=>false);
+  return world().load(keys).then(()=>{sites.version++;waters.reread();return true}).catch(()=>false);
  }
  sites.version=0;sites.load=load;
- // Water that was left standing starts again when somebody comes to look.
- function visit({x,z}){
-  for(const p of [...sites.pools])if(abs(p.x-x)<160&&abs(p.z-z)<160){
-   sites.pools.splice(sites.pools.indexOf(p),1);if(list.some(s=>s.x===p.x&&s.z===p.z))continue;
-   load(p)?.then(()=>siteAt({...p,marks:[]},[]))??siteAt({...p,marks:[]},[]);return;
-  }
- }
+ const visit=p=>{if(awake)waters.visit(p).then(found=>{if(found)sites.version++})};
  sites.visit=visit;
  function show(){actors.digs=list.map(s=>s.site)}
  function tick(dt,budget,view){
   let moving=home.tick(dt,budget);
   for(const s of list){if(view)s.watched=abs(s.x-view.cam.x)<view.w/view.cam.zoom&&abs(s.z-view.cam.z)<1.6*view.h/view.cam.zoom;if(s.tick(dt,budget))moving=true}
+  if(waters.tick(dt,budget,b=>now&&abs(now.x-b.x)<=b.half&&abs(now.z-b.z)<=b.half?speeds[now.speed]??1:1))moving=true;
   follow();
   if(!sites.busy&&queue.length&&!busy){start(queue.shift());save()}
   // Ground nobody is working on needs no worksite of its own.
-  for(const s of [...list])if(s!==now&&!busy&&s.water===calm&&s.empty||s===now&&!project&&s.empty){
-   if(s===now)now=null;if(s.water!==calm)continue;
+  for(const s of [...list])if(!busy&&s.empty&&(s!==now||!project)){
+   if(s===now)now=null;
    s.keep();list.splice(list.indexOf(s),1);live.splice(live.findIndex(l=>l.site===s),1);sites.version++;show();
   }
   return moving;
  }
- function rest(){home.rest();for(const s of list)s.rest()}
+ function rest(){home.rest();for(const s of list)s.rest();waters.save()}
 
  // --- The crew, wherever it is ----------------------------------------------
  const at=()=>now??home;
