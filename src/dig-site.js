@@ -15,6 +15,12 @@ const hidden=new Set([rig,truck,...fleet.jobs.filter(p=>p.machine===rig)]);
 export const x=rig.x+10.5,z=rig.z+3.6;
 export const bounds={west:x-60,east:x+60,north:z-60,south:z+60};
 
+// A worksite away from the mine: bare ground, and whoever is working on it.
+export function openSite(soil,x,z){
+ const parts=[],site={x,z,hidden:new Set(),soil,parts,open:true,haul(){},pose(job,workers=[],people=[]){parts.length=0;for(const p of [...workers,...people])parts.push({...p,...location(site,p)})}};
+ return site;
+}
+
 export function digSite(soil){
  const machine=createDigger(x,z);
  const clods=Array.from({length:16},()=>({type:'digClod',variant:0,scale:0,yaw:0,footprint:[.21,.21,0]}));

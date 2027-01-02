@@ -4,6 +4,7 @@ import {feet} from './units.js';
 import {location} from './dig-field.js';
 import {crestHeight,place} from './ramp.js';
 import {BAND} from './shape.js';
+import {grid} from './earthwork.js';
 
 const compact=h=>Number(feet(h).toFixed(1));
 const gold='#ffd459',sky='#9be8ff',mint='#74f4c3',ink='#143737';
@@ -71,7 +72,7 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
  g.restore();
  // Show how high it will stand: the drawn surface, lifted to its finished top.
  if(cells.size&&phase==='plan'){
-  const top=p=>p.top??0,at=(i,j)=>cells.get(i+j*128),list=[...cells.values()].filter(p=>top(p)>.04).sort((a,b)=>a.z-b.z);
+  const top=p=>p.top??0,at=(i,j)=>cells.get(grid(i,j)),list=[...cells.values()].filter(p=>top(p)>.04).sort((a,b)=>a.z-b.z);
   // Corners are shared, so a slope comes out as one sheet.
   const corner=(i,j,own)=>{let sum=0,n=0;for(const [u,v] of [[i,j],[i-1,j],[i,j-1],[i-1,j-1]]){const q=at(u,v);if(q&&Math.abs(top(q)-own)<.2){sum+=top(q);n++}}return n?sum/n:own};
   const wall=new Path2D,sheet=new Path2D,rim=new Path2D;

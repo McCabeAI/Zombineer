@@ -55,7 +55,7 @@ function outLeg(pose,{run=0,side=-1}={}){
  return record([[here,...nose],back,[back.at(-1),...home(u-2*SWING)]],pose.yaw);
 }
 
-export function createRidgePickup({space,soil,site,haul=()=>null}){
+export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at(27,3.7)}){
  let truck=null,people=[],spare=0,tick=0,moving=false;
  // What stands still round here, as far as a plan can know.
  const standing=()=>[...scenery(site()),...space.movers().filter(s=>!s.who&&s.of!=='pickup'&&!(haul()&&s.of==='truck'))];
@@ -86,7 +86,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
  const stroll=(p,who=figure(p))=>createHand(soil,who,space,who);
  const walker=(id,from,phase,to,turn)=>{const hand=stroll(from);people.push({id,hand,phase,time:0});if(to)hand.go(to,turn);return people.at(-1)};
  const aside=()=>{for(let i=0;i<12;i++){const b=bench(i);if(people.every(p=>p.phase!=='here'||hypot((p.goal??p.hand.person).x-b.x,(p.goal??p.hand.person).z-b.z)>.5))return b}return bench(0)};
- const off=p=>{p.phase='off';p.time=0;p.hand.go(at(27,3.7))};
+ const off=p=>{p.phase='off';p.time=0;p.hand.go(way())};
 
  let doorOf=null;
  const climbOut=p=>{const q=space.spot(doorOf?.at??kerb);Object.assign(p.hand.person,{x:q.x,z:q.z,variant:0,lift:soil().height(q.x,q.z)});p.phase='here'};
@@ -116,7 +116,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
   },
   // Somebody has come on foot.
   // Called back before they were out of sight, they just turn round.
-  enter(id){const gone=people.find(p=>p.id===id&&p.phase==='off'),p=gone??walker(id,space.spot(at(27,3.7)),'here');p.phase='here';p.time=0;const b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
+  enter(id){const gone=people.find(p=>p.id===id&&p.phase==='off'),p=gone??walker(id,space.spot(way()),'here');p.phase='here';p.time=0;const b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
   // Spots for a job that moves dirt by truck: the driver's door first, then
   // along the heap. Without any, everyone comes back to the side.
   crew(posts,door){

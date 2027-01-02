@@ -7,21 +7,21 @@ const TRUCK_LOAD=11000;
 export const depths=[1,2,3,5,7];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const radial=p=>Math.hypot(p.x,p.z);
-const reachable=p=>radial(p)>=REACH_MIN&&radial(p)<=REACH_MAX;
 const square=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
-const grid=(x,z)=>x+z*128;
+// One number for a node. Drawings may run on far past a single worksite.
+export const ROW=4096,grid=(x,z)=>x+z*ROW;
 
 // The brush sweeps a capsule between events, even at a low touch sample
 // rate. The same nodes drive the preview, mass estimate and actual cut.
-export function paint(cells,a,b,step,erase=false,top,now=()=>0){
+export function paint(cells,a,b,step,erase=false,top,now=()=>0,inner=REACH_MIN,outer=REACH_MAX){
  const r=.78,dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
- const min=v=>Math.ceil(Math.max(-REACH_MAX,v-r)/step);
- const max=v=>Math.floor(Math.min(REACH_MAX,v+r)/step);
+ const min=v=>Math.ceil(Math.max(-outer,v-r)/step);
+ const max=v=>Math.floor(Math.min(outer,v+r)/step);
  let changed=false;
  for(let j=min(Math.min(a.z,b.z));j<=max(Math.max(a.z,b.z));j++)
   for(let i=min(Math.min(a.x,b.x));i<=max(Math.max(a.x,b.x));i++){
    const p={x:i*step,z:j*step},key=grid(i,j);
-   if(!reachable(p)||top===undefined&&cells.has(key)!==erase)continue;
+   if(radial(p)<inner||radial(p)>outer||top===undefined&&cells.has(key)!==erase)continue;
    const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
    if((p.x-a.x-t*dx)**2+(p.z-a.z-t*dz)**2>r*r)continue;
    if(top!==undefined){
@@ -116,8 +116,8 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
   return mass;
  }
  const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined,space):excavation(soil,take,null,null,space);
- if(space&&manual){machine.stow(clearBearing(plan));}
- let started=!space||!manual;
+ const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan));
+ let started=!folds;
  // The last drop can settle old fill back into a finished column. Recheck
  // the depth and trim it, but never loop on a collapsing slope.
  function recheck(){
@@ -131,7 +131,7 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  }
  // People with shovels spread out over the marks, each to the nearest spot
  // nobody else is at.
- if(manual)diggers=createDiggers(soil,{hands:bare,space,saved:saved?.people??about},{
+ if(manual)diggers=createDiggers(soil,{hands:bare,inner:soil.inner&&3.12,space,saved:saved?.people??about},{
   next(at,taken,stand){
    if(state.stopped||!recheck())return null;
    const drop=landingPoint(soil,plan);

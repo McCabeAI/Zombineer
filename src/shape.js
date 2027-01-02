@@ -1,5 +1,5 @@
-import {REACH_MIN,REACH_MAX} from './soil.js';
-import {planDig} from './earthwork.js';
+import {REACH_MAX} from './soil.js';
+import {planDig,ROW,grid as key} from './earthwork.js';
 import {planRaise} from './raise.js';
 import {WIDE,along,across,place,pushPlan,spread} from './ramp.js';
 
@@ -7,24 +7,25 @@ import {WIDE,along,across,place,pushPlan,spread} from './ramp.js';
 // into one set of marks, so a single job can hold any mix of them. Nothing
 // here knows what the player is making.
 export const BAND=1.6; // half the width Smooth works over, about 5 ft
-const key=(i,j)=>i+j*128,round=v=>Math.round(v*1e4)/1e4;
+const round=v=>Math.round(v*1e4)/1e4;
 const at=(soil,cells,x,z)=>cells.get(key(Math.round(x/soil.step),Math.round(z/soil.step)))?.top??soil.height(x,z);
 
 // An even slope from the height where the finger went down to the height where
 // it came up. High ground between them is taken down and low ground filled.
-export function smooth(soil,cells,a,b){
+// It is even to the eye: on a hillside the lie of the land is worked out of it.
+export function smooth(soil,cells,a,b,outer=REACH_MAX){
  const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz),s=soil.step;
  if(length<.75)return {error:'Drag farther to set the slope'};
  const t=Math.max(0,Math.min(1,-(a.x*dx+a.z*dz)/(length*length)));
- if(Math.hypot(a.x+dx*t,a.z+dz*t)<REACH_MIN)return {error:'Go round the excavator'};
- if(Math.max(Math.hypot(a.x,a.z),Math.hypot(b.x,b.z))>REACH_MAX+.3)return {error:'Stay between the dashed rings'};
- const from=at(soil,cells,a.x,a.z),to=at(soil,cells,b.x,b.z);let changed=false;
+ if(Math.hypot(a.x+dx*t,a.z+dz*t)<soil.inner)return {error:'Go round the excavator'};
+ if(Math.max(Math.hypot(a.x,a.z),Math.hypot(b.x,b.z))>outer+.3)return {error:'Stay between the dashed rings'};
+ const lie=(x,z)=>soil.lieAt?.(x,z)??0,from=at(soil,cells,a.x,a.z)+lie(a.x,a.z),to=at(soil,cells,b.x,b.z)+lie(b.x,b.z);let changed=false;
  const ux=dx/length,uz=dz/length,n=BAND+s,find=(u,v)=>[Math.ceil((Math.min(u,v)-n)/s),Math.floor((Math.max(u,v)+n)/s)];
  const [i0,i1]=find(a.x,b.x),[j0,j1]=find(a.z,b.z);
  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
   const x=i*s,z=j*s,r=Math.hypot(x,z),u=(x-a.x)*ux+(z-a.z)*uz;
-  if(r<REACH_MIN||r>REACH_MAX||u<-1e-6||u>length+1e-6||Math.abs((x-a.x)*uz-(z-a.z)*ux)>BAND+1e-6)continue;
-  const top=round(from+(to-from)*u/length),was=at(soil,cells,x,z);
+  if(r<soil.inner||r>outer||u<-1e-6||u>length+1e-6||Math.abs((x-a.x)*uz-(z-a.z)*ux)>BAND+1e-6)continue;
+  const top=round(from+(to-from)*u/length-lie(x,z)),was=at(soil,cells,x,z);
   if(Math.abs(top-was)>.02)changed=true;
   if(Math.abs(top-soil.height(x,z))<.01)cells.delete(key(i,j));else cells.set(key(i,j),{x,z,top});
  }
@@ -37,7 +38,7 @@ const LEAN=.62;
 function stands(soil,cells){
  for(const [id,p] of cells){
   if(p.top<soil.height(p.x,p.z)+.005)continue;
-  for(const d of [1,-1,128,-128]){
+  for(const d of [1,-1,ROW,-ROW]){
    const q=cells.get(id+d),x=p.x+(Math.abs(d)===1?d:0)*soil.step,z=p.z+(Math.abs(d)>1?Math.sign(d):0)*soil.step;
    if(p.top-(q?.top??soil.height(x,z))>LEAN)return true;
   }

@@ -1,5 +1,5 @@
 import {actors} from './driver.js';
-import {digSite,x,z} from './dig-site.js';
+import {digSite,openSite,x as homeX,z as homeZ} from './dig-site.js';
 import {createSoil} from './soil.js';
 import {startDig} from './earthwork.js';
 import {prepare,startFill,startGraded,startPush} from './raise.js';
@@ -12,22 +12,31 @@ import {createRidgePickup} from './ridge-pickup.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
 import {bed,createRidgeWater} from './ridge-water.js';
+import {calm,groundAt,wading} from './lay.js';
 
 // Iron Ridge belongs to the world. The editor plans and watches the work,
 // but the ground, the piles and the crew carry on without it.
-const key='work/iron-ridge',heapKey='thing/iron-ridge-heap',armKey='thing/iron-ridge-digger';
+//
+// The same worksite can stand anywhere else on the map. There it has no
+// excavator in the middle, no spoil heap and no dump truck, only the land as
+// it lies and the people who come. See sites.js.
+const heapKey='thing/iron-ridge-heap',armKey='thing/iron-ridge-digger';
 const finite=Number.isFinite;
 const spot=p=>!!p&&finite(p.x)&&finite(p.z);
 
 export const speeds=[1,4,12,48];
-export function createWorksite(opening=openStorage()){
+export function createWorksite(opening=openStorage(),place=null){
+ const home=!place,x=home?homeX:place.x,z=home?homeZ:place.z,key=home?'work/iron-ridge':'work/dig@'+nodeAt(x)+','+nodeAt(z);
+ const nature=home?null:groundAt(x,z);
  // The creek bed is part of the original map, so the save never holds it.
- const water=createRidgeWater();
- const land=saved=>{const soil=createSoil(saved);bed.forEach((d,n)=>{soil.layers.cut[n]+=d});return soil};
+ const water=home?createRidgeWater():place.water??calm;
+ // Nobody works standing in deep water.
+ const dry=p=>home||!wading(x+p.x,z+p.z,soil.height(p.x,p.z));
+ const land=saved=>{if(!home)return createSoil(saved,{inner:0,lie:nature.lie});const soil=createSoil(saved);bed.forEach((d,n)=>{soil.layers.cut[n]+=d});return soil};
  // Loose wrecks lying here. See wrecks.js.
  let wrecks=null;
- const lay=soil=>Object.assign(digSite(soil),{water,wrecks});
- let world=createWorld(),soil=land(),site=lay(soil);
+ const lay=soil=>Object.assign(home?digSite(soil):openSite(soil,x,z),{water,wrecks});
+ let world=place?.world??createWorld(),soil=land(),site=lay(soil);
  const size=soil.size,x0=nodeAt(x)-(size-1)/2,z0=nodeAt(z)-(size-1)/2;
  // A machine parked here is drawn with the site. See ridge-dozer.js.
  let machine=null;
@@ -38,7 +47,7 @@ export function createWorksite(opening=openStorage()){
  // The people with shovels. They stay about when the job is over.
  let gang=null;
  // The spoil heap across the road, and the truck while a job needs it.
- const heap={kg:HEAP_KG};
+ const heap={kg:home?HEAP_KG:0};
  let truck=null,clock=0;
  // The last job's truck, still on its way home when a new job starts.
  let leaving=null,arm={yaw:-1.4,radius:4.3,height:.35,curl:.29},still=null,stillKey='';
@@ -51,7 +60,7 @@ export function createWorksite(opening=openStorage()){
  function movers(){
   const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
   if(k!==stillKey){stillKey=k;still=armAt(a)}
-  const h=heapAt(heap.kg),list=[...still,...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)];
+  const h=heapAt(heap.kg),list=home?[...still,...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)]:[];
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
   if(wrecks)list.push(...wrecks.solids);
   list.push(...yard.solids);
@@ -84,7 +93,7 @@ export function createWorksite(opening=openStorage()){
   },
   step(p,q){return space.free(person(p,p),person(q,p))},
   // Would a person fit here, leaving other people out of it?
-  stands:p=>!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
+  stands:p=>dry(p)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
   crew(people,from,to,loaded){
    const others=give(overhead(movers().filter(s=>!people.includes(s.of))),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    for(const p of people)p.pose(to,loaded);
@@ -95,10 +104,10 @@ export function createWorksite(opening=openStorage()){
   },
   spot(p,self){
    const others=[...give(overhead(movers().filter(s=>s.of!==self)),.2),...scenery(site)];
-   return freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6})??p;
+   return freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6&&dry(q)})??p;
   },
   path:(a,b)=>walkPath(a,b,[...give(overhead(movers().filter(s=>s.of!==a)),.17),...scenery(site).map(s=>s.r?{...s,r:s.r+.15}:s)])};
- const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck});
+ const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck,...!home&&{gate:()=>place.gate?.()??{x:13,z:13}}});
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
  // How many people the town's list wants here, and whether the work has got to
  // a point where someone can get on or off a machine.
@@ -132,7 +141,7 @@ export function createWorksite(opening=openStorage()){
   settled:()=>world.flush()};
 
  ridge.ready=opening.then(async storage=>{
-  world=createWorld(storage);
+  if(home)world=createWorld(storage);
   if(!storage)return;
   let saved,record;
   try{
@@ -145,7 +154,7 @@ export function createWorksite(opening=openStorage()){
    console.warn('Iron Ridge could not be restored',err);return;
   }
   if(saved){soil=land(saved);site=lay(soil);water.reset();water.restore(world,x0,z0)}
-  site.cleared=heap.kg!==HEAP_KG;settle();
+  site.cleared=home&&heap.kg!==HEAP_KG;settle();
   if(record)try{resume(record)}catch(err){
    console.warn('The saved dig could not be resumed',err);ridge.job=ridge.plan=truck=null;settle();
   }
@@ -183,7 +192,7 @@ export function createWorksite(opening=openStorage()){
  }
  function show(){
   const {job}=ridge;arm=job.machine.arm;
-  if(hauler()||heap.kg!==HEAP_KG)site.cleared=true;
+  if(home&&(hauler()||heap.kg!==HEAP_KG))site.cleared=true;
   site.haul(hauler()?.pose??parked(),hauler()?.load??0,heap.kg);
   site.pose(job.machine,job.done?[]:job.workers,[...[hand,mate].filter(onFoot).map(h=>h.person),...gang?.people??[],...diggers(),...yard.parts]);
  }
@@ -192,14 +201,14 @@ export function createWorksite(opening=openStorage()){
  // Called only between whole loads, when no soil is in a bucket or the air.
  function save(){
   if(world.failed)return;
-  const {fill}=soil.layers,cut=soil.layers.cut.map((d,n)=>d-bed[n]),{job,plan}=ridge;
+  const {fill}=soil.layers,cut=home?soil.layers.cut.map((d,n)=>d-bed[n]):soil.layers.cut,{job,plan}=ridge;
   try{world.writeGround(x0,z0,size,cut,fill)}
   catch{world.clearGround(x0,z0,size);world.writeGround(x0,z0,size,cut,fill)}
   water.save(world,x0,z0);
   // Once the job is over, what is on the truck counts as back on the heap.
   const left=heap.kg+(leaving?.load??0)+(job?.done&&truck?truck.load:0);
-  if(left!==HEAP_KG||world.get(heapKey))world.set(heapKey,{kg:left});
-  if(job)world.set(armKey,{yaw:arm.yaw,radius:arm.radius,height:arm.height,curl:arm.curl});
+  if(home&&(left!==HEAP_KG||world.get(heapKey)))world.set(heapKey,{kg:left});
+  if(job&&home)world.set(armKey,{yaw:arm.yaw,radius:arm.radius,height:arm.height,curl:arm.curl});
   record(job,plan);
  }
  let step;
@@ -364,7 +373,7 @@ export function createWorksite(opening=openStorage()){
  function setSpeed(n){ridge.speed=n;note()}
  function reset(){
   const show=actors.dig===site;
-  arm={...space.arm};ridge.job=ridge.plan=hand=mate=gang=truck=leaving=null;want=undefined;heap.kg=HEAP_KG;soil=land();site=lay(soil);water.reset();site.dozer=machine;
+  arm={...space.arm};ridge.job=ridge.plan=hand=mate=gang=truck=leaving=null;want=undefined;heap.kg=home?HEAP_KG:0;soil=land();site=lay(soil);water.reset();site.dozer=machine;
   if(show)actors.dig=site;
   if(!world.failed){world.clearGround(x0,z0,size);water.keys(x0,z0).forEach(world.remove);world.remove(key);world.remove(heapKey);world.remove(armKey)}
   settle();

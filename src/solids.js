@@ -109,7 +109,7 @@ export function scenery(site,reach=62){
    for(const p of regionChunk(i,j))add(p,true);
   near.set(key,all);
  }
- return [...all.filter(s=>!s.wild||!simulatedWild(s.of,site)),...site.water?fixtures:[]];
+ return [...all.filter(s=>!s.wild||!simulatedWild(s.of,site)),...site.water&&!site.open?fixtures:[]];
 }
 
 // Could the excavator put its bucket down here with the arm clear of these?

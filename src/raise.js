@@ -1,4 +1,4 @@
-import {createSoil,BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
+import {BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
 import {assignment,beside,clearBearing} from './earthwork.js';
 import {createDiggers,SHOVEL,BARE} from './diggers.js';
 import {excavation} from './excavation.js';
@@ -28,7 +28,9 @@ const CLEAR=.88;
 const perLoad=plan=>.46+.013*Math.max(3,gap(plan.to,plan.center))+(plan.steep?PRESS:0);
 const area=.0625,lean=.7; // loose dirt stands no steeper than this
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const inRing=p=>{const r=Math.hypot(p.x,p.z);return r>=REACH_MIN&&r<=REACH_MAX};
+// Where there is no excavator in the middle, people reach all of it.
+const least=plan=>plan.inner??REACH_MIN;
+const inRing=(p,plan)=>{const r=Math.hypot(p.x,p.z);return r>=least(plan)&&r<=REACH_MAX};
 
 // What the shape needs once its sides have slumped to a natural slope.
 function volume(soil,points,level){
@@ -63,7 +65,7 @@ export function prepare(plan,busy=()=>false){
  const keep=keepOf(plan),{source}=plan;
  let shut=null;const seen=new Map();
  const may=p=>{
-  const r=Math.hypot(p.x,p.z);if(r<REACH_MIN-.2||r>8.1)return false;
+  const r=Math.hypot(p.x,p.z);if(r<least(plan)-.2||r>8.1)return false;
   shut??=new Set([...around(plan.points,keep+1e-9),...around(plan.cuts??[],.6-1e-9)].map(([k])=>k));
   // The blade leaves a hole the excavator is digging alone.
   if(plan.pit&&gap(p,plan.pit)<plan.pit.r+.8)return false;
@@ -135,14 +137,14 @@ function steepShape(soil,cells,level){
   const p={x:x+i*.25,z:z+j*.25,top:high-batter*Math.hypot(i,j)*.25,foot:true},k=p.x+','+p.z,r=Math.hypot(p.x,p.z);
   // What the player drew next to it stays as drawn.
   if(drawn.has(k))continue;
-  if(p.top>.05&&r>2.9&&r<8&&!(out.get(k)?.top>=p.top))out.set(k,p);
+  if(p.top>.05&&(r>2.9||!soil.inner)&&r<8&&!(out.get(k)?.top>=p.top))out.set(k,p);
  }
  return [...out.values()].filter(p=>p.top-firm(soil,p)>.005);
 }
 
 export function planRaise(soil,cells,ft,from=null,tools='all',busy=()=>false,steep=false,truck=null,cuts=null,clear=null){
  const level=ft*.3048,points=steep&&ft?steepShape(soil,cells,level):[...cells.values()].filter(p=>level-soil.height(p.x,p.z)>.005).map(({x,z})=>({x,z}));
- const plan={raise:true,ft,level,depth:0,points,kg:0,radius:0,...from&&inRing(from)&&{from:{x:from.x,z:from.z}},...steep&&ft&&{steep:true},...clear?.length&&{clear}};
+ const plan={raise:true,ft,level,depth:0,points,kg:0,radius:0,...soil.inner!==REACH_MIN&&{inner:soil.inner},...from&&inRing(from,{inner:soil.inner})&&{from:{x:from.x,z:from.z}},...steep&&ft&&{steep:true},...clear?.length&&{clear}};
  if(!cells.size)return {...plan,error:'Draw between the rings'};
  plan.kg=missing(soil,plan);
  // High ground the player wants gone goes into the low ground first.
@@ -167,14 +169,14 @@ export function planRaise(soil,cells,ft,from=null,tools='all',busy=()=>false,ste
  const want=(total-trim)*1.15;
  const far=from&&Math.hypot(from.x,from.z)>8.2&&tools==='all'&&truck;
  if(far)plan.error='No way in for the truck. Take dirt from closer by.';
- else if(from&&!inRing(from))plan.error='Keep the dirt source between the rings';
+ else if(from&&!inRing(from,plan))plan.error=soil.inner?'Keep the dirt source between the rings':'Take dirt from closer by.';
  else{
   // Spare dirt first, and close by. Otherwise a pit with a clear run.
   const options=[];
-  for(let i=0;i<36;i++)for(const r of [5.2,6]){
+  for(let i=0;i<36;i++)for(const r of soil.inner?[5.2,6]:[3.4,4.3,5.2,6]){
    const a=i*Math.PI/18,p={x:Math.sin(a)*r,z:Math.cos(a)*r};
-   if(!soil.looseHeight(p.x,p.z)&&Math.abs(p.x)+Math.abs(p.z)>10)continue;
-   const d=gap(p,plan.center),pile=Math.max(0,soil.height(p.x,p.z)),t=clearOf(p,plan.center);
+   if(soil.inner&&!soil.looseHeight(p.x,p.z)&&Math.abs(p.x)+Math.abs(p.z)>10||busy(p))continue;
+   const d=gap(p,plan.center),pile=Math.max(0,soil.height(p.x,p.z)),t=soil.inner?clearOf(p,plan.center):9;
    options.push({p,score:(from?gap(p,from)*.5:0)+d*.5+Math.max(0,4.6-d)*3+(t<3.6?(3.6-t)*3:0)-Math.min(6,pile*9)});
   }
   options.sort((a,b)=>a.score-b.score);
@@ -183,7 +185,7 @@ export function planRaise(soil,cells,ft,from=null,tools='all',busy=()=>false,ste
   if(plan.deep&&!pits(soil,plan,spots,want,true))plan.error='Needs more dirt than is in reach. Mark a smaller area.';
  }
  // The truck brings it from the spoil heap instead.
- if(plan.error&&truck&&tools==='all'&&(far||!from||inRing(from))){
+ if(plan.error&&truck&&tools==='all'&&(far||!from||inRing(from,plan))){
   const kg=(total-trim)*1.1,haul=truck(Object.assign(plan,{keep:keepOf(plan)}),'in');
   if(haul&&haul.heap<kg)plan.error='The spoil heap is too small for this. Mark a smaller area.';
   else if(haul){
@@ -267,7 +269,7 @@ export function spilled(before,after,plan){
 // Try the job with the bulldozer on a copy of the ground, so the time shown
 // is how long the work really takes. Spread over frames with advance().
 export function rehearse(soil,plan,start,yard){
- const solo=alone(soil,plan,start,yard),ground=createSoil(soil.layers);let list=null,run=null,pair=null;
+ const solo=alone(soil,plan,start,yard),ground=soil.copy();let list=null,run=null,pair=null;
  return {advance(seconds){
   if(!list){
    if(!solo.advance(seconds))return false;
@@ -307,7 +309,7 @@ function alone(soil,plan,start,yard){
   }
   // The excavator alone, load by load, for an honest comparison.
   if(!alone){
-   alone=startFill(createSoil(soil.layers),prepare({...plan,source:{grown:plan.source.grown,pits:plan.source.pits.map(p=>({...p}))}},plan.busy));
+   alone=startFill(soil.copy(),prepare({...plan,source:{grown:plan.source.grown,pits:plan.source.pits.map(p=>({...p}))}},plan.busy));
    if(plan.crew.name!=='Excavator'||plan.haul)alone.done=true;
   }
   if(!alone.done){for(let t=0;t<seconds*4&&!alone.done;t+=.1){alone.advance(.1);dug+=.1}if(!alone.done)return false;
@@ -335,13 +337,13 @@ function alone(soil,plan,start,yard){
 export function finished(soil,plan){
  const cut=Float64Array.from(soil.layers.cut),fill=Float64Array.from(soil.layers.fill),n=p=>Math.round(p.x/soil.step)+(soil.size-1)/2+(Math.round(p.z/soil.step)+(soil.size-1)/2)*soil.size;
  for(const p of [...plan.points,...plan.cuts??[]])if(p.top!==undefined){cut[n(p)]=-p.top;fill[n(p)]=0}
- return createSoil({cut,fill});
+ return soil.copy({cut,fill});
 }
 // `most` is the time to beat. Past it there is no point in going on.
 function tryOut(soil,plan,start,yard,most=Infinity){
  const from=plan.ramp?{...plan.source,grown:0}:strip(soil,plan);
  // Its own copy of the pits: a trial may open them up, the real job's stay.
- const copy=createSoil(soil.layers),trial=prepare({...plan,source:{grown:from.grown,pits:from.pits.map(p=>({...p}))}},plan.busy);
+ const copy=soil.copy(),trial=prepare({...plan,source:{grown:from.grown,pits:from.pits.map(p=>({...p}))}},plan.busy);
  const source={grown:0,pits:trial.source.pits.map(p=>({...p}))};
  const still=[...armAt({yaw:stowFor(plan),radius:3.3,height:1.28,curl:.31}),...yard.solids?.()??[]];
  // It can no more swing through the excavator here than on the real job.
@@ -416,13 +418,13 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
  // Where one bucket would clear the most.
  function scoopOf(taken=()=>false){
   const left=cuts.map(p=>({p,kg:spare(soil,p,p.low)})).filter(q=>q.kg>.5);let best=null;
-  for(const {p} of left)if(inRing(p)&&!taken(p)){let kg=0;for(const q of left)if(gap(p,q.p)<reach)kg+=q.kg;const worth=plan.light?kg>(plan.steep&&!plan.easy?350:900)||soil.height(p.x,p.z)-p.low>(plan.steep&&!plan.easy?.3:.5):kg>(manual?15:50)||soil.height(p.x,p.z)-p.low>.12;if(!worth)continue;kg=Math.min(kg,limit)-gap(p,last)*6;if(!best||kg>best.kg)best={p,kg}}
+  for(const {p} of left)if(inRing(p,plan)&&!taken(p)){let kg=0;for(const q of left)if(gap(p,q.p)<reach)kg+=q.kg;const worth=plan.light?kg>(plan.steep&&!plan.easy?350:900)||soil.height(p.x,p.z)-p.low>(plan.steep&&!plan.easy?.3:.5):kg>(manual?15:50)||soil.height(p.x,p.z)-p.low>.12;if(!worth)continue;kg=Math.min(kg,limit)-gap(p,last)*6;if(!best||kg>best.kg)best={p,kg}}
   return best;
  }
  // The deepest part of the pit, for dirt that goes back where it came from.
  function hollow(){
   let best=null,low=-.12;
-  for(const p of plan.source.nodes)if(inRing(p)){const h=soil.height(p.x,p.z);if(h<low&&cuts.every(q=>gap(p,q)>1)){low=h;best=p}}
+  for(const p of plan.source.nodes)if(inRing(p,plan)){const h=soil.height(p.x,p.z);if(h<low&&cuts.every(q=>gap(p,q)>1)){low=h;best=p}}
   return best;
  }
  function take(){
@@ -465,8 +467,8 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   if(kg>1e-6)soil.dump(x,z,kg);else soil.settle();
  }
  const machine=state.machine=excavation(soil,take,drop,null,space,!!plan.steep&&!manual&&(()=>!spoiling));
- if(space&&manual)machine.stow(clearBearing(plan,plan.source.pits));
- let started=!space||!manual;
+ const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan,plan.source.pits));
+ let started=!folds;
  const end=note=>{state.done=true;state.note=note??''};
  // What the truck still has to bring.
  if(truck)truck.wanted=()=>missing(soil,plan)*1.05-holds(soil,plan.source)-truck.load;
@@ -494,7 +496,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   if(!from)for(const p of sources()){
    if(spoiling&&!p.cut||taken(p))continue;
    const kg=(p.cut?400:0)+spare(soil,p,p.low)*(1+Math.max(0,soil.height(p.x,p.z)))-gap(p,to)*.3;
-   if(inRing(p)&&kg>most&&spare(soil,p,p.low)>.5){most=kg;from=p}
+   if(inRing(p,plan)&&kg>most&&spare(soil,p,p.low)>.5){most=kg;from=p}
   }
   // Scraping the last handfuls out of a pit wastes the swing. Open it up first.
   if(from&&!manual&&!from.cut&&!plan.haul){
@@ -514,7 +516,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
  }
  // Spots nobody could find a place to stand at, for now.
  const skip=[];
- if(manual)diggers=createDiggers(soil,{hands:bare,steep:!!plan.steep,space,saved:saved?.people??about},{
+ if(manual)diggers=createDiggers(soil,{hands:bare,inner:soil.inner&&3.12,steep:!!plan.steep,space,saved:saved?.people??about},{
   next:(at,taken,stand,near)=>state.done?null:next({at,stand,near,taken:p=>taken(p)||skip.some(q=>gap(p,q)<.3),carried:diggers.load,crowd:diggers.count}),
   place:()=>spoiling?plan.to:plan.points.reduce((a,p)=>(p.top??plan.level)-soil.height(p.x,p.z)>(a.top??plan.level)-soil.height(a.x,a.z)?p:a,plan.points[0]??plan.to),
   take(trip){from=trip.from;spoiling=!!trip.spoil;skip.length=0;return take()},
