@@ -7,7 +7,18 @@ import * as farm from '../src/farm.js';
 import * as works from '../src/waterworks.js';
 import * as grove from '../src/grove.js';
 import {ChunkCache, TILE, places, shore} from '../src/valley.js';
-import {pitchAt, fingers, limits, moveCamera, preset, worldAt} from '../src/camera.js';
+import {pitchAt, fingers, limits, moveCamera, preset, worldAt, screenAt, hilly, RISE, RUN} from '../src/camera.js';
+import {land} from '../src/land.js';
+
+// Level ground, a river bank by Camp, and the steepest hills and mountains.
+const spots=[null,{x:300,z:400},{x:-41000,z:-33000},{x:-11400,z:-42700},{x:60,z:300},{x:-34000,z:-28800}];
+const off=(p,view,at)=>{const [u,v]=screenAt(p,view);return Math.hypot(u-at.x,v-at.y)};
+// Nothing nearer the viewer stands across the line of sight to p.
+function seen(p){
+  const y=land(p.x,p.z);
+  for(let t=.05;t<300;t+=.1)if(land(p.x,p.z+t)>y+t*RISE/RUN+.01)return false;
+  return true;
+}
 
 const models = {...homes, ...farm, ...works, ...grove};
 function mesh(type, lod, variant = 0) {
@@ -71,22 +82,47 @@ test('negative chunks survive travel, eviction and a return across the origin', 
 
 for (const [w,h] of [[390,844],[430,932],[844,390],[1440,900]]) {
   test(`drag and pinch preserve the ground under the fingers at ${w}×${h}`, () => {
-    const start = preset('camp', w, h);
     const {min,max} = limits(w,h);
     const a = {x:w*.3, y:h*.4}, b = {x:w*.5, y:h*.4};
     const drag = fingers([a]), pinch = fingers([a,b]);
     assert(Math.abs(pinch.x - w*.4)<1e-8 && Math.abs(pinch.span - w*.2)<1e-8);
     assert(fingers([a,a]).span > 0);
     const target = {x:w*.52, y:h*.72};
-    for (const [from, ratio, expected] of [[drag,1,start.zoom], [pinch,2,start.zoom*2],
-      [pinch,min/(2*start.zoom),min], [pinch,.015/start.zoom,.015], [pinch,1000,max]]) {
-      const to = {...target, span:from.span*ratio};
-      const next = moveCamera(start,from,to,w,h);
-      assert(Math.abs(next.zoom-expected)<1e-8);
-      const anchor = worldAt(start,from.x,from.y,w,h);
-      const after = worldAt(next,target.x,target.y,w,h);
-      assert(Math.hypot(anchor.x-after.x,anchor.z-after.z)<1e-8);
+    for (const spot of spots) {
+      const camp = preset('camp', w, h);
+      const start = spot ? {...spot, zoom:camp.zoom} : camp;
+      for (const [from, ratio, expected] of [[drag,1,start.zoom], [pinch,2,start.zoom*2],
+        [pinch,min/(2*start.zoom),min], [pinch,.015/start.zoom,.015], [pinch,1000,max]]) {
+        const to = {...target, span:from.span*ratio};
+        const next = moveCamera(start,from,to,w,h);
+        assert(Math.abs(next.zoom-expected)<1e-8);
+        const anchor = worldAt(start,from.x,from.y,w,h);
+        const miss = off(anchor,{cam:next,w,h},target);
+        assert(miss<1, `${JSON.stringify(spot)} zoom ${expected}: ${miss} px`);
+        // And a touch there finds the same ground again, unless a nearer hill
+        // hides it because the view came in from the flat map.
+        const after = worldAt(next,target.x,target.y,w,h);
+        if (!hilly(next.zoom,w,h) || seen(anchor)) assert(off(after,{cam:next,w,h},target)<1);
+      }
     }
+  });
+
+  test(`a point in sight is found again from its place on screen at ${w}×${h}`, () => {
+    let checked=0;
+    for (const spot of spots.slice(1)) for (const zoom of [6,12,26]) {
+      const cam={...spot,zoom}, view={cam,w,h};
+      for (let i=1;i<6;i++) for (let j=1;j<6;j++) {
+        const x=cam.x+(i/6-.5)*w/zoom, z=cam.z+(j/6-.5)*h/(zoom*RISE);
+        const [u,v]=screenAt({x,z},view), q=worldAt(cam,u,v,w,h);
+        // Whatever is found is what the screen shows there.
+        assert(off(q,view,{x:u,y:v})<1, `${x},${z} zoom ${zoom}`);
+        assert(seen(q), `hidden ${q.x},${q.z}`);
+        if (!seen({x,z})) continue;
+        checked++;
+        assert(Math.hypot(q.x-x,q.z-z)*zoom<2, `${x},${z} came back as ${q.x},${q.z}`);
+      }
+    }
+    assert(checked>200);
   });
 
   test(`Region fits the destinations and can zoom out to all four edges at ${w}×${h}`, () => {

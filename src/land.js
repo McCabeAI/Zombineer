@@ -26,7 +26,11 @@ function runs(z){
  let i=1;while(i<falls.length-1&&z>falls[i][0])i++;
  const [a,h]=falls[i-1],[b,k]=falls[i];return mix(h,k,min(1,max(0,(z-a)/(b-a))));
 }
-export function waterLevel(x,z){return runs(z)*(1-ease(-9000,-1200,x-coast(z)))}
+// The coast and the river depend only on z, and ground is mostly asked for a
+// row at a time, so remember the last answer.
+const once=f=>{let at=NaN,v=0;return z=>z===at?v:(v=f(at=z))};
+const coastAt=once(coast),channelAt=once(channel),bankAt=once(bank),runsAt=once(runs);
+export function waterLevel(x,z){return runsAt(z)*(1-ease(-9000,-1200,x-coastAt(z)))}
 
 // Broad country, on a coarse lattice that is filled in as it is visited.
 const STEP=240,coarse=new Map(),mask=new Float32Array(8);
@@ -159,10 +163,10 @@ function levelled(x,z,h){
 // that water gets. Negative is wet.
 const edge={d:0,deep:0};
 function shoreline(x,z){
- let d=coast(z)-x,deep=7;
+ let d=coastAt(z)-x,deep=7;
  if(d<4000)d/=hypot(1,(coast(z+4)-coast(z-4))/8);
  if(z<76100){
-  const c=channel(z),b=bank(z),slant=abs(x-c)<b+400?hypot(1,(channel(z+3)-channel(z-3))/6):1;
+  const c=channelAt(z),b=bankAt(z),slant=abs(x-c)<b+400?hypot(1,(channel(z+3)-channel(z-3))/6):1;
   const r=(abs(x-c)-b)/slant;
   if(r<d){d=r;deep=min(3.4,.5+b*.1)}
  }

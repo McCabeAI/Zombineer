@@ -8,16 +8,23 @@ import {land,waterLevel,shore} from './land.js';
 const N=32,{floor,ceil,min,max,hypot,log2}=Math;
 const tiles=new Map();
 // Each tile holds height, water level and shore distance for 32 by 32 corners.
-function tile(k,i,j){
+// It is filled a row at a time, and can be left part done when time is up.
+function* tile(k,i,j,late){
  const id=((k+8)*65536+(i+32768))*65536+j+32768;let t=tiles.get(id);
- if(t){tiles.delete(id);tiles.set(id,t);return t}
- const r=2**k,h=new Float32Array(N*N),sea=new Float32Array(N*N).fill(-1e4);
- for(let b=0;b<N;b++)for(let a=0;a<N;a++){
-  const x=(i*N+a)*r,z=(j*N+b)*r;h[a+b*N]=land(x,z);
-  if(shore(x,z).d<.6+1.5*r)sea[a+b*N]=waterLevel(x,z);
- }
- t={h,sea};tiles.set(id,t);
+ if(t)tiles.delete(id);
+ else t={h:new Float32Array(N*N),sea:new Float32Array(N*N).fill(-1e4),rows:0};
+ tiles.set(id,t);
  if(tiles.size>900)tiles.delete(tiles.keys().next().value);
+ const r=2**k,{h,sea}=t;
+ while(t.rows<N){
+  const b=t.rows;
+  for(let a=0;a<N;a++){
+   const x=(i*N+a)*r,z=(j*N+b)*r;h[a+b*N]=land(x,z);
+   if(shore(x,z).d<.6+1.5*r)sea[a+b*N]=waterLevel(x,z);
+  }
+  t.rows=b+1;
+  if(late())yield;
+ }
  return t;
 }
 // The sun on a slope, against the same colour on level ground.
@@ -37,14 +44,16 @@ export function groundSheet(){
   geo.setAttribute('position',pos);geo.setAttribute('uv',uv);geo.setAttribute('color',tint);geo.setIndex(index);
   sea.setAttribute('position',wetPos);sea.setAttribute('deep',deep);sea.setIndex(wetIndex);
  }
- // Heights are stored against `datum`, which the mesh is lifted back by.
- function lay(box,datum){
-  const w=box.x1-box.x0,d=box.z1-box.z0,k=max(-3,min(3,ceil(log2(Math.sqrt(w*d/26000))))),r=2**k;
+ // Heights are stored against `datum`, which the mesh is lifted back by. The
+ // work pauses whenever `late` says this frame has had enough. `area` is the
+ // land the spacing of the corners is chosen for.
+ function* lay(box,datum,late,area){
+  const w=box.x1-box.x0,d=box.z1-box.z0,k=max(-3,min(3,ceil(log2(Math.sqrt(area/26000))))),r=2**k;
   const i0=floor(box.x0/r),j0=floor(box.z0/r),nx=ceil(box.x1/r)-i0+1,nz=ceil(box.z1/r)-j0+1;
   grow(nx*nz);
   const H=heights(nx,nz),S=levels(nx,nz);
   for(let b=floor(j0/N);b*N<j0+nz;b++)for(let a=floor(i0/N);a*N<i0+nx;a++){
-   const t=tile(k,a,b),x0=max(i0,a*N),x1=min(i0+nx,a*N+N);
+   const t=yield* tile(k,a,b,late),x0=max(i0,a*N),x1=min(i0+nx,a*N+N);
    for(let z=max(j0,b*N);z<min(j0+nz,b*N+N);z++){
     const from=x0-a*N+(z-b*N)*N,to=x0-i0+(z-j0)*nx;
     H.set(t.h.subarray(from,from+x1-x0),to);S.set(t.sea.subarray(from,from+x1-x0),to);
@@ -52,7 +61,9 @@ export function groundSheet(){
   }
   const P=pos.array,U=uv.array,C=tint.array,W=wetPos.array,D=deep.array,I=index.array,J=wetIndex.array;
   let o=0,q=0;
-  for(let j=0,n=0;j<nz;j++)for(let i=0;i<nx;i++,n++){
+  for(let j=0,n=0;j<nz;j++){
+   if(j&&late())yield;
+   for(let i=0;i<nx;i++,n++){
    const x=(i0+i)*r-box.x0,z=(j0+j)*r-box.z0,h=H[n];
    P[3*n]=x;P[3*n+1]=h-datum;P[3*n+2]=z;U[2*n]=x/w;U[2*n+1]=1-z/d;
    const a=i?n-1:n,b=i<nx-1?n+1:n,c=j?n-nx:n,e=j<nz-1?n+nx:n;
@@ -68,6 +79,7 @@ export function groundSheet(){
    else{I[o++]=n;I[o++]=m;I[o++]=n+1;I[o++]=n+1;I[o++]=m;I[o++]=m+1}
    const l=max(S[n],S[n+1],S[m],S[m+1]);
    if(l>-1e3&&(D[n]>0||S[n+1]>H[n+1]||S[m]>H[m]||S[m+1]>H[m+1])&&min(S[n],S[n+1],S[m],S[m+1])>-1e3){J[q++]=n;J[q++]=m;J[q++]=n+1;J[q++]=n+1;J[q++]=m;J[q++]=m+1}
+   }
   }
   geo.setDrawRange(0,o);sea.setDrawRange(0,q);
   for(const a of [pos,uv,tint,wetPos,deep,index,wetIndex])a.needsUpdate=true;

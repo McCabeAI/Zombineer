@@ -150,6 +150,16 @@ export function world(canvas){
    b.setMatrixAt(b.count++,matrix);
  }
  let zoom=0,cx=0,cz=0,cy=0,need,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
+ // Building a model can take many frames' worth of time. While the view is
+ // still, make the finer and plainer versions of what is in sight, one at a
+ // time, so that zooming does not have to.
+ const inSight=new Map();let still=false,spare=[];
+ function warm(){
+   while(spare.length){
+     const [type,l,v]=spare.pop();
+     if(!geos.has(type+':'+l+':'+v)){model(type,l,v);return}
+   }
+ }
  function refresh(){
    const pad=Math.max(1.5,viewWidth*.037);
    const x0=cx-viewWidth/2-pad-18,x1=cx+viewWidth/2+pad+18;
@@ -162,11 +172,13 @@ export function world(canvas){
    const plants=foliageDetail<8?2:foliageDetail<21?1:0;
    const visibility=[2.65,5,8].filter(v=>foliageDetail>v).length;
    if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&fittings===bounds.fittings&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
-   const xMin=x0-pad,xMax=x1+pad,zMin=z0-pad,zMax=z1+pad;
+   // Room to move before it all has to be sorted again.
+   const slack=Math.max(3,Math.min(7,viewWidth*.12));
+   const xMin=x0-pad-slack,xMax=x1+pad+slack,zMin=z0-pad-slack,zMax=z1+pad+slack;
    bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,fittings,zoom,visibility,plants};
    for(const b of batches.values())b.count=0;
    for(const {mesh} of rotors)scene.remove(mesh);
-   rotors.length=0;smoke.length=0;ao.count=0;
+   rotors.length=0;smoke.length=0;ao.count=0;inSight.clear();
    function add(p,wild){
     const {type,x,z,yaw,variant}=p;
     const edge=p.cull??(p.site?22:0);
@@ -180,6 +192,7 @@ export function world(canvas){
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:p.vehicle?fittings:level;
     const asset=model(type,lod,p.visual??variant);
+    inSight.set(asset.key,[type,p.visual??variant]);
     const g=standing(p),t=transform(x,(p.y??0)+g.y,z,yaw,s);
     // A parked car sits square on its slope. Trees and buildings stand up.
     if(p.vehicle&&!g.level)t.compose(pos,q.premultiply(leaning(g)),scale);
@@ -215,7 +228,7 @@ export function world(canvas){
     b.visible=b.count>0;
     if(b.visible)b.instanceMatrix.needsUpdate=true;
    }
-   const extent=Math.max(xMax-xMin,zMax-zMin)*.55;
+   const extent=Math.max(xMax-xMin,zMax-zMin)*.55-slack*1.1;
    sun.position.set(cx-160,cy+260,cz+114);
    sun.target.position.set(cx,cy,cz);
    const sc=sun.shadow.camera;
@@ -224,8 +237,10 @@ export function world(canvas){
    sun.shadow.bias=-.000054;
    sc.updateProjectionMatrix();
    renderer.shadowMap.needsUpdate=true;
+   spare=[];for(const l of [0,2,1])for(const [type,v] of inSight.values())spare.push([type,l,v]);
  }
  function view(cam,width,height){
+   still=false;
    if(w!==width||h!==height){
      w=width;h=height;
      renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((soft?780000:2450000)/(w*h))));
@@ -239,7 +254,7 @@ export function world(canvas){
    camera.updateProjectionMatrix();
    // The land in sight, with the hills that stand in front of it.
    need={x0:cx-viewWidth/2,x1:cx+viewWidth/2,z0:1e9,z1:-1e9};
-   for(let i=0;i<=4;i++){const x=need.x0+viewWidth*i/4;need.z0=Math.min(need.z0,upTo(x,cz-viewDepth/2,cy));need.z1=Math.max(need.z1,upTo(x,cz+viewDepth/2,cy))}
+   for(let i=0;i<=4;i++){const x=need.x0+viewWidth*i/4;need.z0=Math.min(need.z0,upTo(x,cz-viewDepth/2,cy,.5));need.z1=Math.max(need.z1,upTo(x,cz+viewDepth/2,cy,.5))}
    if(m.paint(ground,sea,need,zoom,renderer))sea.material.uniforms.at.value.set(sea.position.x%4096,sea.position.z%4096);
    refresh();
  }
@@ -308,6 +323,8 @@ export function world(canvas){
    }
    sparkle.instanceMatrix.needsUpdate=true;
    renderer.render(scene,camera);
+   if(still)warm();
+   still=true;
  }
  return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:geos.size})};
 }
