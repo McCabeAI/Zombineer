@@ -35,6 +35,13 @@ export const firm=(soil,p)=>soil.height(p.x,p.z)-soil.looseHeight(p.x,p.z);
 export const missing=(soil,plan)=>plan.steep?plan.points.reduce((kg,p)=>kg+Math.max(0,(p.top-firm(soil,p))*native-soil.looseHeight(p.x,p.z)*loose)*area,0):
  plan.points.reduce((kg,p)=>kg+Math.max(0,(p.top??plan.level)-soil.height(p.x,p.z))*area*loose,0);
 
+// Dirt goes up in thin layers, and the machine drives over each one before the
+// next goes on. `plan.lift` is how high the layer being laid comes.
+export const LIFT=.25;
+const goal=(plan,p)=>Math.min(p.top??plan.level,plan.lift??99);
+export const drawn=plan=>plan.drawn??=plan.points.filter(p=>!p.foot);
+export const lacking=(soil,plan)=>drawn(plan).reduce((kg,p)=>kg+Math.max(0,goal(plan,p)-soil.height(p.x,p.z))*area*loose,0);
+
 // Soil that may be taken at a node of the source: a pile down to the original
 // surface first, then the ground below it.
 export const spare=(soil,p,floor)=>{
@@ -66,35 +73,38 @@ export function widen(source){
 
 // The lowest the edge may go at a spot on the way to the drawn shape. Inside
 // the pit that is its bowl, and close to the shape it is the ramp up to it.
-function floorAt(plan,pit,x,z,toShape){
- const ramp=plan.level>0?plan.level-RAMP*toShape:-9;
+function floorAt(level,pit,x,z,toShape){
+ const ramp=level>0?level-RAMP*toShape:-9;
  const low=pit.get(key(x,z));
- return Math.max(low??0,ramp,low===undefined?Math.min(0,plan.level):-9);
+ return Math.max(low??0,ramp,low===undefined?Math.min(0,level):-9);
 }
 const key=(x,z)=>Math.round(x*4)+Math.round(z*4)*1000;
 const across=[-1.6,-1.2,-.8,-.4,0,.4,.8,1.2,1.6];
 
 export function nextPass(soil,plan,at,site,avoid=[]){
- const need=plan.points.map(p=>({x:p.x,z:p.z,kg:Math.max(0,plan.level-soil.height(p.x,p.z)-.03)*area*loose})).filter(p=>p.kg>0);
+ const marks=drawn(plan),tops=new Map(marks.map(p=>[key(p.x,p.z),goal(plan,p)]));
+ const need=marks.map(p=>({x:p.x,z:p.z,kg:Math.max(0,goal(plan,p)-soil.height(p.x,p.z)-.03)*area*loose})).filter(p=>p.kg>0);
  if(!need.length)return null;
  const pit=new Map(plan.source.nodes.map(p=>[key(p.x,p.z),p.low])),found=[];
  for(let k=0;k<32;k++){
   const yaw=k*Math.PI/16-Math.PI,s=Math.sin(yaw),c=Math.cos(yaw);
   // One ramp is enough. Keep coming from the side it is on.
-  if(plan.side!==undefined&&Math.cos(yaw-plan.side)<.9)continue;
-  const put=p=>({kg:p.kg,s:p.x*s+p.z*c,l:p.x*c-p.z*s}),N=need.map(put),M=plan.points.map(put);
+  if(plan.side!==undefined&&!plan.lift&&Math.cos(yaw-plan.side)<.9)continue;
+  const put=p=>({kg:p.kg,s:p.x*s+p.z*c,l:p.x*c-p.z*s}),N=need.map(put),M=marks.map(p=>({s:p.x*s+p.z*c,l:p.x*c-p.z*s,t:goal(plan,p)}));
   let min=Infinity,max=-Infinity;for(const p of N){min=Math.min(min,p.l);max=Math.max(max,p.l)}
   for(let o=min-.9;o<=max+.9;o+=.45){
    let want=0,last=-Infinity,m0=Infinity;
    for(const p of N)if(Math.abs(p.l-o)<reach){want+=p.kg;last=Math.max(last,p.s)}
    if(want<4)continue;
    for(const p of M)if(Math.abs(p.l-o)<reach)m0=Math.min(m0,p.s);
+   let foot=0,count=0;for(const p of M)if(Math.abs(p.l-o)<reach&&p.s<m0+.5){foot+=p.t;count++}
+   foot/=count;
    // Walk back from the shape, counting the dirt a pass from there would bring.
    let have=0,from=null,part=null,got=0;
    for(let d=m0-.3;d>m0-13;d-=.25){
     let row=0,wall=false;
     for(const l of across){
-     const x=d*s+(o+l)*c,z=d*c-(o+l)*s,h=soil.height(x,z),low=floorAt(plan,pit,x,z,m0-d);
+     const x=d*s+(o+l)*c,z=d*c-(o+l)*s,h=soil.height(x,z),low=floorAt(foot,pit,x,z,m0-d);
      if(h<=low+.02)continue;
      // Somebody's finished wall or pile isn't ours to take.
      if(h>low+.55&&!pit.has(key(x,z))){wall=true;break}
@@ -113,7 +123,7 @@ export function nextPass(soil,plan,at,site,avoid=[]){
     const sx=begin*s+o*c-BLADE.face*s,sz=begin*c-o*s-BLADE.face*c,run=end-begin;
     const turn=Math.abs(Math.atan2(Math.sin(yaw-at.yaw),Math.cos(yaw-at.yaw)));
     const time=run/2+Math.hypot(sx-at.x,sz-at.z)/1.9+turn*1.1+3;
-    found.push({score:useful/time,yaw,o,begin,end,m0,have:kg,want,start:{x:sx,z:sz},length:run});
+    found.push({score:useful/time,yaw,o,begin,end,m0,foot,have:kg,want,start:{x:sx,z:sz},length:run});
    }
   }
  }
@@ -123,7 +133,7 @@ export function nextPass(soil,plan,at,site,avoid=[]){
   // Room to turn on the spot before setting off.
   if(!turning(f.start,site.blocks))continue;
   if(!laneClear(f.start.x,f.start.z,f.yaw,f.length,site)||!level(soil,f.start,f.yaw))continue;
-  return guide(soil,plan,pit,f);
+  return guide(soil,tops,pit,f);
  }
  return null;
 }
@@ -138,13 +148,16 @@ export function level(soil,p,yaw,most=.45){
 
 // The height to hold the edge at along a pass: shave the source, carry level,
 // then climb to the finished height. The climb is built from the load itself.
-function guide(soil,plan,pit,f){
+function guide(soil,tops,pit,f){
  const s=Math.sin(f.yaw),c=Math.cos(f.yaw),step=.25,n=Math.ceil((f.end-f.begin)/step)+4,line=[];
  for(let i=0;i<n;i++){
   const d=f.begin+i*step;
-  if(d>=f.m0){line.push(plan.level);continue}
+  if(d>=f.m0){
+   let t=0,k=0;for(const l of across){const h=tops.get(key(Math.round((d*s+(f.o+l)*c)*4)/4,Math.round((d*c-(f.o+l)*s)*4)/4));if(h!==undefined){t+=h;k++}}
+   line.push(k?t/k:line.at(-1)??f.foot);continue;
+  }
   let h=0,low=0;
-  for(const l of across){const x=d*s+(f.o+l)*c,z=d*c-(f.o+l)*s;h+=soil.height(x,z)/9;low+=floorAt(plan,pit,x,z,f.m0-d)/9}
+  for(const l of across){const x=d*s+(f.o+l)*c,z=d*c-(f.o+l)*s;h+=soil.height(x,z)/9;low+=floorAt(f.foot,pit,x,z,f.m0-d)/9}
   line.push(Math.max(low,h>.06?0:h-slice));
  }
  const edge=(x,z)=>{

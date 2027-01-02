@@ -17,7 +17,7 @@ export const FLOW=.06; // m³/s, about 950 US gallons a minute
 // The drain runs on the height of water inside the old mine. Water standing
 // this far above the original ground holds it back altogether.
 const HEAD=.75,PUSH=.5;
-const line=[[-5.5,-6.3],[-4.7,-5.7],[-2.8,-6.1],[-.4,-7.1],[2,-6.9],[3.9,-5.9],[5.2,-6.2]];
+const line=[[-5.9,-6.7],[-4.9,-5.75],[-2.8,-6.1],[-.4,-7.1],[2,-6.9],[3.9,-5.9],[5.7,-6.75]];
 const DEEP=[.34,.56],FLOOR=.34,BANK=.92,KEY='thing/iron-ridge-water';
 const at=(x,z)=>Math.round(x/STEP)+HALF+(Math.round(z/STEP)+HALF)*N;
 
@@ -43,10 +43,10 @@ const near=([x,z],r)=>{const list=[];for(let n=0;n<N*N;n++)if(bed[n]>.25&&hypot(
 const mouth=near(line[0],.36),pipe=near(line.at(-1),.36);
 // Bare earth ends here. Past it, grass takes up whatever runs off.
 const rim=[];
-for(let n=0;n<N*N;n++)if(hypot(n%N-HALF,Math.floor(n/N)-HALF)*STEP>9.1)rim.push(n);
+for(let n=0;n<N*N;n++)if(hypot(n%N-HALF,Math.floor(n/N)-HALF)*STEP>9.1&&!bed[n])rim.push(n);
 
 // A stone wall with an iron pipe through it, facing local +Z.
-export const walls=[{x:-5.86,z:-6.62,yaw:.84,scale:1},{x:5.66,z:-6.38,yaw:-1.1,scale:1}];
+export const walls=[{x:-6.25,z:-7.04,yaw:.8,scale:1},{x:6.09,z:-7.08,yaw:-.87,scale:1}];
 export const fixtures=walls.map((p,i)=>({of:'wall'+i,x:p.x,z:p.z,yaw:p.yaw,w:.72,d:.2,lo:-.6,hi:.5,still:true}));
 function headwall(k,lod=0){
  const stone=['#9d9182','#8a7d70','#aea08c','#7d7268'];

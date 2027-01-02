@@ -21,7 +21,7 @@ const doing=p=>({shaped:'Shaping',lowered:'Lowering',raised:'Raising',levelled:'
 function toolsFor(p){
  const {name,touch}=p.crew,list=[name.toLowerCase().replace('hands','bare hands')];
  if(touch)list.push('excavator');if(p.haul&&p.raise)list.push('shovels');
- if(p.steep&&name!=='Hands')list.push('2 tampers');if(p.finish)list.push('bulldozer');
+ if(p.steep&&name==='Shovels')list.push('2 tampers');if(p.finish)list.push('bulldozer');
  return list;
 }
 const marksOf=p=>cellsFor([...p.points,...p.cuts??[]].map(q=>({...q,top:q.top??(p.raise?p.level:-(q.grade??p.depth))})),.25);
@@ -38,14 +38,16 @@ export function terrainEditor({view,camera,screen,invalidate}){
  const effects=dozerEffects();
  let undo=[],choices=[],seen=false,closing=false;
  const slope=()=>plan?.ramp??(job?.finishing?plan.finish:null);
+ // The bulldozer covers a lot of ground, so the camera goes along with it.
+ const dozing=()=>phase==='work'&&(!!slope()||!!job?.dozer);
  // Close enough to watch the blade.
  const near=()=>{const {w,h}=view();return Math.max(10,Math.min(48,w/12.5,(h-(h<=540?175:238))/9))};
  function focus(){
   closing=false;
-  if(phase==='work'&&slope())following=true;
+  if(dozing()||phase==='work'&&job.touching)following=true;
   const {w,h}=view(),short=h<=540;
-  const top=short?55:98,bottom=short?120:phase==='work'&&slope()?140:235;
-  if(phase==='work'&&slope()){
+  const top=short?55:98,bottom=short?120:dozing()?140:235;
+  if(dozing()){
    const zoom=near(),p=watch();
    return camera().frame({x:p.x,z:p.z+(bottom-top)/(2*zoom*RISE),zoom});
   }
@@ -59,7 +61,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
  }
  // Between the machine and the ramp it is building.
  function watch(){
-  const r=slope(),m=place(r,r.run/2),p=ridgeDozer.pose??{x:x+6.5,z:z+10.6},d=Math.hypot(p.x-x-m.x,p.z-z-m.z),k=Math.min(.45,2.6/(d||1));
+  const r=slope(),m=r?place(r,r.run/2):plan.center,p=ridgeDozer.pose??{x:x+6.5,z:z+10.6},d=Math.hypot(p.x-x-m.x,p.z-z-m.z),k=Math.min(.45,2.6/(d||1));
   return {x:p.x+(m.x+x-p.x)*k,z:p.z+(m.z+z-p.z)*k};
  }
  function bound(cam,w,h){
@@ -106,7 +108,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    clearButton.disabled=!cells.size&&site.soil.revision===0;
    value('run','Start work');value('clear',cells.size?'Clear':'Reset');
   }else{
-   const done=phase==='done',pct=Math.min(.99,job.moved/plan.kg);
+   const done=phase==='done',pct=Math.min(.99,job.progress??job.moved/plan.kg);
    message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
@@ -262,7 +264,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(phase==='work')ridge.stop();
   else{
    if(!plan.crew||stroke||plan.checking)return;
-   plan.ft??=3;ridge.begin(plan);job=ridge.job;phase='work';effects.reset();if(slope())focus()
+   plan.ft??=3;ridge.begin(plan);job=ridge.job;phase='work';effects.reset();if(dozing())focus()
   }
   dirty=true;update();
  };
@@ -277,11 +279,13 @@ export function terrainEditor({view,camera,screen,invalidate}){
   }
   const p=ridgeDozer.pose,marks=!!(plan?.ramp??plan?.finish)&&!!p&&phase!=='plan'&&effects.step(p,dt);
   // The bulldozer is coming in to finish the slope: drift over to watch it.
-  if(!following&&phase==='work'&&job.finishing&&!seen)seen=following=closing=true;
-  if(phase!=='work'||!job.finishing)seen=false;
-  if(following&&phase==='work'&&slope()){
-   const {cam,h}=view(),q=watch(),short=h<=540,k=1-Math.exp(-dt*1.6),zoom=closing?cam.zoom+(near()-cam.zoom)*k:cam.zoom;
-   if(closing&&Math.abs(near()-zoom)<.05)closing=false;
+  const stage=phase!=='work'?'':dozing()?'bulldozer':job.touching?'excavator':'';
+  if(stage&&stage!==seen&&(stage==='bulldozer'||following))following=closing=true;
+  seen=stage;
+  if(following&&stage){
+   // Close in on the bulldozer, and back out to take in the whole arm.
+   const {cam,w,h}=view(),arm=stage==='excavator',want=arm?Math.max(10,Math.min(48,w/17.4,(h-(h<=540?175:333))/10.4)):near(),q=arm?{x,z}:watch(),short=h<=540,k=1-Math.exp(-dt*1.6),zoom=closing?cam.zoom+(want-cam.zoom)*k:cam.zoom;
+   if(closing&&Math.abs(want-zoom)<.05)closing=false;
    camera().follow({x:cam.x+(q.x-cam.x)*k,z:cam.z+(q.z+(short?65:42)/(2*cam.zoom*RISE)-cam.z)*k,zoom});
   }
   if(phase!=='work'||job.paused)return changed||marks;
