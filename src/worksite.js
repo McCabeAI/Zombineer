@@ -167,7 +167,8 @@ export function createWorksite(opening=openStorage(),place=null){
      !spot(p.to)||![p.kg,p.depth,p.radius,p.ft,r.moved,r.passes,p.crew?.minutes].every(finite)||p.haul&&(!spot(p.haul.stop)||!spot(p.haul.spot)||!r.truck||![p.haul.stop.yaw,p.haul.stop.turn,r.truck.time,r.truck.load].every(finite)))throw Error('Damaged job');
   if(![p.pair,p.single].every(way)||p.pit&&!hole(p.pit)||r.held!==undefined&&!finite(r.held))throw Error('Damaged job');
   if(r.people!==undefined&&!(Array.isArray(r.people)&&r.people.every(q=>spot(q)&&finite(q.load)&&q.load>=0)))throw Error('Damaged job');
-  step={plan:p,moved:r.moved,passes:r.passes};
+  // A copy, because the job adds things to its plan that can't be saved.
+  step={plan:structuredClone(p),moved:r.moved,passes:r.passes};
   ridge.plan=staffing(p);want=finite(r.want)?r.want:undefined;safe=true;ridge.speed=speeds[r.speed]?r.speed:1;
   ridge.job=work(p,r);ridge.job.paused=!!r.paused;if(finite(r.onward?.far)&&finite(r.onward.from))onward(r.onward);
   if(ridge.job.done)save();

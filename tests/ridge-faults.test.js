@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorksite} from '../src/worksite.js';
-import {createRidgeDozer} from '../src/ridge-dozer.js';
+import {createRidgeDozer,pad} from '../src/ridge-dozer.js';
 import {createWorld} from '../src/world-save.js';
 import {loadPhysics} from '../src/physics.js';
 import {x as SX,z as SZ} from '../src/dig-site.js';
@@ -58,4 +58,19 @@ test('more people can come to a hole after a reload',async()=>{
   for(const n of [1,2,4]){again.staff(n);assert(Number.isFinite(again.minutesLeft),n+' people')}
   again.tick(.1);await again.settled();
  }
+});
+
+test('a job carried on after a reload can be paused, and saving goes on',async()=>{
+ const disk=memory(),w=createWorksite(Promise.resolve(disk)),d=createRidgeDozer(w);await w.ready;await d.ready;d.park();
+ const cells=new Map();for(const z of [4.6,5.4])paint(cells,{x:-1.6,z},{x:1.6,z},.25);for(const q of cells.values())q.top=3*.3048;
+ const p=planShape(w.soil,cells,{tools:'all',slopes:[],busy:()=>false,truck:null,yard:w.rig.yard});assert.equal(p.error,undefined);p.ft=3;
+ w.begin(p);w.staff(1);for(let i=0;i<3000&&!(w.job.moved>0);i++){w.tick(.1);d.tick(.1)}await w.settled();
+ const again=createWorksite(Promise.resolve(disk)),e=createRidgeDozer(again);await again.ready;await e.ready;assert(again.job);
+ again.job.paused=true;again.setSpeed(2);await again.settled();assert(again.saving);
+});
+
+test('backing up stops at the edge of the worksite',async()=>{
+ const {d,run}=await stand([6.5,10.6,-Math.PI/2]);let went=0;
+ for(let i=0;i<9;i++){if(d.backup())went++;run(6)}
+ assert(went>0&&went<9);assert(d.spot.x<pad.east+1.5,'at '+d.spot.x);
 });

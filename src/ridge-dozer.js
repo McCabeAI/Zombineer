@@ -56,9 +56,10 @@ export function createRidgeDozer(site=ridge){
   const r=world.get(key),p=r?.pose,b=r?.body;
   if(!p||!b||!sane(b)||b.q&&!upright(b.q)||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
   machine.pose={...p,speed:0,slip:0,load:0,blade:BLADE.carry,grounded:true};machine.body=b;saved=true;soil=site.soil;
-  // An older save can have it standing in something. Move it clear.
-  const at={x:p.x-sx,z:p.z-sz,yaw:p.yaw},hit=clash(body({...at,lift:p.lift}),others().filter(s=>!s.wreck),.12);
-  if(hit){const q=clear(at);Object.assign(machine.pose,{x:q.x+sx,z:q.z+sz,yaw:q.yaw,pitch:0,roll:0,lift:soil.height(q.x,q.z)});machine.body={x:q.x,z:q.z,yaw:q.yaw}}
+  // An older save can have it standing in something, or far off the worksite.
+  // Move it clear.
+  const at={x:p.x-sx,z:p.z-sz,yaw:p.yaw},away=beyond(at)>3,hit=away||clash(body({...at,lift:p.lift}),others().filter(s=>!s.wreck),.12);
+  if(hit){const q=clear({...at,x:clamp(at.x,pad.west+.5,pad.east-.5),z:clamp(at.z,pad.north+.5,pad.south-.5)});Object.assign(machine.pose,{x:q.x+sx,z:q.z+sz,yaw:q.yaw,pitch:0,roll:0,lift:soil.height(q.x,q.z)});machine.body={x:q.x,z:q.z,yaw:q.yaw}}
   site.machine=machine;
  });
  dozer.ready.then(()=>{loaded=true});
@@ -106,8 +107,11 @@ export function createRidgeDozer(site=ridge){
   if(sim&&!plain)return;
   if(sim)return start(sim.save());
   const p=machine.pose;
+  // Stuck is stuck, also after the game was closed.
+  const stuck=!!p?.stuck&&soil===site.soil;
   // Ground wiped since it parked: same spot, new height.
   start(!p?clear(home):soil===site.soil?machine.body:{x:p.x-sx,z:p.z-sz,yaw:p.yaw});
+  if(stuck){sim.pose.stuck=true;show()}
   if(!saved)save();
  }
  function save(){
@@ -125,7 +129,10 @@ export function createRidgeDozer(site=ridge){
   sim.order({x:clamp(p.x-sx,pad.west,pad.east),z:clamp(p.z-sz,pad.north,pad.south)});show();
  }
  function stop(){sim?.order(null)}
- function backup(){sim?.backup()}
+ // Backing stops at the edge of the worksite, give or take a few feet, so
+ // one standing along the edge isn't stuck there. From outside, nearer is fine.
+ const beyond=p=>Math.hypot(p.x-clamp(p.x,pad.west,pad.east),p.z-clamp(p.z,pad.north,pad.south));
+ function backup(){return !!sim?.backup(p=>beyond(p)<1||beyond(p)<beyond(sim.pose))}
  // A way out of anything, back where it was parked.
  function tow(){faults=0;start(clear(home));save()}
  // A character drives it for a job. Close up that is the full 3D machine.
