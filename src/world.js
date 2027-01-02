@@ -178,7 +178,8 @@ export function world(canvas){
    b.setMatrixAt(b.count++,matrix);
  }
  let zoom=0,cx=0,cz=0,cy=0,need,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null,first=true,cold=true;
- function refresh(){
+ // What a view shows, and in how much detail.
+ function frame(zoom,viewWidth,viewDepth,need,cx){
    const pad=Math.max(1.5,viewWidth*.037);
    const x0=cx-viewWidth/2-pad-18,x1=cx+viewWidth/2+pad+18;
    const z0=need.z0-pad-17,z1=need.z1+pad+18+45*RUN/RISE;
@@ -189,10 +190,14 @@ export function world(canvas){
    const foliageDetail=Math.min(zoom,1100/viewWidth,850/viewDepth);
    const plants=foliageDetail<8?2:foliageDetail<21?1:0;
    const visibility=[2.65,5,8].filter(v=>foliageDetail>v).length;
+   const slack=Math.max(3,Math.min(7,viewWidth*.12));
+   return {pad,slack,x0,x1,z0,z1,level,fittings,plants,visibility,xMin:x0-pad-slack,xMax:x1+pad+slack,zMin:z0-pad-slack,zMax:z1+pad+slack};
+ }
+ function refresh(){
+   const f=frame(zoom,viewWidth,viewDepth,need,cx),{pad,x0,x1,z0,z1,level,fittings,plants,visibility}=f;
    if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&fittings===bounds.fittings&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
    // Room to move before it all has to be sorted again.
-   const slack=Math.max(3,Math.min(7,viewWidth*.12));
-   const xMin=x0-pad-slack,xMax=x1+pad+slack,zMin=z0-pad-slack,zMax=z1+pad+slack;
+   const {slack,xMin,xMax,zMin,zMax}=f;
    bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,fittings,zoom,visibility,plants};
    store.begin(first);first=false;
    for(const b of batches.values())b.count=0;
@@ -257,22 +262,54 @@ export function world(canvas){
    sc.updateProjectionMatrix();
    renderer.shadowMap.needsUpdate=true;
  }
- function view(cam,width,height){
+ function fit(width,height){
    if(w!==width||h!==height){
      w=width;h=height;
      renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((soft?780000:2450000)/(w*h))));
      renderer.setSize(w,h,false);bounds=null;
    }
+ }
+ // The land in sight, with the hills that stand in front of it.
+ function sight(x,z,wide,deep){
+   const y=land(x,z),need={x0:x-wide/2,x1:x+wide/2,z0:1e9,z1:-1e9};
+   for(let i=0;i<=4;i++){const u=need.x0+wide*i/4;need.z0=Math.min(need.z0,upTo(u,z-deep/2,y,.5));need.z1=Math.max(need.z1,upTo(u,z+deep/2,y,.5))}
+   return need;
+ }
+ // Before the map gives way to this view: the ground, the models and the wild
+ // plants for it, a little in every frame. Returns whether all of it is there.
+ let coming=null;
+ function ready(cam,width,height){
+   fit(width,height);
+   const wide=w/cam.zoom,deep=h/(cam.zoom*RISE),need=sight(cam.x,cam.z,wide,deep);
+   if(!m.prepare(ground,sea,need,cam.zoom,renderer))return false;
+   const f=frame(cam.zoom,wide,deep,need,cam.x),{xMin,xMax,zMin,zMax}=f;
+   if(!coming||f.x0<coming.xMin||f.x1>coming.xMax||f.z0<coming.zMin||f.z1>coming.zMax){
+     const list=new Map();
+     for(const p of scenery){
+       const edge=p.cull??(p.site?22:0);
+       if(p.x<xMin-edge||p.x>xMax+edge||p.z<zMin-edge||p.z>zMax+edge||!models[p.type])continue;
+       const v=p.visual??p.variant,part=axes[p.type]?.part,k=p.type==='windTurbine'?p.variant:0;
+       if(!store.has(p.type,v))list.set(p.type+v,()=>store.get(p.type,2,v));
+       if(part&&!store.has(part,k))list.set(part+k,()=>store.get(part,2,k));
+     }
+     for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)list.set(i+','+j,()=>{for(const p of chunks.get(i,j))if(!store.has(p.type,p.visual??p.variant))list.set(p.type+(p.visual??p.variant),()=>store.get(p.type,2,p.visual??p.variant))});
+     coming={xMin,xMax,zMin,zMax,list};
+   }
+   const until=performance.now()+4;
+   for(const [k,make] of coming.list){if(performance.now()>until)return false;coming.list.delete(k);make()}
+   coming=null;return true;
+ }
+ const spread=()=>{if(m.paint(ground,sea,need,zoom,renderer))sea.material.uniforms.at.value.set(sea.position.x%4096,sea.position.z%4096)};
+ function view(cam,width,height){
+   fit(width,height);
    cx=cam.x;cz=cam.z;zoom=cam.zoom;
    viewWidth=w/zoom;viewDepth=h/(zoom*RISE);
    cy=land(cx,cz);
    camera.position.set(cx,cy+RISE*700,cz+RUN*700);camera.lookAt(cx,cy,cz);
    camera.left=-viewWidth/2;camera.right=viewWidth/2;camera.top=h/(2*zoom);camera.bottom=-camera.top;
    camera.updateProjectionMatrix();
-   // The land in sight, with the hills that stand in front of it.
-   need={x0:cx-viewWidth/2,x1:cx+viewWidth/2,z0:1e9,z1:-1e9};
-   for(let i=0;i<=4;i++){const x=need.x0+viewWidth*i/4;need.z0=Math.min(need.z0,upTo(x,cz-viewDepth/2,cy,.5));need.z1=Math.max(need.z1,upTo(x,cz+viewDepth/2,cy,.5))}
-   if(m.paint(ground,sea,need,zoom,renderer))sea.material.uniforms.at.value.set(sea.position.x%4096,sea.position.z%4096);
+   need=sight(cx,cz,viewWidth,viewDepth);
+   spread();
    refresh();
  }
  // Movable meshes share the scenery geometry but keep their own transforms.
@@ -312,6 +349,8 @@ export function world(canvas){
    sea.material.uniforms.time.value=t%1000;
    const site=digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null;
    sites.visit({x:cx,z:cz});if(need&&dug.update(sites.home.world,need,sites.version,sites.home))bounds=null;
+   // A sharper sheet is still being made.
+   if(m.busy())spread();
    // What the last frames built is ready to take its place.
    if(store.tend()){bounds=null;refresh()}
    drawSoil(site);drawWater(site,t);drawWaters(t);
@@ -346,7 +385,7 @@ export function world(canvas){
    renderer.render(scene,camera);
    if(cool)cool();
  }
- return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:store.built.size}),
+ return {view,ready,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:store.built.size}),
   // More to build: keep the frames coming.
-  get busy(){return store.busy}};
+  get busy(){return store.busy||m.busy()}};
 }

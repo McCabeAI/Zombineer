@@ -119,3 +119,14 @@ test('a job cut up for the excavator keeps the plan it was given, and what it mi
  await work(sites,3000);sites.tick=tick;assert(!sites.project);assert.equal(gaps,0);assert(sites.crew.job.moved>plan.kg*.9,'the total covers every spot');
  let left=0;for(const p of m.l.values())if(sites.change(at.x+p.x,at.z+p.z)>-1.2)left++;assert(left<.03*m.l.size,'left '+left);
 });
+test('a drawing looked at a little at a time ends the same as one worked out at once',async()=>{
+ for(const [at,m] of [[{x:300,z:400},marks(22,10,-.9)],[{x:24.75,z:300},marks(16,11,-1.5)],[{x:24.75,z:300},marks(14,9,-.9)]]){
+  const sites=await open(),once=sites.survey(m,at),plan=sites.plan(once,{tools:'shovels'});
+  const other=await open(),work=other.surveying(m,at);let steps=0,r;
+  while(!(r=work.next()).done){steps++;assert.equal(r.value,undefined)}
+  assert(steps>20,'in small pieces');assert.deepEqual(r.value,once);
+  // The plans behind it are at hand, so none is made a second time.
+  const quote=other.quoting(r.value,{tools:'shovels'}).next();
+  assert(quote.done);assert.deepEqual(quote.value,plan);
+ }
+});
