@@ -306,7 +306,7 @@ export function createSites(home=ridge){
   // Before they leave they look it all over once. What slid back in, or what
   // the excavator couldn't get at, is finished with shovels.
   if(!s.job.stopped&&p.index+1>=p.stations.length&&p.stations.length>1&&!p.again&&!/out of reach/.test(p.note??'')){
-   p.again=true;const rest=p.stations.flatMap(o=>o.marks).filter(q=>q.top<0&&changeAt(world(),q.x,q.z)>q.top+.15);
+   p.again=true;const rest=p.stations.flatMap(o=>o.marks).filter(q=>{const h=changeAt(world(),q.x,q.z);return q.top<0?h>q.top+.15:h<q.top-.18});
    if(rest.length>12){p.note='';p.stations.push(...survey(new Map(rest.map((q,i)=>[i,q])),{x:0,z:0}))}
   }
   if(s.job.stopped||p.index+1>=p.stations.length){p.done=true;project=null;crew.last={plan:crew.plan,job:s.job,project:p};save();return}
