@@ -256,17 +256,26 @@ function gatesOf(land,b,home,roadless){
 
 const why=(land,job)=>{const k=land.at(job.x,job.z);return land.wall[k]&&land.berth[land.at(job.x,job.z)]===0&&!land.pace[k]?'blocked':'cut off'};
 // loads is how many times somebody walks between the tailgate and the work
-// with something heavy. work is {x,z,r}, with r the room the work itself needs.
-export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0,z:0},within=45,tries=24,clear=()=>true,start=null}={}){
+// with something heavy. work is {x,z,r}, with r the room the work itself needs,
+// and many for work in several places. start is where the vehicle stands now, when
+// it comes straight from there, and back where it goes when it leaves.
+export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0,z:0},within=45,tries=24,clear=()=>true,start=null,back=null,budget=5000}={}){
  const b={...body(type),gap:GAP},job={r:2,...work},began=globalThis.performance?.now()??0;
- // Everyone's walk from the work.
- const ring=[];for(let u=-job.r-1;u<=job.r+1;u+=.5)for(let v=-job.r-1;v<=job.r+1;v+=.5)if(hypot(u,v)<=job.r+1)ring.push({x:job.x+u,z:job.z+v});
- const feet=spread(land,2,ring,k=>land.berth[k]>=PERSON-.06?1/WALK:Infinity);
+ // Everyone's walk from the work. Work spread over many places, such as the
+ // trees of a wood, counts the average walk to the ones that can be reached.
+ const onFoot=k=>land.berth[k]>=PERSON-.06?1/WALK:Infinity,around=at=>{const ring=[];for(let u=-at.r-1;u<=at.r+1;u+=.5)for(let v=-at.r-1;v<=at.r+1;v+=.5)if(hypot(u,v)<=at.r+1)ring.push({x:at.x+u,z:at.z+v});return ring};
+ let feet;
+ if(job.many){
+  const each=[];for(const p of job.many){each.push(spread(land,2,around({r:1,...p}),onFoot));yield}
+  feet={at:p=>{let sum=0,n=0;for(const f of each){const t=f.at(p);if(t<Infinity){sum+=t;n++}}return n*2>each.length?sum/n+(each.length-n)*3:Infinity}};
+ }else feet=spread(land,2,around(job),onFoot);
+ // clear() can turn a spot down, or give the seconds it costs there.
+ const allow=s=>{const c=clear(s);if(c===false)return false;if(c!==true)s.cost+=c;return s.cost<Infinity};
  const spots=[];yield;
  // By road if there is one, then across country, then squeezing through. Only
  // when all of that fails, think much longer.
  for(const [roadless,gap,long] of [[false,GAP],[true,GAP],[false,TIGHT],[false,TIGHT,1],[true,TIGHT,1]]){
-  const many=tries,total=5000,most=3000;
+  const many=tries,total=budget,most=max(3000,budget/10);
   b.gap=gap;
   const gates=gatesOf(land,b,home,roadless);if(!gates.length)continue;
   const doorsIn=start?[{...start,cost:0}]:gates;
@@ -276,11 +285,11 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
   spots.length=0;yield;
   const R=min(within,land.reach-12);
   for(let u=-R;u<=R;u++,yield)for(let v=-R;v<=R;v++){
-   const x=job.x+u,z=job.z+v,gap=hypot(u,v);if(gap>R||gap<job.r+b.w+.3)continue;
+   const x=job.x+u,z=job.z+v,gap=hypot(u,v);if(gap>R||!job.many&&gap<job.r+b.w+.3)continue;
    const reach=wheels.at({x,z}),walk=feet.at({x,z});if(reach===Infinity||walk===Infinity||walk*WALK>within)continue;
    if(!fits(land,{spots:[0],r:b.w,gap:b.gap},{x,z,yaw:0}))continue;
    const here=[];
-   for(const yaw of [...FACING,...along(land,{x,z})]){const q={x,z,yaw},s=judge(land,b,feet,job,q,people,loads,reach);if(s&&clear(q))here.push(s)}
+   for(const yaw of [...FACING,...along(land,{x,z})]){const q={x,z,yaw},s=judge(land,b,feet,job,q,people,loads,reach);if(s&&allow(s))here.push(s)}
    // The best few ways to face here are enough to go on.
    if(here.length>4)here.sort((p,q)=>p.cost-q.cost).length=4;
    spots.push(...here);
@@ -290,8 +299,8 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
   if(long){
    const aim=spread(land,4,spots,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);yield;
    const score=p=>{
-    const gap=hypot(p.x-job.x,p.z-job.z),walk=gap>R||gap<job.r+b.w+.3?Infinity:feet.at(p);if(walk*WALK>within)return null;
-    const s=judge(land,b,feet,job,p,people,loads,0);return s&&clear(s)?s:null;
+    const gap=hypot(p.x-job.x,p.z-job.z),walk=gap>R||!job.many&&gap<job.r+b.w+.3?Infinity:feet.at(p);if(walk*WALK>within)return null;
+    const s=judge(land,b,feet,job,p,people,loads,0);return s&&allow(s)?s:null;
    };
    const found=yield* creep(land,b,aim,gates,score);if(!found)continue;
    const {spot:s,gate}=found,even=found.runs.map(r=>r.gear>0?{...r,line:iron(land,b,r.line)}:r),runs=clean(land,b,even)?even:found.runs,away=yield* route(land,b,wheels,gates,s,false,Infinity,most);
@@ -307,7 +316,8 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
    if(near.some(q=>hypot(q.x-s.x,q.z-s.z)<(pick?2.2:1.2)&&abs(turnBy(q.yaw-s.yaw))<.3))continue;
    near.push(s);tried++;
    yield;
-   const room=(pick?.cost??Infinity)-s.cost,away=yield* route(land,b,wheels,gates,s,false,(room-s.least/2)/1.2,most,spent);if(!away)continue;
+   const room=(pick?.cost??Infinity)-s.cost,home=back&&[{...s,cost:0}],way=back&&spread(land,4,home,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);
+   const away=back?yield* route(land,b,way,home,back,true,room/1.2,most,spent):yield* route(land,b,wheels,gates,s,false,(room-s.least/2)/1.2,most,spent);if(!away)continue;
    yield;
    const into=yield* route(land,b,near0,doorsIn,s,true,room-away.seconds*1.2,most,spent);if(!into)continue;
    if(gap<GAP&&!(clean(land,b,into.runs)&&clean(land,b,away.runs)))continue;
@@ -320,6 +330,17 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
   }
  }
  return {error:why(land,job),choices:spots.length,ms:(globalThis.performance?.now()??0)-began};
+}
+// A whole drive from one place to another, both given.
+export function* seekDrive(land,from,to,{type='pickup',gaps=[.5,GAP,TIGHT],most=20000}={}){
+ const b={...body(type),gap:GAP};
+ for(const gap of gaps){
+  b.gap=gap;if(!fits(land,b,from)||!fits(land,b,to))continue;
+  const gates=[{...from,cost:0}],field=spread(land,4,gates,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);yield;
+  const way=yield* route(land,b,field,gates,to,true,Infinity,most);
+  if(way&&clean(land,b,way.runs))return way.runs;
+ }
+ return null;
 }
 // Only the way out from where a vehicle stands now.
 export function* seekWayOut(land,pose,{type='pickup',home={x:0,z:0}}={}){
@@ -344,7 +365,7 @@ function along(land,p){
 function judge(land,b,feet,job,p,people,loads,reach){
  if(!fits(land,b,p))return null;
  const s=sin(p.yaw),c=cos(p.yaw),dx=job.x-p.x,dz=job.z-p.z,u=max(0,abs(dx*c-dz*s)-b.w),v=max(0,abs(dx*s+dz*c)-b.d);
- if(hypot(u,v)<job.r+.4)return null;
+ if(!job.many&&hypot(u,v)<job.r+.4)return null;
  const open=q=>{const k=land.at(q.x,q.z);return k>=0&&land.berth[k]>=PERSON&&feet.at(q)<Infinity};
  // Room to drop the tailgate and lift something out, and to open a door.
  const tail=ahead(p,-b.d-.65);if(!open(tail)||!open(ahead(p,-b.d-1.3)))return null;

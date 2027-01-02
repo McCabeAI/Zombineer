@@ -6,7 +6,9 @@ import {places,campPlaceCount,roads,campRoadCount,river,width,TILE} from './vall
 import {regionChunk} from './wilds.js';
 import {WALK,PATH} from './pace.js';
 import {fleet,vehicleSizes} from './fleet.js';
-import {journey} from './drive-motion.js';
+import {timed} from './park.js';
+import {yard,rack,ends,bulk,BEHIND} from './camp-yard.js';
+import {stops as parked,drives as ways} from './crew-parking.js';
 
 export const campBounds={west:-14,east:62,north:-68,south:18};
 // Half width and half depth of what people and trucks must go around.
@@ -16,13 +18,9 @@ const fences={3:2.51,4:3.31},size=p=>p.type==='fence'?[fences[p.variant],.2]:sol
 export const PERSON=.48;
 // A conifer's skirt reaches the ground. A broad tree can be walked under.
 export const girth=p=>p.type==='rock'||p.type==='bush'?p.scale:p.type==='tree'?.48*p.scale:.95*p.scale;
-// The stacks and the pickup, as half widths and half depths.
-export const bulk={camp:[3.3,1.1],woods:[1.53,1.1],pickup:[1,2.5]};
+export {ends,bulk};
 const trunk=new Set(['tree','pine','fir']);
 
-// How fast the crew takes the pickup over grass and backs it into a spot, in
-// metres a second. Eastport's cars cross open ground at the same speed.
-const OFFROAD=2.1,BACKING=2.1;
 function survey(extra){
  return driveArea(campBounds,({walking,radius,stamp})=>{
   const {west,east,north,south}=campBounds,block=(x,z,r)=>stamp({...box(x,z,0,0,0),terrain:true},radius+r);
@@ -43,78 +41,38 @@ function survey(extra){
    for(let j=Math.floor((north-5)/TILE);j<=Math.floor((south+5)/TILE);j++)
     for(const p of regionChunk(i,j))if((trunk.has(p.type)||p.type==='rock'||walking&&p.type==='bush')&&!(walking&&makesWay(p)))block(p.x,p.z,walking?girth(p):(p.type==='rock'?1:.48)*p.scale);
   for(const b of extra(walking))stamp(b,radius);
- },{radius:2.75,rough:OFFROAD});
+ },{radius:2.75,rough:2.1});
 }
 
 const {sin,cos,PI,hypot,min,max,floor,round}=Math;
-// A pickup's place at each end of the run. It faces the way out, so the
-// driver pulls past and backs in, with the bed towards the logs.
 export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
-// In the woods there is one by each group of trees, with room behind it for
-// logs that wait. Found by trying every clear patch the pickup can reach.
-export const stops={camp:{x:1,z:-17.5,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1},
- west:{x:7,z:-32,yaw:0,turn:1},north:{x:38,z:-58,yaw:PI/2,turn:-1}};
-// Where the pickup drives out of Camp on a trip too far to draw, and how long
-// the rest of the way to Iron Ridge takes. The seconds are placeholders.
-export const ends={out:{x:32,z:8,yaw:0}};
+// Camp has its own loading bay. In the woods the crew parks where it costs the
+// least walking and driving for the trees around, found by src/park.js as it
+// is anywhere else. tools/park-camp.mjs works it out ahead of time.
+export const stops={camp:yard,...parked};
+// How long the rest of the way to Iron Ridge takes. The seconds are placeholders.
 export const TRIP={walk:30,ride:8};
 // Where the pickup is when parked, or just leaving the map.
 export const spotOf=k=>stops[k]??ends[k];
 export const sites=Object.keys(stops).filter(k=>k!=='camp');
-export const stacks={camp:{x:.6,z:-22.3,yaw:0},...Object.fromEntries(sites.map(k=>{const {x,z}=ahead(stops[k],-6.5);return [k,{x,z,yaw:stops[k].yaw}]}))};
+export const stacks={camp:rack,...Object.fromEntries(sites.map(k=>{const {x,z}=ahead(stops[k],-BEHIND);return [k,{x,z,yaw:stops[k].yaw}]}))};
 export const door=(p,side=1)=>ahead(p,.2,1.8*side);
-const SWING=5,point=({x,z})=>({x,z});
-function backing({x,z,yaw,turn}){
- const c={x:x+turn*SWING*cos(yaw),z:z-turn*SWING*sin(yaw)},points=[];
- for(let i=12;i>=0;i--){
-  const a=yaw+turn*i/12*PI/2;
-  points.push({x:c.x-turn*SWING*cos(a),z:c.z+turn*SWING*sin(a),speed:BACKING,offroad:true,avoiding:false});
- }
- return {points,metres:SWING*PI/2};
-}
+const point=({x,z})=>({x,z});
 const area=survey(walking=>[
  ...Object.entries(stacks).map(([k,p])=>box(p.x,p.z,p.yaw,...bulk[k==='camp'?k:'woods'])),
  ...walking?Object.values(stops).map(p=>box(p.x,p.z,p.yaw,1.04,2.52)):[]]);
 
-// Leave straight, arrive straight, and round off every turn in between.
-function line(from,end,yaw){
- const exit=ahead(from,3),enter=ahead({...end,yaw},-5),trip=area.planTrip(exit,enter);
- if(!trip)throw Error('The truck has no way through');
- const raw=[from,...trip.points,{...end,speed:OFFROAD,offroad:true}],points=[{...point(from),speed:OFFROAD}];
- for(let i=1;i<raw.length;i++){
-  const a=raw[i-1],b=raw[i],n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.5);
-  for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,speed:b.speed??OFFROAD,offroad:b.offroad??true,avoiding:false});
- }
- for(let pass=0;pass<50;pass++)for(let i=2;i<points.length-3;i++){
-  const a=points[i-1],b=points[i],c=points[i+1];
-  b.x+=((a.x+c.x)/2-b.x)*.6;b.z+=((a.z+c.z)/2-b.z)*.6;
- }
- let metres=0;
- for(let i=1;i<points.length;i++)metres+=hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
- return {points,metres,clear:trip.clear};
-}
-
-// Record a whole drive once, at the safe cruise of the original driving.
-// Where the truck is then depends only on how long it has been going.
-const TICK=.05,drives=new Map();
+// A whole drive, at the safe cruise of the original driving. Where the truck is
+// then depends only on how long it has been going.
+const drives=new Map();
 export function drive(to,start=to==='camp'?'woods':'camp',topKph=130){
- const id=[start,to,topKph].join();
- if(drives.has(id))return drives.get(id);
- const away=ends[start],from=away?{...away,yaw:away.yaw+PI}:stops[start],goal=spotOf(to),back=ends[to]?{points:[],metres:0}:backing(goal);
- const out=ends[to]?line(from,goal,goal.yaw):line(from,back.points[0],goal.yaw+goal.turn*PI/2);
- const pose={x:from.x,z:from.z,yaw:from.yaw},frames=[{...pose}];
- for(const route of ends[to]?[out]:[out,back]){
-  const trip=journey(route,pose,false,{topKph});
-  for(let done=false;!done;){done=trip.advance(TICK);frames.push({x:pose.x,z:pose.z,yaw:pose.yaw})}
- }
- const seconds=(frames.length-1)*TICK;
- const leg={seconds,clear:out.clear,metres:out.metres+back.metres,at(t){
-  const n=max(0,min(frames.length-1,t/TICK)),a=frames[floor(n)],b=frames[min(frames.length-1,floor(n)+1)],u=n%1;
-  const spin=Math.atan2(sin(b.yaw-a.yaw),cos(b.yaw-a.yaw));
-  return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,yaw:a.yaw+spin*u};
- },path:frames};
- drives.set(id,leg);
- return leg;
+ const id=start+' '+to,key=id+topKph;
+ if(drives.has(key))return drives.get(key);
+ const runs=ways[id].map(([gear,...n])=>({gear,line:Array.from({length:n.length/4},(_,i)=>({x:n[i*4],z:n[i*4+1],yaw:n[i*4+2],pace:n[i*4+3]}))}));
+ const pace=new Map();for(const {line} of runs)for(const p of line)pace.set(p.x+','+p.z,p.pace);
+ const {frames,...leg}=timed({at:(x,z)=>x+','+z,pace:new Proxy({},{get:(_,k)=>pace.get(k)})},runs,topKph);
+ const way={...leg,path:frames};
+ drives.set(key,way);return way;
 }
 
 // Bushes, stones and flowers make way for the stacks and the truck.
