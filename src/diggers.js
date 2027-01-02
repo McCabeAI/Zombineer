@@ -80,11 +80,11 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
   const taken=others(c).map(o=>o.trip?.from).filter(Boolean);
   const trip=task.next(c.person,p=>taken.some(q=>gap(p,q)<.45),p=>stand(p,c)??stand(p,c,1.5,1.9),p=>others(c).some(o=>o.trip?.to&&gap(o.trip.to,p)<ELBOW));
   if(!trip)return false;
-  c.trip=trip;c.clear=false;go(c,trip.at,'go');return true;
+  c.trip=trip;c.clear=false;c.spare=0;go(c,trip.at,'go');return true;
  }
  function step(c,dt){
   const {person:p,walk}=c;c.time+=dt;
-  if(c.phase==='idle'){p.variant=0;if(c.time>c.tries*.3){c.time=0;c.tries=begin(c)===false?Math.min(4,c.tries+1):0;if(c.phase==='idle'&&c.tries>2&&!c.clear)aside(c)}return}
+  if(c.phase==='idle'){p.variant=0;c.spare=(c.spare??0)+dt;if(c.time>c.tries*.3){c.time=0;c.tries=begin(c)===false?Math.min(4,c.tries+1):0;if(c.phase==='idle'&&c.spare>6&&!c.clear)aside(c)}return}
   if(c.phase==='loaded'){p.variant=32;if(c.time>c.tries*.3){c.time=0;c.tries=deliver(c)?0:Math.min(4,c.tries+1)}return}
   if(c.phase==='off'){p.variant=0;return}
   if(c.phase==='go'||c.phase==='carry'||c.phase==='away'||c.phase==='clear'){
