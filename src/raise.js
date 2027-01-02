@@ -474,7 +474,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
  // passes `ask`, and leaves alone what the others are at.
  function next(ask=null){
   state.waiting=false;
-  const over=note=>{if(!ask?.carried)end(note);return null},taken=ask?.taken??(()=>false);
+  const over=note=>{if(!ask?.carried)end(note);return null},taken=ask?.taken??(p=>!!truck?.over(p));
   if(state.stopped)return over();
   const short=missing(soil,plan),extra=high(),left=short+extra,bit=Math.max(25,plan.steep?0:plan.kg*.02);
   got=Math.max(0,plan.kg-left);spoiling=short<bit&&!!plan.cuts;

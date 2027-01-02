@@ -7,7 +7,8 @@ import {siteKeys,treeCrew} from '../src/tree-crew.js';
 import {createWorksite} from '../src/worksite.js';
 import {planRaise} from '../src/raise.js';
 import {paint,planDig} from '../src/earthwork.js';
-import {kerb} from '../src/ridge-pickup.js';
+import {createRidgePickup} from '../src/ridge-pickup.js';
+import {places} from './parking-check.js';
 import {faults} from './solid-check.js';
 import {faults as campFaults} from './crew-solid-check.js';
 import {memory} from './memory-store.js';
@@ -37,7 +38,9 @@ test('people ride out, the pickup parks by the dig, and everyone gets out and di
  run(g,()=>ridge.pickup.phase==='in');const far=ridge.pickup.pose;assert(Math.hypot(far.x,far.z)>80,'it comes in from down the road');
  const aboard=town.state.people.filter(p=>p.site==='road').length;assert(aboard>1);
  const model=()=>drawn(g).find(p=>p.type==='crewPickup');assert(model());assert.equal(model().riders.length,Math.max(0,aboard-2),'whoever isn’t in the cab is seen in the bed');
- run(g,()=>ridge.pickup.phase==='parked');assert(Math.hypot(ridge.pickup.pose.x-kerb.x,ridge.pickup.pose.z-kerb.z)<1);
+ run(g,()=>ridge.pickup.phase==='parked');
+ // Close by, outside the machines' room, and not in the middle of the road.
+ const spot=ridge.pickup.pose,away=Math.hypot(spot.x,spot.z),off=Math.abs(-spot.x*.48752+(spot.z-15.52)*.87311);assert(away>13&&away<30,'parked '+away);assert(off>1,'off the road by '+off);
  run(g,()=>town.state.people.filter(p=>p.site==='ridge').length===aboard);run(g,()=>ridge.job.moved>200);
  // Nobody is drawn twice and nobody is missing.
  assert.equal(drawn(g).filter(p=>p.type==='driver').length,aboard);
@@ -123,4 +126,24 @@ test('closing the game just as the pickup leaves keeps the pickup',async()=>{
  // A game that lost it before this was fixed gets it back.
  g.crew.job.lent=true;g.crew.job.pickup=false;g.crew.start();g.town.advance(1);await g.world.flush();
  const old=await camp(store);assert(old.crew.job.pickup&&!old.crew.job.lent);
+});
+
+test('the pickup finds its way to a dig anywhere, and back to Camp, through closing the game and moving on',()=>{
+ let served=0;
+ for(const kind of ['town','roadside','forest','mountains','valley'])for(const p of places(1,3).filter(p=>p.kind===kind)){
+  const yardAt=(x,z)=>{let y;const space={movers:()=>y?.solids??[],spot:p=>p,path:(a,b)=>[b],free:()=>true,step:()=>true};
+   return y=createRidgePickup({space,soil:()=>({height:()=>0}),site:()=>({x,z}),gate:()=>({x:13,z:13}),camp:{x:0,z:-17}})};
+  const until=(f,y,heard,limit=400)=>{for(let t=0;t<limit;t+=.1){if(f())return;y.advance(.1,heard)}assert.fail(kind+' '+y.phase)};
+  let y=yardAt(p.x,p.z);assert.equal(y.reachable,undefined);y.scout();until(()=>y.reachable!==undefined,y);if(!y.reachable)continue;
+  y.arrive(['a','b','c']);until(()=>y.phase==='in',y);y.advance(4);
+  const was=y.pose,saved=JSON.parse(JSON.stringify(y.save));y=yardAt(p.x,p.z);y.restore(saved);
+  assert(Math.hypot(y.pose.x-was.x,y.pose.z-was.z)<.01,'the same drive after opening the game again');
+  until(()=>y.people.length===3,y);assert.equal(y.release(),null,'not with somebody at its doors');until(()=>y.people.every(q=>q.x||q.z),y);y.advance(5);
+  // The work moves on 20 metres, and the pickup belongs to the next dig.
+  const given=y.release(),next=yardAt(p.x+20,p.z),spot=y.pose;assert(given);assert.equal(spot,null);next.accept(given);
+  assert(Math.hypot(next.pose.x+p.x+20-given.spot.x,next.pose.z+p.z-given.spot.z)<1e-6);
+  for(const id of ['a','b'])next.leave(id,{x:-8,z:8,yaw:0},true);
+  let off=null;until(()=>off,next,e=>{if(e.kind==='set off')off=e.ids});assert.deepEqual([...off].sort(),['a','b']);until(()=>!next.here,next);served++;
+ }
+ assert(served>=4,'only '+served);
 });

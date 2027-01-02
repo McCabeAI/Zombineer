@@ -6,7 +6,7 @@ import {actors} from './driver.js';
 import {createOuting} from './outing.js';
 import {ridge} from './worksite.js';
 import {x as rx,z as rz} from './dig-site.js';
-import {stops,stacks,bulk} from './camp-ways.js';
+import {stops,stacks,bulk,makesWay} from './camp-ways.js';
 import {sites,extent,waterline,eachLink,landings,nearCamp,countySites} from './region.js';
 import {biome} from './relief.js';
 import {bodyOf} from './park.js';
@@ -28,9 +28,11 @@ function site(job){
   extra.push({x:rx,z:rz,r:RING},{x:rx-19.5,z:rz+10,yaw:0,w:9,d:5});
   for(const s of ridge.space.movers())if(!s.over)extra.push(s.r?{x:s.x+rx,z:s.z+rz,r:s.r+.3}:{x:s.x+rx,z:s.z+rz,yaw:s.yaw,w:s.w+.3,d:s.d+.3});
  }
- return {extra,gone:p=>gone.has(p)||!!actors.cut?.(p),clear};
+ return {extra,gone:p=>gone.has(p)||!!actors.cut?.(p)||makesWay(p),clear};
 }
 // Would the pickup be on top of somebody from another crew?
+// Who and what belongs to other crews, for going round.
+const others=()=>actors.crew.flatMap(q=>q.type==='crewPickup'?[{x:q.x,z:q.z,yaw:q.yaw,w:bulk.pickup[0]+.4,d:bulk.pickup[1]+.4}]:q.type==='driver'?[{x:q.x,z:q.z,r:.9}]:[]);
 const truck=bodyOf('pickup');
 const busy=p=>actors.crew.some(q=>{
  const big=q.type==='crewPickup';if(!big&&q.type!=='driver')return false;
@@ -39,7 +41,7 @@ const busy=p=>actors.crew.some(q=>{
 });
 
 export function outingTest({view,camera,invalidate,screen}){
- const hud=el('hud'),out=createOuting({site,busy});
+ const hud=el('hud'),out=createOuting({site,busy,others});
  let following=true,shown='',tries=0,wanted=null,seen=0;
  const say=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s};
  function frame(p,wide=34){
