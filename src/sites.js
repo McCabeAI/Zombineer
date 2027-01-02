@@ -88,19 +88,31 @@ export function createSites(home=ridge){
  const box=l=>{let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const p of l){a=min(a,p.x);b=max(b,p.x);c=min(c,p.z);d=max(d,p.z)}return {a,b,c,d,x:snap((a+b)/2),z:snap((c+d)/2)}};
  const tight=e=>/No room|more dirt than/.test(e??'');
  const halves=st=>{const {a,b,c,d}=box(st.marks),wide=b-a>=d-c,mid=wide?(a+b)/2:(c+d)/2,l=[[],[]];for(const p of st.marks)l[(wide?p.x:p.z)>mid?1:0].push(p);
-  return l.filter(l=>l.length).map(marks=>{const q=box(marks);return {x:q.x,z:q.z,marks,cut:(st.cut??0)+1}})};
+  return l.filter(l=>l.length).map(marks=>{const q=box(marks);return {x:q.x,z:q.z,marks,cut:(st.cut??0)+1,close:st.close}})};
  // A piece with nowhere to put its dirt, or too little to take, is done in
  // smaller ones from more spots. Each remembers its pile, so that the next
  // one goes somewhere else.
  function roomy(stations){
+  let best=pieces(stations,stations);
+  // Whoever found no room chooses first the next time. After that, piles may
+  // run into each other at the foot.
+  for(let n=0;n<3&&best.some(st=>st.stuck)&&best.length>1;n++){
+   const again=pieces([...best.filter(st=>st.stuck),...best.filter(st=>!st.stuck)].map(({x,z,marks,cut})=>({x,z,marks,cut,close:n>0})),best);
+   if(again.filter(st=>st.stuck).length<=best.filter(st=>st.stuck).length)best=again;else break;
+  }
+  // Cutting it up was no help, so leave it whole and say so.
+  return best.length>stations.length&&best.some(st=>st.stuck)?stations:best;
+ }
+ function pieces(stations,order){
   const out=[],due=[...stations];let tries=0;
   while(due.length){
    const st=due.shift(),p=planAt(st,[...out,st,...due]);
    if(tight(p.error)&&(st.cut??0)<3&&st.marks.length>24&&tries++<24){due.unshift(...halves(st));continue}
    st.stuck=tight(p.error);st.piles=pilesOf(st,p);out.push(st);made.set(st,{p,version:sites.version});
   }
-  // Cutting it up was no help, so leave it whole and say so.
-  return out.length>stations.length&&out.some(st=>st.stuck)?stations:out;
+  // They still work from one end to the other.
+  const turn=st=>{const i=order.findIndex(o=>o.marks.includes(st.marks[0]));return i<0?order.length:i};
+  return out.map(st=>[turn(st),st]).sort(([a],[b])=>a-b).map(([,st])=>st);
  }
  // Plans just made, so that the same one is not worked out twice.
  const made=new WeakMap();
@@ -141,7 +153,7 @@ export function createSites(home=ridge){
   const heaps=stations.flatMap(o=>o!==st&&o.piles||[]);
  // And the arm keeps clear of what stands round it.
   const {arc}=st,out=(u,v)=>{if(!arc||arc.to>=4||hypot(u,v)<2.9)return false;const a=Math.atan2(u,v)-arc.mid,b=Math.atan2(Math.sin(a),Math.cos(a));return b<arc.from||b>arc.to};
-  return (u,v)=>out(u,v)||posts.some(o=>hypot(st.x+u-o.x,st.z+v-o.z)<3)||heaps.some(o=>hypot(st.x+u-o.x,st.z+v-o.z)<o.r)||taken(w,st.x+u,st.z+v)||waters.wet(st.x+u,st.z+v)||marks.size>0&&marks.has(grid(round(u/NODE),round(v/NODE)));
+  return (u,v)=>out(u,v)||posts.some(o=>hypot(st.x+u-o.x,st.z+v-o.z)<3)||heaps.some(o=>hypot(st.x+u-o.x,st.z+v-o.z)<o.r*(st.close?.6:1))||taken(w,st.x+u,st.z+v)||waters.wet(st.x+u,st.z+v)||marks.size>0&&marks.has(grid(round(u/NODE),round(v/NODE)));
  }
  // Where somebody can get to on foot from the work itself. A spot across the
  // river or behind a wall is no use to them, however close it is. Null when
@@ -260,7 +272,15 @@ export function createSites(home=ridge){
    if(p!==project)break;
    s.managed=home.managed;
    if(s.job&&!s.job.done){now=s;s.place=p.id;break}
-   const plan=planAt(st,p.stations,{...p.options,...st.rig&&{tools:'digger'},bank:p.stations.length===1?p.bank:st.piles?.length&&st.marks[0].top<0?{x:st.piles[0].x-st.x,z:st.piles[0].z-st.z}:null},s.soil);
+   const use={...p.options,...st.rig&&{tools:'digger'}},fails=q=>q.error&&!/already/i.test(q.error);
+   let plan=planAt(st,p.stations,{...use,bank:p.stations.length===1?p.bank:st.piles?.length&&st.marks[0].top<0?{x:st.piles[0].x-st.x,z:st.piles[0].z-st.z}:null},s.soil);
+   // Where its pile was to go is taken. Any other spot will do, and after that
+   // smaller pieces from more spots.
+   if(p.stations.length>1&&fails(plan)&&!st.rig){
+    st.close=true;st.piles=null;const other=planAt(st,p.stations,{...use,bank:null},s.soil);
+    if(!fails(other)&&other.crew)plan=other;
+    else{const l=roomy([st]);if(l.length>1){p.stations.splice(p.index,1,...l);continue}}
+   }
    if(plan.crew&&!plan.error){
     s.carried.push(...people.map(q=>({x:q.x-s.x,z:q.z-s.z,yaw:q.yaw})));
     plan.ft??=3;s.begin(plan);if(s.managed&&people.length)s.staff(people.length);s.setSpeed(speed);now=s;s.place=p.id;break;
@@ -283,7 +303,7 @@ export function createSites(home=ridge){
  function cancel(p){const i=queue.indexOf(p);if(i>=0){queue.splice(i,1);save()}}
  function save(){
   const w=world();if(w.failed)return;
-  const strip=p=>({stations:p.stations.map(s=>({x:s.x,z:s.z,kg:s.kg,...s.rig&&{rig:true,...s.arc&&{arc:{...s.arc}},...s.piles&&{piles:s.piles}},marks:s.marks.map(({x,z,top})=>[x,z,top])})),options:p.options,bank:p.bank,index:p.index,moved:p.moved,kg:p.kg});
+  const strip=p=>({stations:p.stations.map(s=>({x:s.x,z:s.z,kg:s.kg,...s.rig&&{rig:true,...s.arc&&{arc:{...s.arc}},...s.piles&&{piles:s.piles},...s.close&&{close:true},...s.cut&&{cut:s.cut}},marks:s.marks.map(({x,z,top})=>[x,z,top])})),options:p.options,bank:p.bank,index:p.index,moved:p.moved,kg:p.kg});
   if(project||queue.length)w.set(KEY,{now:project&&strip(project),next:queue.map(strip)});else if(w.get(KEY))w.remove(KEY);
  }
  const ok=Number.isFinite,whole=p=>p&&Array.isArray(p.stations)&&p.stations.length&&p.stations.every(s=>ok(s.x)&&ok(s.z)&&Array.isArray(s.marks)&&s.marks.every(m=>m.length===3&&m.every(ok)))&&ok(p.index)&&ok(p.moved)&&ok(p.kg);
