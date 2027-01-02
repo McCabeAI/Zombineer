@@ -37,7 +37,9 @@ export async function play({dir,query='?gpu',scale=1,video=null,size=PHONE,html=
  const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
  const context=await browser.newContext({viewport:size,deviceScaleFactor:scale,hasTouch:true,isMobile:true,...video&&{recordVideo:{dir:video,size}}});
  const errors=[],url='http://127.0.0.1:'+server.address().port+'/'+query;
- const g={browser,context,errors,url,sleep,page:null};
+ const g={browser,context,errors,url,sleep,page:null,
+  // Swap the game for another build on the same phone, with its saves.
+  use:h=>{html=h}};
  g.open=async()=>{
   if(g.page)await g.page.close();
   const page=g.page=await context.newPage();
