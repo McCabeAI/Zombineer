@@ -252,6 +252,7 @@ export function createTown(world,camp,ridge,rates=RATES){
    free:state.people.filter(p=>!p.job).map(p=>({id:p.id,name:who(p.id).name,role:who(p.id).role}))};
  }
  // Camp takes its people back at the spot the save left them.
+ if(state.pickup==='camp')camp.reclaim?.();
  if(ridge.pickup)ridge.managed=true;
  camp.muster(state.people.filter(p=>p.site==='camp').map(p=>p.id));
  // And Iron Ridge has the pickup back where it stood.

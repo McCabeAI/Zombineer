@@ -360,6 +360,9 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    return go(w,step,w.to==='truck'?nearest(w,slots.bed[truck.at]):beside(w.to,w),true);
   }
   if(step==='mount'){
+   // Whoever gets to the tailgate first goes to the front of the bed.
+   const inner=w.berth!==undefined&&others(w).find(o=>o.step==='board'&&hemmed('pickup',o.berth,[w.berth]));
+   if(inner)[w.berth,inner.berth]=[inner.berth,w.berth];
    if(w.berth===undefined||dist(w.at,entry(truck.at,w.berth))>.1||!attempt(w,{step,total:mounting(w.berth,pace)}))return next(w,i);
    return;
   }
@@ -808,7 +811,9 @@ export function treeCrew(world,site=SITE,pace=PACE){
   get people(){return [...state.job.workers.map(w=>({id:w.id,state:w.off?'leaving':w.step==='idle'?'idle':'working'})),...state.job.coming.map(id=>({id,state:'coming'}))]},
   // Seconds until something next changes, for running several jobs in step.
   next(){const {on,workers,coming,look}=state.job;return on?min(Infinity,...workers.filter(w=>w.step!=='idle').map(w=>w.left),...coming.length?[look]:[]):Infinity},
-  has:p=>cut.has(name(p)),lend(yes){if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
+  has:p=>cut.has(name(p)),lend(yes){if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},
+  // A pickup nobody has: older games could close as it drove off. It never left.
+  reclaim(){const {job}=state;if(!job.lent)return;delete job.lent;Object.assign(job,{pickup:true,method:'truck'});changes++;save()},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
   // Has somebody begun what they were last asked to do?
   begun:id=>!state.job.workers.find(w=>w.id===id)?.late};
  const at=p=>q=>q?.kind==='logs'&&q.x===p.x&&q.z===p.z;

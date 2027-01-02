@@ -31,7 +31,8 @@ export function staffing(plan){
   }
   // A second person can sit ready in the excavator for the trim.
   const machine={...first,workers:first.touch?Math.min(2,n):1,minutes:first.minutes-(first.touch&&n>1?SWITCH:0)};
-  const k=Math.min(n,room),hands=shovel&&shovel*crowd(2,k);
+  // Some shapes only a machine can make: then there are no shovels to compare.
+  const k=Math.min(n,room),hands=shovel?shovel*crowd(2,k):Infinity;
   // Or both machines go at once. See teamwork.js.
   const both=plan.pair?.crew;
   if(both&&n>1&&both.minutes<machine.minutes)return {...both,workers:2,pair:true};

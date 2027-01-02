@@ -112,7 +112,7 @@ export function createWorksite(opening=openStorage()){
   get minutesLeft(){const {job,plan}=ridge;if(!job||job.done)return 0;return (1-Math.min(1,job.progress??job.moved/plan.kg))*staffing(plan).crew.minutesFor(Math.max(plan.crew.fewest,ridge.present))},
   job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,water,rest,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
-  get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.held??0):0,hauler()?.held??0)},
+  get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.waited??job.machine.held??0):0,hauler()?.held??0)},
   // For the planner: can the truck do it, and how long is a trip?
   haulFor(plan,mode,dozer){
    // The heap may not grow into the rocks behind it.
@@ -207,6 +207,7 @@ export function createWorksite(opening=openStorage()){
   if(!job||job.done){world.remove(key);return}
   const {points,to,kg,depth,radius,graded,crew,ft}=plan;
   step={plan:{points,to,kg,depth,radius,graded,crew:{...crew},ft},moved:job.moved,passes:job.passes};
+  if(spot(plan.center))step.plan.center={x:plan.center.x,z:plan.center.z};
   // Dirt in people's hands is saved with the ground it came from.
   if(job.packers)step.people=job.packers.save;
   if(want!==undefined)step.want=want;

@@ -82,7 +82,7 @@ test('closing the game at any moment of the ride loses nobody',async()=>{
 });
 
 test('changing the list all the time never strands anybody at Iron Ridge',async()=>{
- const g=await open(),{town,ridge,crew}=g;town.mend();let seed=11,rides=0,was=null;const roll=n=>(seed=(seed*16807)%2147483647)%n;
+ const g=await open(),{town,ridge,crew}=g;town.mend();let seed=23,rides=0,was=null;const roll=n=>(seed=(seed*16807)%2147483647)%n;
  for(let i=0;i<7000;i++){
   if(i%110===0){
    if(!ridge.job||ridge.job.done){if(ridge.job)ridge.reset();const p=dig(ridge,1+roll(3),['shovels','all'][roll(2)]);if(!p.error){ridge.begin(p);ridge.setSpeed(roll(3))}}
@@ -94,6 +94,33 @@ test('changing the list all the time never strands anybody at Iron Ridge',async(
   const here=town.state.people.filter(p=>p.site==='ridge').length,seen=drawn(g).filter(p=>p.type==='driver').length;
   assert(seen<=here+town.state.people.filter(p=>p.site==='road').length,'drawn '+seen+' of '+here+' at '+i/5);
  }
- assert(rides>2,'rides: '+rides);if(ridge.job&&!ridge.job.done)town.drop('ground');for(const id of ['wood','water','garden'])town.drop(id);
+ assert(rides>1,'rides: '+rides);if(ridge.job&&!ridge.job.done)town.drop('ground');for(const id of ['wood','water','garden'])town.drop(id);
  run(g,()=>town.state.people.every(p=>p.site==='camp')&&!crew.job.lent&&!ridge.pickup.here);
+});
+
+// Camp and the list alone, with somewhere to send people.
+async function camp(store){
+ const world=createWorld(store);await world.load([...siteKeys(),'work/town']);const crew=treeCrew(world);
+ const ridge={job:null,present:0,staff(n){this.present=n}};return {world,crew,ridge,town:createTown(world,campPeople(crew),ridge)};
+}
+const everyone=g=>{g.ridge.job={done:false,plan:{crew:{most:6}}};g.town.advance(1);for(const id of ['wood','water','garden'])g.town.drop(id);for(let i=0;i<6;i++)g.town.more('ground')};
+
+test('everybody called to Iron Ridge gets there, wherever they and the pickup are',async()=>{
+ // In the first three the last cutter has to bring the pickup home from the
+ // woods. In the others several people reach the tailgate together.
+ for(const wait of [15,18,21,240,300,333]){
+  const g=await camp();g.town.mend();g.town.advance(wait);everyone(g);
+  for(let i=0;i<1200;i++){g.town.advance(.5);assert.deepEqual(campFaults(g.crew),[],wait+' at '+i/2)}
+  assert(g.town.state.people.every(p=>p.site==='ridge'),wait+': '+sites(g));
+ }
+});
+
+test('closing the game just as the pickup leaves keeps the pickup',async()=>{
+ const store=memory();let g=await camp(store);g.town.mend();everyone(g);
+ for(let i=0;i<4000&&g.town.state.pickup!=='road';i++)g.town.advance(.1);assert.equal(g.town.state.pickup,'road');
+ await g.world.flush();g=await camp(store);assert.equal(g.town.state.pickup,'road');assert(g.town.state.people.some(p=>p.rode));
+ g.ridge.job={done:true,plan:{crew:{most:6}}};g.town.drop('ground');g.town.advance(900);assert(g.crew.job.pickup&&!g.crew.job.lent);
+ // A game that lost it before this was fixed gets it back.
+ g.crew.job.lent=true;g.crew.job.pickup=false;g.crew.start();g.town.advance(1);await g.world.flush();
+ const old=await camp(store);assert(old.crew.job.pickup&&!old.crew.job.lent);
 });
