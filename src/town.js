@@ -28,8 +28,8 @@ const KEY='work/town',clone=structuredClone,clamp=(n,a,b)=>Math.max(a,Math.min(b
 export function createTown(world,camp,ridge,rates=RATES){
  const fresh=()=>({v:1,clock:0,order:['fix','wood','water','garden'],stores:{water:45,food:60},fixed:0,
   // limit is how many people the player wants on a one-off job. null leaves it
-  // to whoever is free. firm means the number now in force was set with + or -.
-  jobs:Object.fromEntries(Object.entries(jobs).map(([id,j])=>[id,{on:id!=='ground',limit:null,firm:false,band:1,asked:false,...j.levels&&{levels:clone(j.levels)}}])),
+  // to whoever is free.
+  jobs:Object.fromEntries(Object.entries(jobs).map(([id,j])=>[id,{on:id!=='ground',limit:null,band:1,asked:false,...j.levels&&{levels:clone(j.levels)}}])),
   people:residents.map(({id})=>({id,job:null,site:'camp',trip:0,to:null}))});
  const saved=world.get(KEY);
  let state=sound(saved)?clone(saved):fresh(),due=1,digging=null,changes=0;
@@ -47,7 +47,7 @@ export function createTown(world,camp,ridge,rates=RATES){
   const {skill,site,store,room}=jobs[id],{limit}=entry(id),n=need(id);
   // A level says exactly how many. Anything else takes spare hands.
   const most=store?n:limit??(id==='ground'?useful():room);
-  return {id,skill,site,firm:entry(id).firm,want:limit??n,most};
+  return {id,skill,site,want:limit??n,most};
  };
  const asks=()=>live().map(ask);
  const folk=()=>state.people.map(p=>({...who(p.id),...p}));
@@ -57,7 +57,7 @@ export function createTown(world,camp,ridge,rates=RATES){
   const ids=Object.keys(jobs);
   return s?.v===1&&Number.isFinite(s.clock)&&Array.isArray(s.order)&&s.order.every(id=>ids.includes(id))&&new Set(s.order).size===s.order.length&&
    ['water','food'].every(k=>Number.isFinite(s.stores?.[k]))&&Number.isFinite(s.fixed)&&
-   ids.every(id=>{const j=s.jobs?.[id];return j&&typeof j.on==='boolean'&&typeof j.firm==='boolean'&&whole(j.band)&&j.band>=0&&j.band<4&&(j.limit===null||whole(j.limit)&&j.limit>0)&&
+   ids.every(id=>{const j=s.jobs?.[id];return j&&typeof j.on==='boolean'&&whole(j.band)&&j.band>=0&&j.band<4&&(j.limit===null||whole(j.limit)&&j.limit>0)&&
     (!jobs[id].levels||Number.isFinite(j.levels?.low)&&Number.isFinite(j.levels?.high)&&j.levels.people?.length===3&&j.levels.people.every(n=>whole(n)&&n>0))})&&
    Array.isArray(s.people)&&s.people.length===residents.length&&residents.every(r=>{const p=s.people.find(q=>q.id===r.id);
     return p&&['camp','road','ridge'].includes(p.site)&&Number.isFinite(p.trip)&&(p.job===null||ids.includes(p.job))});
@@ -67,8 +67,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  // Work out who goes where. Called whenever anything that matters changes.
  function settle(){
   for(const id of Object.keys(jobs))if(jobs[id].store){
-   const j=entry(id),next=band(level(id),j.band,j.levels);
-   if(next!==j.band){j.band=next;j.firm=false}
+   const j=entry(id);j.band=band(level(id),j.band,j.levels);
   }
   const now=assign(asks(),folk());let moved=false;
   for(const p of state.people)if(p.job!==now.get(p.id)){p.job=now.get(p.id);moved=true}
@@ -110,7 +109,7 @@ export function createTown(world,camp,ridge,rates=RATES){
   const {job}=ridge,busy=!!job&&!job.done;
   if(busy&&digging!==job){
    digging=job;state.digging=true;
-   Object.assign(entry('ground'),{on:true,done:false,limit:null,firm:false,asked:true});state.order=['ground',...state.order.filter(o=>o!=='ground')];
+   Object.assign(entry('ground'),{on:true,done:false,limit:null,asked:true});state.order=['ground',...state.order.filter(o=>o!=='ground')];
    changes++;settle();send();save();
   }
   if(!busy&&state.digging){digging=null;state.digging=false;finish('ground');settle();send();save()}
@@ -142,7 +141,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  }
 
  // --- What the player can do -------------------------------------------------
- const snapshot=()=>clone({order:state.order,jobs:state.jobs});
+ const snapshot=()=>clone({order:state.order,jobs:state.jobs,doing:state.people.map(p=>p.job)});
  // Make a change, and say who it moved and what it took off the list.
  // Only + and - take a job off. One that loses its people to the order of the
  // list keeps its place and waits.
@@ -155,20 +154,25 @@ export function createTown(world,camp,ridge,rates=RATES){
   const moves=state.people.filter(p=>was.get(p.id)!==p.job).map(p=>({id:p.id,name:who(p.id).name,from:was.get(p.id),to:p.job}));
   return {moves,dropped,back};
  }
- function off(id){Object.assign(entry(id),{on:false,limit:null,firm:false})}
- function number(id,n){entry(id).firm=true;if(jobs[id].store)entry(id).levels.people[entry(id).band]=n;else entry(id).limit=n}
+ function off(id){Object.assign(entry(id),{on:false,limit:null})}
+ function number(id,n){if(jobs[id].store)entry(id).levels.people[entry(id).band]=n;else entry(id).limit=n}
  const canAdd=id=>live().includes(id)&&on(id).length<jobs[id].room&&on(id).length<state.people.length;
- // The person comes from the last place filled: spare hands first, then the
- // lowest job with more than one. With one each, the lowest job gives up its
- // only person and comes off the list.
+ // Somebody free comes first. Failing that, one comes from the lowest job with
+ // more than one. With one each, the lowest job gives up its only person and
+ // comes off the list. That job's loss counts, so its best person stays.
+ const good=(p,id)=>who(p.id).skills[jobs[id].skill]??1;
  function more(id){return change(()=>{
   if(!canAdd(id))return false;
-  const n=on(id).length+1;number(id,n);settle();
-  if(on(id).length<n){const last=live().filter(o=>o!==id&&on(o).length).at(-1);if(last){lost.push(last);off(last)}}
+  const others=live().filter(o=>o!==id&&on(o).length).reverse(),from=others.find(o=>on(o).length>1)??others[0];
+  const spare=state.people.filter(p=>!p.job),pool=spare.length?spare:on(from);
+  const value=p=>good(p,id)-(p.job?.7*good(p,p.job):0),p=pool.reduce((a,b)=>value(b)>value(a)?b:a);
+  number(id,on(id).length+1);p.job=id;
+  if(!spare.length&&!on(from).length){lost.push(from);off(from)}
  })}
  function fewer(id){return change(()=>{
-  const n=on(id).length;
-  if(n>1)number(id,n-1);else{lost.push(id);off(id)}
+  const here=on(id),n=here.length;
+  if(n<2){lost.push(id);off(id);return}
+  number(id,n-1);here.reduce((a,b)=>good(b,id)<good(a,id)?b:a).job=null;
  })}
  // Put a job in another place on the list.
  function drag(id,to){return change(()=>{
@@ -184,13 +188,13 @@ export function createTown(world,camp,ridge,rates=RATES){
   if(key==='low')levels.low=clamp(n,5,levels.high-10);
   else if(key==='high')levels.high=clamp(n,levels.low+10,95);
   else levels.people[key]=clamp(n,1,jobs[id].room);
-  entry(id).firm=false;
  })}
- function undo({order,jobs:old}){return change(()=>{
+ function undo({order,jobs:old,doing}){return change(()=>{
   // Anything finished since stays finished.
   for(const id of Object.keys(old))if(entry(id).done)old[id]=entry(id);
   const mine=state.order.filter(id=>!order.includes(id));
   state.order=[...mine,...order.filter(id=>!entry(id).done)];state.jobs=clone(old);
+  state.people.forEach((p,i)=>{p.job=doing[i]&&entry(doing[i]).on?doing[i]:null});
  })}
 
  // Somebody counts as here once they have arrived.

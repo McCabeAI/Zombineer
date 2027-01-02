@@ -66,16 +66,24 @@ test('levels can be changed for each job',()=>{
  town.set('wood','low',95);assert(town.view().list.find(r=>r.id==='wood').levels.low<=70,'the lines never cross');
 });
 
-test('ground work the player asks for goes on top and people travel to it',()=>{
- const {town,ridge:r}=open();
+test('a job nobody is free for waits on the list until somebody is',()=>{
+ const {town,ridge:r,camp:c}=open();
  r.begin();town.advance(1);
- assert.equal(town.view().list[0].id,'ground');assert(count(town,'ground')>=1);
+ assert.equal(town.view().list[0].id,'ground');assert.equal(count(town,'ground'),0);
+ town.advance(30);assert.equal(r.present,0);
+ // The rack passes 20%, so wood lets somebody go.
+ c.logs=12;town.advance(1);assert.equal(count(town,'ground'),1);assert.equal(count(town,'wood'),2);
  assert.equal(r.present,0,'nobody is there before they have walked');
  town.advance(60);assert(r.present>=1);sane(town);
- assert(!names(town,'ground').includes('ray'),'the mechanic stays with the pickup');
  r.end();town.advance(60);
  assert(!town.view().list.some(x=>x.id==='ground'));
  assert(town.state.people.every(p=>p.site==='camp'),'everyone comes home');
+});
+
+test('plus brings somebody to a waiting job at once',()=>{
+ const {town,ridge:r}=open();r.begin();town.advance(1);
+ const {moves}=town.more('ground');
+ assert.equal(moves.length,1);assert.equal(moves[0].from,'wood');assert.equal(count(town,'ground'),1);
 });
 
 test('spare people all help dig',()=>{

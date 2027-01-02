@@ -1,21 +1,19 @@
 // Who does what. The player's list decides which work gets people. Skill
 // decides who goes. Plain data in, plain data out, so it can be tested alone.
 //
-// A job is {id, skill, site, want, most, firm}, in the player's order. want is
-// how many people it asks for. firm means the player set that number by hand,
-// so it is met before any other job gets a second person. most is how many it
-// can use when people are spare. A person is {id, skills, job, site}.
+// A job is {id, skill, site, want, most}, in the player's order. want is how
+// many people it asks for. most is how many it can use when people are spare.
+// A person is {id, skills, job, site}.
 const STAY=3,TRIP=2;
 export const fit=(p,job)=>p.skills[job.skill]??1;
 
-// How many people each job gets. Everything on the list gets one person
-// before anything gets two. Then come the numbers the player set, then what
-// each job asks for, and whoever is left helps where another pair of hands is
-// useful. Always from the top down.
-export function share(jobs,people){
- const count=new Map(jobs.map(j=>[j.id,0]));
- let left=people.length;
- for(const goal of [j=>Math.min(1,j.want),j=>j.firm?j.want:0,j=>j.want,j=>j.most])for(const j of jobs){
+// Nobody with a job is called away by another one. Only people with nothing
+// to do, or who are only lending a hand, are handed out: one to each job that
+// has nobody, then to jobs short of what they ask for, then wherever another
+// pair of hands is useful. Always from the top of the list down.
+export function share(jobs,held,left){
+ const count=new Map(jobs.map(j=>[j.id,held.get(j.id)??0]));
+ for(const goal of [j=>Math.min(1,j.want),j=>j.want,j=>j.most])for(const j of jobs){
   const more=Math.max(0,Math.min(left,goal(j)-count.get(j.id)));
   count.set(j.id,count.get(j.id)+more);left-=more;
  }
@@ -47,8 +45,17 @@ function pair(slots,people){
 }
 // Returns a Map of person to job, or null for somebody with nothing to do.
 export function assign(jobs,people){
- const count=share(jobs,people),slots=jobs.flatMap((job,rank)=>Array.from({length:count.get(job.id)},()=>({job,rank})));
- return new Map(pair(slots,people).map((job,i)=>[people[i].id,job]));
+ const result=new Map(people.map(p=>[p.id,null])),held=new Map();
+ for(const job of jobs){
+  // When a job needs fewer people, the best at it stay.
+  const stay=people.filter(p=>p.job===job.id).sort((a,b)=>fit(b,job)-fit(a,job)).slice(0,job.want);
+  for(const p of stay)result.set(p.id,job.id);
+  held.set(job.id,stay.length);
+ }
+ const free=people.filter(p=>!result.get(p.id)),count=share(jobs,held,free.length);
+ const slots=jobs.flatMap((job,rank)=>Array.from({length:count.get(job.id)-held.get(job.id)},()=>({job,rank})));
+ pair(slots,free).forEach((job,i)=>result.set(free[i].id,job));
+ return result;
 }
 
 // How full a store is decides how many people top it up: 0 low, 1 between,
