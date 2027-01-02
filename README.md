@@ -146,11 +146,11 @@ At Camp, choose **Send a crew** to see how a pickup and its people park anywhere
 
 This is a trial. The digging is a stand-in.
 
-Nothing is placed by hand. Each spot the pickup fits is priced in seconds for driving in and out, for everybody's walk and for carrying things to and from the tailgate. The cheapest spot wins, so a truck may back in when the load is heavy and tuck in at the curb on a street.
+No parking spot is placed by hand. Each spot the pickup fits is priced in seconds for driving in and out, for everybody's walk and for carrying things to and from the tailgate. The cheapest spot wins, so a truck may back in when the load is heavy and tuck in at the curb on a street.
 
 To check parking from the repository root, run `node tests/parking-check.js 5 1`. The first number is how many places to try of each kind, and the second is the random seed. The check sends a pickup to each place and looks at every moment of every drive. It runs slower than the tests, so run it by hand.
 
-Known limits: the pickup can't enter woods too thick for a truck. Crews near Camp don't plan around other crews' people, so the truck only waits for them to pass.
+Known limits: the pickup cannot enter woods too thick for a truck. The crew does not plan around other people near Camp, so the truck only waits for them to pass. The tree crew and the trips to Iron Ridge still use their own parking.
 
 ## Play offline
 

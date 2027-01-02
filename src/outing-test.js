@@ -7,7 +7,7 @@ import {createOuting} from './outing.js';
 import {ridge} from './worksite.js';
 import {x as rx,z as rz} from './dig-site.js';
 import {stops,stacks,bulk} from './camp-ways.js';
-import {sites,extent,waterline,eachLink} from './region.js';
+import {sites,extent,waterline,eachLink,landings,nearCamp,countySites} from './region.js';
 import {biome} from './relief.js';
 import {bodyOf} from './park.js';
 const {hypot,sin,cos,abs,min,max,sqrt,random,round,PI}=Math;
@@ -56,8 +56,8 @@ export function outingTest({view,camera,invalidate,screen}){
  const picks={
   city:()=>near(sites.city,150),
   ridge:()=>near({x:rx,z:rz},45),
-  // Woods with a road in reach, wherever they are.
-  woods:()=>{for(;;){const [a,b,u,v]=eachLink[Math.floor(random()*eachLink.length)],t=random(),p=near({x:a+(u-a)*t,z:b+(v-b)*t},45);if(biome(p.x,p.z)==='forest'&&waterline(p.x,p.z)>20)return p}},
+  // Woods with a road in reach, out of sight of any houses.
+  woods:()=>{for(;;){const [a,b,u,v]=eachLink[Math.floor(random()*eachLink.length)],t=random(),p=near({x:a+(u-a)*t,z:b+(v-b)*t},45);if(biome(p.x,p.z)==='forest'&&waterline(p.x,p.z)>20&&![...landings,...nearCamp,...countySites].some(q=>hypot(q.x-p.x,q.z-p.z)<260))return p}},
   random:()=>{for(;;){const p={x:extent.west+random()*(extent.east-extent.west),z:extent.north+random()*(extent.south-extent.north)};if(waterline(p.x,p.z)>20)return p}}
  };
  const names={city:'Eastport',ridge:'Iron Ridge',woods:'the woods',random:'somewhere random'};
@@ -92,7 +92,7 @@ export function outingTest({view,camera,invalidate,screen}){
  }
  function tap(u,v){const {cam,w,h}=view();if(cam.zoom<.4)return false;send(worldAt(cam,u,v,w,h));return true}
  function covered(p){
-  const {land}=out;if(!p||!land)return false;
+  const land=out.plan?.land;if(!p||!land)return false;
   let n=0;for(let d=1;d<12;d+=.5){const k=land.at(p.x,p.z+d);if(k>=0&&(land.wall[k]||land.shade[k]))n++}
   return n>5;
  }
