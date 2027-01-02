@@ -13,6 +13,8 @@ const paints={
  transitBus:['#2f9488','#4a7ca3','#e59a30','#9f7042']
 };
 const accents=['#b74b24','#f3e3b4','#f6e7c0','#7c5638'];
+// Medical green: a red cross on white is a protected emblem.
+const medic='#2f8f6b';
 // A flat cross on a roof or a wall.
 function cross(k,x,y,z,r,c,wall=0){
  if(wall)for(const a of [[.28,1],[1,.28]])k.box(x,y,z,.03,r*2*a[0],r*2*a[1],c);
@@ -67,7 +69,7 @@ export function van(k,lod,v,type,hit){
   if(mid)k.box(0,.84,tail-.015,.36,.14,.02,M.brass);
   const y=top+.085;
   if(rescue){
-   cross(k,0,y+.02,(tail+head)/2+.1,.56,M.red);if(mid)cross(k,0,y+.01,(tail+head)/2+.1,.62,M.cream);
+   cross(k,0,y+.02,(tail+head)/2+.1,.56,medic);if(mid)cross(k,0,y+.01,(tail+head)/2+.1,.62,M.cream);
    beacon(k,g,0,y-.03,head-.35);
   }else{
    k.cyl(0,y+.06,tail+.95,.26,.14,M.steel,near?16:mid?9:6,0,0,0,.2);
@@ -125,7 +127,8 @@ export function fireEngine(k,lod,v,type,hit){
   const rungs=near?16:mid?12:5;for(let i=0;i<rungs;i++)k.rod([-.36,y,z0+.2+i*(z1-z0-.4)/(rungs-1)],[.36,y,z0+.2+i*(z1-z0-.4)/(rungs-1)],.03,'#eef0e2',near?6:4);
   g.bumper(.55,a-.08,1.16,.2,.12,.08,M.chrome,{back:true});
   beacon(k,g,.58,2.72,1.28,.12);beacon(k,g,-.58,2.72,1.28,.12);
-  if(mid){k.ball(.86,1.98,2.95,.12,.11,.12,M.brass,near?12:7);if(near){k.cyl(.86,1.88,2.95,.14,.03,M.brass,12);k.rod([.86,1.6,2.95],[.86,1.9,2.95],.03,M.chrome,5)}
+  // A crash tears the bell off.
+  if(mid){if(hit!==1){k.ball(.86,1.98,2.95,.12,.11,.12,M.brass,near?12:7);if(near){k.cyl(.86,1.88,2.95,.14,.03,M.brass,12);k.rod([.86,1.6,2.95],[.86,1.9,2.95],.03,M.chrome,5)}}
    for(const s of sides)k.cyl(s*.24,2.74,1.66,.09,.24,M.chrome,near?10:6,H,0,0,.06)}
   if(worn)g.blister(.5,2.21,-.1,.2);
  };

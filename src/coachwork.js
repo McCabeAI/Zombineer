@@ -14,13 +14,13 @@ export function tint(c,f){
  return '#'+(f>0?a.offsetHSL(0,-f*.1,f*.4):a.lerp(new Color('#2a1a10'),-f)).getHexString();
 }
 export function coach(k,lod){
- const near=lod===0,mid=lod<2,n=[4,2,1][lod];
+ const near=lod===0,mid=lod<2,n=[3,2,1][lod];
  // A rounded rectangle in two flat coordinates, with an optional crown.
- function ring(u,lo,hi,r,put,crown){
+ function ring(u,lo,hi,r,put,crown,turn=n){
   const list=[];r=min(r,u*.999,(hi-lo)*.499);
   for(let j=0;j<4;j++){
-   for(let i=0;i<=n;i++){
-    const a=(j+i/n)*H,cu=j===0||j===3?u-r:r-u,cv=j<2?hi-r:lo+r;
+   for(let i=0;i<=turn;i++){
+    const a=turn?(j+i/turn)*H:(j+.5)*H,cu=j===0||j===3?u-r:r-u,cv=j<2?hi-r:lo+r;
     list.push(put(cu+r*cos(a),cv+r*sin(a)));
    }
    if(crown!==undefined&&j===0&&mid)list.push(put(0,hi+crown));
@@ -145,10 +145,10 @@ export function coach(k,lod){
  }
  // A pressed bar that bows forward in the middle and wraps at its ends.
  function bumper(y,z,u,tall,deep,bow,c=M.steel,{back=false,guards=true}={}){
-  const m=near?8:mid?4:2,rows=[],t=back?-1:1;
+  const m=near?6:mid?4:2,rows=[],t=back?-1:1;
   for(let i=0;i<=m;i++){
    const x=-u+2*u*i/m,zz=z-t*bow*Math.pow(abs(x/u),3);
-   rows.push(ring(tall/2,-deep/2,deep/2,min(tall,deep)*.36,(a,b)=>[x,y+a,zz+b]));
+   rows.push(ring(tall/2,-deep/2,deep/2,min(tall,deep)*(near?.36:.1),(a,b)=>[x,y+a,zz+b],undefined,near?1:0));
   }
   closed(rows,c);
   if(guards&&mid)for(const s of sides){

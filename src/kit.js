@@ -50,14 +50,14 @@ export function createKit(){
   // A list of colours paints one band between each pair of rows.
   function skin(rows,color,{close=false,out}={}) {
     const R=rows.length,C=rows[0].length,at=rows.map(r=>r.map(q=>point(q).applyMatrix4(parent)));
-    const sums=at.map(r=>r.map(()=>new Vector3())),mid=new Vector3(),u=new Vector3(),v=new Vector3();
+    const sums=at.map(r=>r.map(()=>new Vector3())),mid=new Vector3(),u=new Vector3(),v=new Vector3(),face=new Vector3();
     const eye=out&&point(out).applyMatrix4(parent);
     let volume=0;
     for(const r of at)for(const q of r)mid.add(q);
     mid.divideScalar(R*C);
     for(let i=0;i<R-1;i++)for(let j=0;j<(close?C:C-1);j++) {
       const e=(j+1)%C,a=at[i][j],b=at[i][e],c=at[i+1][e],d=at[i+1][j];
-      const f=u.subVectors(c,a).cross(v.subVectors(d,b)).clone();
+      const f=face.subVectors(c,a).cross(v.subVectors(d,b));
       if(f.lengthSq()<1e-16)continue;
       for(const [y,x] of [[i,j],[i,e],[i+1,e],[i+1,j]])sums[y][x].add(f);
       volume+=eye?f.dot(u.subVectors(eye,a)):f.dot(u.copy(a).add(c).multiplyScalar(.5).sub(mid));
@@ -80,42 +80,52 @@ export function createKit(){
       const a=start.findLast(s=>s[0]===i)[1],d=start.find(s=>s[0]===i+1)[1];
       for(let j=0;j<(close?C:C-1);j++) {
         const e=(j+1)%C;
-        const face=(x,y,z,A,B,D)=>{
+        const side=(x,y,z,A,B,D)=>{
           if(A.distanceToSquared(B)<1e-12||B.distanceToSquared(D)<1e-12||A.distanceToSquared(D)<1e-12)return;
           turn>0?indices.push(x,y,z):indices.push(x,z,y);
         };
-        face(a+j,a+e,d+e,at[i][j],at[i][e],at[i+1][e]);
-        face(a+j,d+e,d+j,at[i][j],at[i+1][e],at[i+1][j]);
+        side(a+j,a+e,d+e,at[i][j],at[i][e],at[i+1][e]);
+        side(a+j,d+e,d+j,at[i][j],at[i+1][e],at[i+1][j]);
       }
     }
   }
   // Halve the longest edge of every face that has an edge longer than size
   // which will no longer be straight. Neighbours share the same midpoints.
   function refine(first,size,move) {
-    const todo=indices.splice(first),mids=new Map(),moved=new Map();
-    const corner=i=>vertices.slice(i*3,i*3+3),key=(a,b)=>a<b?a+','+b:b+','+a;
+    const todo=indices.splice(first),mids=new Map(),spans=new Map(),ends=new Map();
+    const key=(a,b)=>a<b?a*4194304+b:b*4194304+a;
+    const end=i=>{
+      if(!ends.has(i))ends.set(i,move(vertices[i*3],vertices[i*3+1],vertices[i*3+2]));
+      return ends.get(i);
+    };
     // Length of an edge, negative while it stays straight enough.
     const gap=(a,b)=>{
-      const id=key(a,b);
-      if(!moved.has(id)) {
-        const p=corner(a),q=corner(b),u=move(...p),v=move(...q),len=Math.hypot(...p.map((n,i)=>n-q[i]));
-        const off=t=>{const m=move(...p.map((n,i)=>n+(q[i]-n)*t));return Math.hypot(...m.map((n,i)=>n-u[i]-(v[i]-u[i])*t))};
-        moved.set(id,len>size&&Math.max(off(.25),off(.5),off(.75))>.016?len:-len);
+      const [x,y,z]=[vertices[a*3],vertices[a*3+1],vertices[a*3+2]];
+      const dx=vertices[b*3]-x,dy=vertices[b*3+1]-y,dz=vertices[b*3+2]-z,len=Math.hypot(dx,dy,dz);
+      if(len<=size)return -len;
+      const id=key(a,b);let span=spans.get(id);
+      if(span===undefined) {
+        const u=end(a),v=end(b);span=-len;
+        for(const t of [.5,.25,.75]) {
+          const m=move(x+dx*t,y+dy*t,z+dz*t);
+          if(Math.hypot(m[0]-u[0]-(v[0]-u[0])*t,m[1]-u[1]-(v[1]-u[1])*t,m[2]-u[2]-(v[2]-u[2])*t)>.016){span=len;break}
+        }
+        spans.set(id,span);
       }
-      return moved.get(id);
+      return span;
     };
     const half=(a,b)=>{
-      const id=key(a,b);
-      if(!mids.has(id)) {
-        mids.set(id,vertices.length/3);
+      const id=key(a,b);let m=mids.get(id);
+      if(m===undefined) {
+        m=vertices.length/3;mids.set(id,m);
         const q=[0,1,2].map(i=>normals[a*3+i]+normals[b*3+i]),len=Math.hypot(...q)||1;
         for(let i=0;i<3;i++){vertices.push((vertices[a*3+i]+vertices[b*3+i])/2);normals.push(q[i]/len);colors.push(colors[a*3+i])}
       }
-      return mids.get(id);
+      return m;
     };
     while(todo.length) {
-      const c=todo.pop(),b=todo.pop(),a=todo.pop(),edges=[gap(a,b),gap(b,c),gap(c,a)],[x,y,z]=edges.map(Math.abs),most=Math.max(x,y,z);
-      if(edges.every(e=>e<=0))indices.push(a,b,c);
+      const c=todo.pop(),b=todo.pop(),a=todo.pop(),i=gap(a,b),j=gap(b,c),l=gap(c,a),x=Math.abs(i),y=Math.abs(j),z=Math.abs(l),most=Math.max(x,y,z);
+      if(i<=0&&j<=0&&l<=0)indices.push(a,b,c);
       else if(x===most){const m=half(a,b);todo.push(a,m,c,m,b,c)}
       else if(y===most){const m=half(b,c);todo.push(a,b,m,a,m,c)}
       else{const m=half(c,a);todo.push(a,b,m,m,b,c)}
@@ -128,15 +138,18 @@ export function createKit(){
     parent=new Matrix4();
     try{build()}finally{parent=prev}
     if(size)refine(first,size,move);
-    const nm=new Matrix3().getNormalMatrix(prev),a=new Vector3(),b=new Vector3(),e=.004;
-    const put=(q,to)=>to.set(...move(q.x,q.y,q.z));
+    const nm=new Matrix3().getNormalMatrix(prev),e=.004;
     for(let i=from;i<vertices.length;i+=3) {
-      p.fromArray(vertices,i);n.fromArray(normals,i);
-      const o=put(p,new Vector3());
-      a.set(n.y,n.z,-n.x).cross(n).normalize();b.crossVectors(n,a);
-      const s=put(a.multiplyScalar(e).add(p),new Vector3()).sub(o),t=put(b.multiplyScalar(e).add(p),new Vector3()).sub(o);
-      s.cross(t);if(s.lengthSq()>1e-16)n.copy(s).normalize();
-      o.applyMatrix4(prev).toArray(vertices,i);n.applyNormalMatrix(nm).toArray(normals,i);
+      const x=vertices[i],y=vertices[i+1],z=vertices[i+2],nx=normals[i],ny=normals[i+1],nz=normals[i+2];
+      const o=move(x,y,z);
+      // Two short steps along the surface show which way it faces afterwards.
+      let ax=Math.abs(nx)<.8?0:nz,ay=Math.abs(nx)<.8?nz:0,az=Math.abs(nx)<.8?-ny:-nx;
+      const r=e/(Math.hypot(ax,ay,az)||1);ax*=r;ay*=r;az*=r;
+      const bx=ny*az-nz*ay,by=nz*ax-nx*az,bz=nx*ay-ny*ax,s=move(x+ax,y+ay,z+az),t=move(x+bx,y+by,z+bz);
+      const ux=s[0]-o[0],uy=s[1]-o[1],uz=s[2]-o[2],vx=t[0]-o[0],vy=t[1]-o[1],vz=t[2]-o[2];
+      n.set(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+      if(n.lengthSq()>1e-16)n.normalize();else n.set(nx,ny,nz);
+      p.set(o[0],o[1],o[2]).applyMatrix4(prev).toArray(vertices,i);n.applyNormalMatrix(nm).toArray(normals,i);
     }
   }
   return {
