@@ -192,6 +192,7 @@ export function createWorksite(opening=openStorage()){
   if(!job||job.done){world.remove(key);return}
   const {points,to,kg,depth,radius,graded,crew,ft}=plan;
   step={plan:{points,to,kg,depth,radius,graded,crew:{...crew},ft},moved:job.moved,passes:job.passes};
+  if(spot(plan.center))step.plan.center={x:plan.center.x,z:plan.center.z};
   // Dirt in people's hands is saved with the ground it came from.
   if(job.packers)step.people=job.packers.save;
   if(want!==undefined)step.want=want;

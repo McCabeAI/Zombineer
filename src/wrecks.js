@@ -68,7 +68,7 @@ export function createWrecks(ground){
  // Where everything was, to go back to if the engine ever fails.
  function snapshot(){return list.every(w=>sane(w.t)&&upright(w.q))?list.map(w=>({w,t:{...w.t},q:{...w.q},quiet:w.quiet})):null}
  function restore(old,rest=false){
-  for(const {w,t,q,quiet} of old)if(list.includes(w)){w.t={...t};w.q={...q};w.quiet=rest?QUIET:quiet;w.mark=null;show(w)}
+  for(const {w,t,q,quiet} of old)if(list.includes(w)){w.t={...t};w.q={...q};w.quiet=rest?QUIET:quiet;w.mark=w.near=null;show(w)}
  }
  function clear(){if(physics)for(const w of list)physics.remove(w.body);list.length=0;boxes=null}
  function embody(w){
@@ -153,6 +153,10 @@ export function createWrecks(ground){
    const m=w.mark??={t:w.t,q:w.q,time:0},far=Math.hypot(w.t.x-m.t.x,w.t.y-m.t.y,w.t.z-m.t.z),turned=2*Math.hypot(w.q.x-m.q.x,w.q.y-m.q.y,w.q.z-m.q.z,w.q.w-m.q.w);
    if(far>.02||turned>.025){w.mark=null;w.quiet=0}
    else if(w.quiet<QUIET)w.quiet=(m.time+=dt)>1.5?QUIET:Math.hypot(v.x,v.y,v.z)<.06&&Math.hypot(s.x,s.y,s.z)<.06?w.quiet+dt:0;
+   // One rocking on a stone or an edge can tremble harder than that for good.
+   // If it has got nowhere in a while, it is as settled as it will be.
+   const n=w.near??={t:w.t,q:w.q,time:0},off=Math.hypot(w.t.x-n.t.x,w.t.y-n.t.y,w.t.z-n.t.z),spun=2*Math.hypot(w.q.x-n.q.x,w.q.y-n.q.y,w.q.z-n.q.z,w.q.w-n.q.w);
+   if(off>.15||spun>.15)w.near=null;else if((n.time+=dt)>6)w.quiet=QUIET;
    if(w.quiet<QUIET)w.felt=null;else w.felt??=feel(w);
    // Lost under the ground would be a bug. Put it back on top.
    if(w.t.y<-6)settleOn(w);
@@ -178,7 +182,7 @@ export function createWrecks(ground){
   let any=false;
   for(const w of list)if(w.quiet>=QUIET){
    const now=feel(w);w.felt??=now;if(Math.abs(now-w.felt)<.02)continue;
-   w.quiet=0;w.mark=null;any=true;
+   w.quiet=0;w.mark=w.near=null;any=true;
   }
   return any;
  }
@@ -186,7 +190,7 @@ export function createWrecks(ground){
  function settleOn(w){
   const soil=ground();let up=-Infinity;
   under(w,(i,j,u)=>{up=Math.max(up,soil.height(i*CELL,j*CELL)-u.y)});
-  w.t.y+=up+.02;w.quiet=0;w.mark=null;show(w);
+  w.t.y+=up+.02;w.quiet=0;w.mark=w.near=null;show(w);
   if(w.body){w.body.setTranslation(w.t,true);w.body.setLinvel({x:0,y:0,z:0},true)}
  }
  // Footprints for everything that isn't on the physics engine.
