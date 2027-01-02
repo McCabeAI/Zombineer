@@ -129,3 +129,10 @@ test('a big window all under water keeps up with a phone',()=>{
  assert(ms<6,ms+' ms a frame');
  console.log('site water:',ms.toFixed(2),'ms a frame');
 });
+test('a small heap by the river wakes only the water round it',()=>{
+ const w=createSiteWater(PLACE),soil=createSoil();
+ shape(w,soil,(x,z)=>hypot(x-2*tz,z+2*tx)<.6?w.lie[at(w,x,z)]+.05:null);
+ w.tick(soil,1);run(w,soil,20);
+ const some=w.busy;let wet=0;for(let n=0;n<N*N;n++)if(w.depth[n]>.003)wet++;
+ assert(w.asleep||some<.6*wet/(N*N)+.1,'works on '+some+' of '+wet/(N*N));adds(w);
+});

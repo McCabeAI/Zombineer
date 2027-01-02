@@ -122,7 +122,7 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
   rate=got*area/dt;
  }
  function make(){
-  return createWater({nx:N,nz:N,step:NODE,ground,held:edges,slip:true,exits:runoff.map((nodes,k)=>({nodes,slope:RUNOFF[k]}))});
+  return createWater({nx:N,nz:N,step:NODE,ground,held:edges,slip:true,lull:true,exits:runoff.map((nodes,k)=>({nodes,slope:RUNOFF[k]}))});
  }
  function reset(){
   ground.set(lie);water=make();water.depth.set(rest);water.qx.set(restX);water.qz.set(restZ);
@@ -140,10 +140,10 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
   for(let j=0,m=0;j<SOIL;j++)for(let i=0,n=IN+(j+IN)*N;i<SOIL;i++,m++,n++){
    const y=Math.fround(lie[n]+(fill[m]-cut[m]));
    if(y===ground[n])continue;
-   ground[n]=y;version++;
+   ground[n]=y;version++;water.stir(n);
    if(depth[n]>DRY||depth[n-1]>DRY||depth[n+1]>DRY||depth[n-N]>DRY||depth[n+N]>DRY)matters=true;
   }
-  if(matters){water.disturbed();wake()}
+  if(matters)wake()
  }
  // The same for a window that several worksites share. `change` tells how far
  // a world node stands from natural ground. The box is in world nodes.
@@ -152,10 +152,10 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
   for(let b=max(z0+1,b0);b<min(z0+N-1,b1);b++)for(let a=max(x0+1,a0),n=a-x0+(b-z0)*N;a<min(x0+N-1,a1);a++,n++){
    const y=Math.fround(lie[n]+change(a,b));
    if(y===ground[n])continue;
-   ground[n]=y;version++;
+   ground[n]=y;version++;water.stir(n);
    if(depth[n]>DRY||depth[n-1]>DRY||depth[n+1]>DRY||depth[n-N]>DRY||depth[n+N]>DRY)matters=true;
   }
-  if(matters){water.disturbed();wake()}
+  if(matters)wake()
  }
  // Carry on from a smaller window that lies inside this one.
  function take(old){
