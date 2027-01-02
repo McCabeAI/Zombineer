@@ -91,9 +91,10 @@ export function createTown(world,camp,ridge,rates=RATES){
  function send(){
   const {people}=state,at=p=>p.job?jobs[p.job].site:'camp';
   // Whichever job is higher on the list has first call on the pickup.
-  camp.lend?.(first()&&ridge.drives!==false);
+  camp.lend?.(first()&&ridge.drives!==false,ridge.drives===false);
   for(const p of people){
-   if(p.site==='camp'&&at(p)==='ridge')camp.leave(p.id);
+   // Nobody sets off before it is known whether the pickup can get there.
+   if(p.site==='camp'&&at(p)==='ridge'&&ridge.drives!==null)camp.leave(p.id);
    // Somebody in the pickup finishes the trip. On foot they turn round.
    if(p.site==='road'&&!p.rode&&p.to!==at(p)){p.to=at(p);p.trip=Math.max(1,trip()-p.trip)}
   }
@@ -115,6 +116,8 @@ export function createTown(world,camp,ridge,rates=RATES){
   // everybody is in and the pickup is out of sight.
   if(kind==='here'&&p){Object.assign(p,{site:'ridge',trip:0,near:false,rode:false,at:ridge.place});state.pickup='ridge'}
   if(kind==='on foot'&&p)Object.assign(p,{near:false,rode:false,trip:rates.trip});
+  // There turned out to be no way in for the pickup.
+  if(kind==='turned back'){state.pickup='road';for(const q of state.people)if(ids.includes(q.id))Object.assign(q,{to:'camp',near:false,rode:true,trip:rates.ride})}
   if(kind==='set off'){state.pickup='road';for(const q of state.people)if(ids.includes(q.id))Object.assign(q,{near:false,trip:rates.ride})}
   if(kind==='errand'){
    // Someone good at it gets about twice as much done.

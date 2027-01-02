@@ -140,7 +140,7 @@ function way(a,b,inWay,sure){
    trip=area.planTrip(q,to,undefined,true,inWay);
    if(trip)from=q;
   }
-  if(sure)trip??=area.planTrip(from,to,undefined,true,inWay,true);
+  if(sure)trip??=area.planTrip(from,to,undefined,true,inWay,[],true);
  }
  const end=trip?trip.points.at(-1):to;
  let found=null;

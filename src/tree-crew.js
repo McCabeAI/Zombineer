@@ -537,9 +537,11 @@ function labor(state,supply,site,pace,wrote=()=>{},guests=()=>[]){
  // Somebody bound for Iron Ridge has first call on it.
  const called=()=>state.job.lend&&ground.open('out','camp')&&state.job.pickup&&state.job.workers.some(o=>o.task==='out'&&!o.off);
  const claimed=()=>called()&&state.job.truck.at==='camp'&&!state.job.truck.load;
+ // The pickup can't get to where they are going.
+ let barred=false;
  function hitch(w,i){
   const {job}=state,{truck}=job,crew=team();
-  if(!job.pickup||job.lent||!ground.open('out','camp'))return false;
+  if(!job.pickup||job.lent||barred||!ground.open('out','camp'))return false;
   const busy=truck.at!=='camp'||truck.load||job.workers.some(o=>o.step==='drive')||aboard().some(o=>o!==w&&o.task!=='out');
   const walking=onFoot(dist(w.at,EDGE)/WALK+TRIP.walk),riding=at=>onFoot(at/WALK)+drive('out','camp').seconds+TRIP.ride+TRIP.enter;
   // The list puts their job first. So they wait for it unless it will be
@@ -835,7 +837,7 @@ function labor(state,supply,site,pace,wrote=()=>{},guests=()=>[]){
    enter(w,'wait',LOOK,{want:step,tries:0});
   });
  }
- return {advance,wake,held,staff,retask,arrive,giveBack,shift,dodge,at};
+ return {advance,wake,held,staff,retask,arrive,giveBack,shift,dodge,at,bar(yes){barred=yes}};
 }
 const block=(x,z,yaw,w,d)=>({x,z,w,d,c:Math.cos(yaw),s:Math.sin(yaw),rad:hypot(w,d)});
 
@@ -865,7 +867,7 @@ export function treeCrew(world,site=SITE,pace=PACE){
   get people(){return [...state.job.workers.map(w=>({id:w.id,state:w.off?'leaving':w.step==='idle'?'idle':'working'})),...state.job.coming.map(id=>({id,state:'coming'}))]},
   // Seconds until something next changes, for running several jobs in step.
   next(){const {on,workers,coming,look}=state.job;return on?min(Infinity,...workers.filter(w=>w.step!=='idle').map(w=>w.left),...coming.length?[look]:[]):Infinity},
-  has:p=>cut.has(name(p)),lend(yes){if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},
+  has:p=>cut.has(name(p)),lend(yes,no=false){work.bar(no);if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},
   // A pickup nobody has: older games could close as it drove off. It never left.
   reclaim(){const {job}=state;if(!job.lent)return;delete job.lent;Object.assign(job,{pickup:true,method:'truck'});changes++;save()},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
   // Has somebody begun what they were last asked to do?

@@ -29,7 +29,7 @@ const body=p=>vehicle('pickup',p,'pickup');
 // The same pickup works at any dig. `gate` is where people on foot come in, in
 // worksite metres, `camp` which way the pickup goes home, in world metres, and
 // `height` how high the land is. Without them it is Iron Ridge, on the mine road.
-export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at(27,3.7),camp=null,height}){
+export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at(27,3.7),camp=null,height,closed=()=>[]}){
  let truck=null,people=[],spare=0,tick=0,moving=false;
  // The drive being worked out, a little in every step so nothing stutters.
  let search=null,route;
@@ -39,7 +39,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
  // What is in the way: the dig, the dump truck and its route, and every machine.
  // People move off, so they only count once they have been in the way a while.
  function* ground(people,round=null){
-  const here=site(),out=p=>({...p,x:p.x+here.x,z:p.z+here.z}),extra=[{x:here.x,z:here.z,r:RING}];
+  const here=site(),out=p=>({...p,x:p.x+here.x,z:p.z+here.z}),extra=[{x:here.x,z:here.z,r:RING},...closed()];
   for(const s of space.movers()){
    if(s.of==='pickup'||s.who&&!people||s.lo>2.2)continue;
    extra.push(out(s.r?{x:s.x,z:s.z,r:s.r+(s.who?.45:.25)}:{x:s.x,z:s.z,yaw:s.yaw,w:s.w+.25,d:s.d+.25}));
@@ -199,7 +199,10 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
    if(route){go(route);route=undefined;return}
    plan(planIn(),found=>{
     if(found)return void go(found);
-    truck.wait=2;truck.time+=6;if(truck.time>20)stop(camp?{...space.spot(way()),yaw:0}:{...at(60,2.2),yaw:IN});
+    truck.wait=2;truck.time+=6;if(truck.time<=20)return;
+    // No way in after all. At a dig away from the mine road they turn round.
+    if(camp){const ids=truck.riders.map(r=>r.id);truck=null;heard({kind:'turned back',ids});return}
+    stop({...at(60,2.2),yaw:IN});
    });
    return;
   }

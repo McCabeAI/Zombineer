@@ -89,3 +89,22 @@ test('the parked excavator is in the way of the next dig, but not of its own',as
  const p=sites.plan([{x:spot.x+4.5,z:spot.z,marks:[{x:spot.x+4.5,z:spot.z,top:-.3},{x:spot.x+4.75,z:spot.z,top:-.3}]}],{tools:'shovels'});
  assert(p.crew,p.error);assert(Math.hypot(p.to.x+4.5,p.to.z)>2.6+p.radius*.8,'the pile keeps clear of it');
 });
+test('a big cut with no room for one pile is split, and all of it gets dug',async()=>{
+ const sites=await open(),at={x:300,z:400},m=marks(22,10,-.9);
+ const stations=sites.survey(m,at,{tools:'shovels'}),plan=sites.plan(stations,{tools:'shovels'});
+ assert(plan.crew,plan.error);assert.equal(stations.reduce((n,s)=>n+s.marks.length,0),m.size);
+ sites.begin({stations,options:{tools:'shovels'}});await later(100);
+ await work(sites,6000);
+ assert(!sites.project);let left=0;for(const p of m.values())if(sites.change(at.x+p.x,at.z+p.z)>-.7)left++;
+ assert(left<.03*m.size,'left '+left+' of '+m.size);
+});
+test('a deep pit between a river and trees finds room for its dirt in several piles',async()=>{
+ const sites=await open(),at={x:24.75,z:300},m=new Map();
+ for(let i=-17;i<=16;i++)for(let j=-11;j<=11;j++)if(!(i>7&&j<-5))m.set(i+4096*j,{x:i/4,z:j/4,top:-1.5});
+ const stations=sites.survey(m,at,{tools:'shovels'}),plan=sites.plan(stations,{tools:'shovels'});
+ assert(plan.crew,plan.error);assert(stations.length>1);assert.equal(stations.reduce((n,s)=>n+s.marks.length,0),m.size);
+ // No pile on the marks, in the river or right on top of another one.
+ const piles=stations.flatMap(s=>s.piles);
+ for(const p of piles){for(const q of m.values())assert(Math.hypot(at.x+q.x-p.x,at.z+q.z-p.z)>p.r);assert(!sites.waters.wet(p.x,p.z,0))}
+ piles.forEach((p,i)=>piles.slice(i+1).forEach(q=>assert(Math.hypot(p.x-q.x,p.z-q.z)>.5*Math.max(p.r,q.r))));
+});

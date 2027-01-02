@@ -1,5 +1,5 @@
 import {BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
-import {assignment,beside,clearBearing} from './earthwork.js';
+import {assignment,beside,clearBearing,QUIET} from './earthwork.js';
 import {createDiggers,SHOVEL,BARE} from './diggers.js';
 import {excavation} from './excavation.js';
 import {landingPoint,planBank} from './bank.js';
@@ -61,12 +61,21 @@ function around(points,r,fall=0,level=0){
  for(const p of points){const top=p.top??level;for(const [u,v,d] of near){const k=(p.x+u)+','+(p.z+v);if(!(out.get(k)>=top-d))out.set(k,top-d)}}
  return out;
 }
+// The ground that the shape itself takes up. Many pits are tried for one shape,
+// so it is worked out once.
+const known=new WeakMap();
+function closed(plan,keep){
+ const {points,cuts}=plan,had=known.get(points);
+ if(had?.keep===keep&&had.n===points.length&&had.cuts===cuts&&had.m===cuts?.length)return had.shut;
+ const shut=new Set(around(points,keep+1e-9).keys());for(const k of around(cuts??[],.6-1e-9).keys())shut.add(k);
+ known.set(points,{keep,n:points.length,cuts,m:cuts?.length,shut});return shut;
+}
 export function prepare(plan,busy=()=>false){
  const keep=keepOf(plan),{source}=plan;
  let shut=null;const seen=new Map();
  const may=p=>{
   const r=Math.hypot(p.x,p.z);if(r<least(plan)-.2||r>8.1)return false;
-  shut??=new Set([...around(plan.points,keep+1e-9),...around(plan.cuts??[],.6-1e-9)].map(([k])=>k));
+  shut??=closed(plan,keep);
   // The blade leaves a hole the excavator is digging alone.
   if(plan.pit&&gap(p,plan.pit)<plan.pit.r+.8)return false;
   return !shut.has(p.x+','+p.z)&&!busy(p)&&!plan.clear?.some(q=>inLane(q,p));
@@ -468,7 +477,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
  }
  const machine=state.machine=excavation(soil,take,drop,null,space,!!plan.steep&&!manual&&(()=>!spoiling));
  const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan,plan.source.pits));
- let started=!folds;
+ let started=!folds,quiet=0;
  const end=note=>{state.done=true;state.note=note??''};
  // What the truck still has to bring.
  if(truck)truck.wanted=()=>missing(soil,plan)*1.05-holds(soil,plan.source)-truck.load;
@@ -528,6 +537,8 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;if(!manual)return next()}
   if(manual){
    diggers.advance(dt);state.held=diggers.held;
+   quiet=soil.inner||diggers.load||!diggers.count?0:quiet+dt;
+   if(quiet>QUIET&&!state.stopped&&!state.done)end('The rest is out of reach');
    if(state.stopped&&!diggers.load)end();
    if(state.done)diggers.leave();
    return;

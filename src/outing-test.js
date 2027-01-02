@@ -4,44 +4,16 @@ import {clamp,RISE,worldAt} from './camera.js';
 import {feet} from './units.js';
 import {actors} from './driver.js';
 import {createOuting} from './outing.js';
-import {ridge} from './worksite.js';
+import {around,busy,edgeOf,others} from './neighbors.js';
 import {x as rx,z as rz} from './dig-site.js';
-import {stops,stacks,bulk,makesWay} from './camp-ways.js';
 import {sites,extent,waterline,eachLink,landings,nearCamp,countySites} from './region.js';
 import {biome} from './relief.js';
-import {bodyOf} from './park.js';
 const {hypot,sin,cos,abs,min,max,sqrt,random,round,PI}=Math;
 const el=id=>document.getElementById('crew-'+id);
-const bounds=extent,RING=11.2;
-
-// What only the running game knows: trees already cut, Camp's stacks, and the
-// dig at Iron Ridge with everything that moves there.
-function site(job){
- const extra=[],gone=new Set();let clear=()=>true;
- if(hypot(job.x,job.z)<160){
-  for(const k in stacks){const [w,d]=bulk[k==='camp'?k:'woods'];extra.push({...stacks[k],w:w+.5,d:d+.5})}
-  for(const k in stops)extra.push({...stops[k],w:bulk.pickup[0]+.3,d:bulk.pickup[1]+.6});
- }
- if(hypot(job.x-rx,job.z-rz)<100){
-  for(const p of ridge.site.hidden??[])gone.add(p);
-  // Keep off the dug ground, and out of the dump truck's way.
-  extra.push({x:rx,z:rz,r:RING},{x:rx-19.5,z:rz+10,yaw:0,w:9,d:5});
-  for(const s of ridge.space.movers())if(!s.over)extra.push(s.r?{x:s.x+rx,z:s.z+rz,r:s.r+.3}:{x:s.x+rx,z:s.z+rz,yaw:s.yaw,w:s.w+.3,d:s.d+.3});
- }
- return {extra,gone:p=>gone.has(p)||!!actors.cut?.(p)||makesWay(p),clear};
-}
-// Would the pickup be on top of somebody from another crew?
-// Who and what belongs to other crews, for going round.
-const others=()=>actors.crew.flatMap(q=>q.type==='crewPickup'?[{x:q.x,z:q.z,yaw:q.yaw,w:bulk.pickup[0]+.4,d:bulk.pickup[1]+.4}]:q.type==='driver'?[{x:q.x,z:q.z,r:.9}]:[]);
-const truck=bodyOf('pickup');
-const busy=p=>actors.crew.some(q=>{
- const big=q.type==='crewPickup';if(!big&&q.type!=='driver')return false;
- const dx=q.x-p.x,dz=q.z-p.z,c=cos(p.yaw),s=sin(p.yaw);
- return hypot(max(0,abs(dx*c-dz*s)-truck.w),max(0,abs(dx*s+dz*c)-truck.d))<(big?2.9:.7);
-});
+const bounds=extent;
 
 export function outingTest({view,camera,invalidate,screen}){
- const hud=el('hud'),out=createOuting({site,busy,others});
+ const hud=el('hud'),out=createOuting({site:around,busy,others});
  let following=true,shown='',tries=0,wanted=null,seen=0;
  const say=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s};
  function frame(p,wide=34){
@@ -50,8 +22,7 @@ export function outingTest({view,camera,invalidate,screen}){
  }
  function send(p,note=''){
   // Work in the dig itself is done from its edge.
-  const d=hypot(p.x-rx,p.z-rz);
-  out.send(d<RING?{x:rx,z:rz,r:RING}:{x:p.x,z:p.z});
+  out.send(edgeOf(p));
   wanted={x:p.x,z:p.z,note};following=true;update();
  }
  const near=(p,r)=>{const a=random()*2*PI,d=r*sqrt(random());return {x:p.x+d*sin(a),z:p.z+d*cos(a)}};

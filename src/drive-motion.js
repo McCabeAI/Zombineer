@@ -87,7 +87,7 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
  const brake=walking?5:4.5;
  let seconds=0,index=1,threshold=null,spent=0;
  const trip={pose,end,reverse,remaining:end.distance,speed:0,crashed:false,level:-1,
-  setLevel,advance,trail(){return [pose,...path.slice(index)]}};
+  setLevel,advance,roll,resume,trail(){return [pose,...path.slice(index)]}};
  let center=path[0];
  function describe(segment){
   trip.segment=segment;
@@ -95,9 +95,9 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
  }
  // Replan only the road still ahead. Keep the current position and speed,
  // braking over real distance when the player lowers the requested speed.
- function setLevel(n){
+ function setLevel(n,again=false){
   n=Math.max(0,Math.min(steps.length-1,n));
-  if(trip.level===n||trip.crashed||trip.remaining<=0)return;
+  if(trip.level===n&&!again||trip.crashed||trip.remaining<=0)return;
   if(trip.level>=0){
    const d=end.distance-trip.remaining;
    while(path[index].distance<=d+1e-9&&index<path.length-1)index++;
@@ -128,7 +128,7 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
   Object.assign(path[0],{v:trip.speed,time:0,loss:spent});
   for(let i=1;i<path.length;i++){
    const p=path[i],a=path[i-1],dx=p.distance-a.distance;
-   const planned=p.v;
+   const planned=p.ask=p.v;
    p.v=Math.max(Math.sqrt(Math.max(0,a.v*a.v-2*brake*dx)),
     Math.min(p.v,Math.sqrt(a.v*a.v+2*accel*dx)));
    p.time=a.time+2*dx/(p.v+a.v);
@@ -155,7 +155,28 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
    !path[index].launch&&(threshold===null||path[index].loss<=threshold))index++;
   const a=path[index-1],b=path[index],elapsed=Math.min(seconds,b.time)-a.time;
   const speed=a.v+(b.v-a.v)*elapsed/(b.time-a.time);
-  let travel=Math.min(b.distance-a.distance,(a.v+speed)*.5*elapsed);
+  return move(a,b,Math.min(b.distance-a.distance,(a.v+speed)*.5*elapsed),speed,seconds===end.time);
+ }
+ // Rough ground decides how fast a car really gets along. Go this far down
+ // the same line, and carry on from there with resume().
+ function roll(metres,speed){
+  if(trip.crashed||!trip.remaining)return true;
+  const d=Math.min(end.distance,end.distance-trip.remaining+metres);
+  while(index<path.length-1&&path[index].distance<d&&
+   !path[index].launch&&(threshold===null||path[index].loss<=threshold))index++;
+  const a=path[index-1],b=path[index],travel=Math.min(b.distance-a.distance,Math.max(0,d-a.distance));
+  seconds=a.time+(b.time-a.time)*travel/(b.distance-a.distance);
+  // The last inch takes for ever at the speed that is left.
+  return move(a,b,travel,speed,end.distance-d<.03,true);
+ }
+ // What the driver would be doing here on good ground.
+ Object.defineProperty(trip,'wanted',{enumerable:true,get(){
+  const a=path[index-1],b=path[index],t=Math.min(1,Math.max(0,(end.distance-trip.remaining-a.distance)/(b.distance-a.distance)));
+  const to=b.ask??0,from=a.ask??to;
+  return Math.max(.3,Math.sqrt(from*from+(to*to-from*from)*t));
+ }});
+ function resume(speed){trip.speed=speed;setLevel(trip.level,true)}
+ function move(a,b,travel,speed,over,real=false){
   spent=a.loss+travel*b.rate;
   if(b.launch){travel=0;trip.crashed=true}
   else if(threshold!==null&&spent>threshold){
@@ -177,13 +198,13 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
   describe(b);
   if(trip.crashed){
    // Capture velocity exactly where traction was lost, including on a slow frame.
-   const entry=Math.sqrt(Math.max(0,a.v*a.v+(b.v*b.v-a.v*a.v)*t));
+   const entry=real?speed:Math.sqrt(Math.max(0,a.v*a.v+(b.v*b.v-a.v*a.v)*t));
    trip.impact={speed:entry,heading:b.launch?b.edge+slip*.15:yaw,launch:b.launch,clear:route.clear};
    pose.crashed=true;
    trip.seconds=trip.speed=0;
    return true;
   }
-  if(seconds===end.time){
+  if(over){
    Object.assign(pose,{x:end.x,z:end.z,yaw:end.yaw});
    if(walking)pose.step=0;else{delete pose.skid;delete pose.offroad}
    trip.speed=trip.remaining=0;

@@ -7,12 +7,13 @@ import {createHand,standby} from './crew-walk.js';
 import {staffing} from './staffing.js';
 import {pairUp,partWays} from './teamwork.js';
 import {bench} from './diggers.js';
-import {CLIMB,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
+import {CLIMB,guests,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createRidgePickup} from './ridge-pickup.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
 import {bed,createRidgeWater} from './ridge-water.js';
 import {calm,changeAt,groundAt,wading} from './lay.js';
+import {land as natural} from './land.js';
 
 // Iron Ridge belongs to the world. The editor plans and watches the work,
 // but the ground, the piles and the crew carry on without it.
@@ -67,6 +68,7 @@ export function createWorksite(opening=openStorage(),place=null){
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
   if(wrecks)list.push(...wrecks.solids);
   list.push(...yard.solids);
+  if(actors.outing.length)list.push(...guests(actors.outing,{x,z}));
   for(const h of [hand,mate])if(h&&!h.inside&&!h.away)list.push(...person(h.person));
   for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   diggers().forEach((p,i)=>list.push(...person(p,'loader'+i)));
@@ -123,12 +125,12 @@ export function createWorksite(opening=openStorage(),place=null){
    // With room to spare, or failing that the way a squeeze allows.
    return walkPath(a,b,by(.17,.15),solid)??(walls?walkPath(a,b,by(.13,-.02),solid,{cell:.2,pad:0}):null);
   }};
- const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck,...!home&&{gate:()=>place.gate?.()??{x:13,z:13}}});
+ const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck,height:natural,...!home&&{gate:()=>place.gate?.()??{x:13,z:13},camp:{x:0,z:0},closed:place.closed}});
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
  // How many people the town's list wants here, and whether the work has got to
  // a point where someone can get on or off a machine.
  let want,safe=true,due=false;
- const ridge={rig:null,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id){yard.enter(id);paint()},park:yard.park,restore(r){yard.restore(r);paint()},advance(dt,heard){const on=yard.advance(dt,heard);if(on||drew)paint();drew=on;return on},
+ const ridge={rig:null,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id){yard.enter(id);paint()},park:yard.park,scout:yard.scout,release(){const g=yard.release();if(g)paint();return g},accept(g){yard.accept(g);paint()},get reachable(){return yard.reachable},restore(r){yard.restore(r);paint()},advance(dt,heard){const on=yard.advance(dt,heard);if(on||drew)paint();drew=on;return on},
    get save(){return yard.save},get here(){return yard.here},get pose(){return yard.pose},get phase(){return yard.phase},get moving(){return yard.moving||drew},get people(){return yard.people}},get people(){return want},
   // How many are here, and how long the rest takes that many.
   get present(){const {job,plan}=ridge;return !job||job.done?0:operated(plan)?short()?0:plan.haul?count():(plan.single||plan.crew.touch)&&job.dozer?Math.min(2,count()):1:job.packers?.count??0},
@@ -165,7 +167,7 @@ export function createWorksite(opening=openStorage(),place=null){
   // Which way the arm points before it starts.
   face(yaw){arm={yaw,radius:4.3,height:.9,curl:.4};if(ridge.job&&!ridge.job.done&&ridge.plan){const {plan,job}=ridge;if(!(job.moved>0))ridge.job=Object.assign(work(plan,null,[]),{paused:job.paused,stopped:job.stopped})}},
   board(){if(hand&&!hand.away)hand.inside=true;paint()},
-  get empty(){return (!hand||hand.away)&&!gang?.people.length&&!yard.people.length},
+  get empty(){return (!hand||hand.away)&&!gang?.people.length&&!yard.people.length&&!yard.phase},
   // Somebody next door has dug on ground that is ours too.
   reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch()},
   // Save ground a machine has changed, unless a load is in the air.

@@ -23,7 +23,7 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH,held=nul
  // none is lost, and a river costs only where something is going on.
  const lively=new Uint8Array(bx*bz),held0=new Uint8Array(bx*bz);
  const wasD=lull?new Float32Array(n):null,wasX=lull?new Float32Array(n):null,wasZ=lull?new Float32Array(n):null;
- let rim=[],calm=[],since=0,rounds=0;
+ let pinned=new Set(),rim=[],calm=[],since=0,rounds=0;
  let blocks=[],on=0,ticks=0,deepest=1,inlets=[],time=0;
  const edge=[];
  exits.forEach((exit,id)=>{for(const i of exit.nodes)edge.push({i,id,run:Math.sqrt(exit.slope??.003)/rough})});
@@ -80,6 +80,7 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH,held=nul
     if(d>DRY){wet[b]=1;if(d>deepest)deepest=d}
    }
   }
+  for(const b of pinned)wet[b]=1;
   for(const p of inlets)wet[(p.i%nx>>3)+(p.i/nx>>3)*bx]=1;
   const was=awake.slice();
   awake.fill(0);
@@ -94,7 +95,7 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH,held=nul
    for(let b=0;b<awake.length;b++)if(awake[b]){
     const x=b%bx,z=b/bx|0;
     // The edge of the window feeds and drains, so it is always worked out.
-    if(!x||!z||x===bx-1||z===bz-1)now[b]=1;
+    if(!x||!z||x===bx-1||z===bz-1||pinned.has(b))now[b]=1;
     if(lively[b])for(let w=Math.max(0,z-1);w<=Math.min(bz-1,z+1);w++)for(let u=Math.max(0,x-1);u<=Math.min(bx-1,x+1);u++)now[u+w*bx]=1;
    }
    rim=[];calm=[];deepest=.05;
@@ -209,6 +210,8 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH,held=nul
   disturbed(){ticks=0;if(lull){addUp();lively.fill(1)}},
   // The same when dirt moved at one node only, so the rest may stay calm.
   stir(i){ticks=0;lively[(i%nx>>3)+(i/nx>>3)*bx]=2},
+  // Nodes that other water runs into are always worked out.
+  pin(nodes){pinned=new Set(nodes.map(i=>(i%nx>>3)+(i/nx>>3)*bx));ticks=0},
   still(){qx.fill(0);qz.fill(0);ticks=0},
   get time(){return time},get awake(){return on/(bx*bz)}};
 }
