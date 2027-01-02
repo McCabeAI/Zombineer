@@ -108,3 +108,11 @@ test('a deep pit between a river and trees finds room for its dirt in several pi
  for(const p of piles){for(const q of m.values())assert(Math.hypot(at.x+q.x-p.x,at.z+q.z-p.z)>p.r);assert(!sites.waters.wet(p.x,p.z,0))}
  piles.forEach((p,i)=>piles.slice(i+1).forEach(q=>assert(Math.hypot(p.x-q.x,p.z-q.z)>.5*Math.max(p.r,q.r))));
 });
+test('a job cut up for the excavator keeps the plan it was given, and what it misses is dug by hand',async()=>{
+ const sites=await open(),at={x:26,z:300},l=new Map();
+ for(let i=-20;i<=8;i++)for(let j=-8;j<=6;j++)if(!(i>-1&&j<-3))l.set(i+4096*j,{x:i/4,z:j/4,top:-1.5});
+ const st=sites.survey(l,at,{tools:'all'}),m={rig:st[0].rig&&st.length>1,l,st};
+ assert(m?.rig,'no spot for the excavator');const plan=sites.plan(m.st,{tools:'digger'});assert(plan.crew,plan.error);
+ sites.begin({stations:m.st,options:{tools:'digger'}});await later(100);await work(sites,3000);assert(!sites.project);
+ let left=0;for(const p of m.l.values())if(sites.change(at.x+p.x,at.z+p.z)>-1.2)left++;assert(left<.03*m.l.size,'left '+left);
+});
