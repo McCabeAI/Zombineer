@@ -26,6 +26,36 @@ The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** hold
 
 The worksite is part of the game. The crew keeps digging while you look around the rest of the map, and the cuts and piles stay after you close and reopen it. They also show on the map at **Region → Mine**. Closing the game pauses the work, and it picks up from the last finished load. **Reset** asks first, then deletes every dig and pile there. Marks you have not started are lost when you leave. Saves live in this browser. Safari can clear them if you don't open the game for about a week.
 
+## Work
+
+Tap **Work** to see everything that needs doing, in the order it matters to you. Drag a job up or down to change its place. New ground work goes on top.
+
+- People without a job take the next job on the list that needs someone. The list decides which jobs get people, and skill decides who goes, so a mechanic ends up on the pickup. Once every job has what it asks for, spare people all help.
+- A job nobody is free for stays on the list and waits. It never pulls anybody off other work.
+- **+** sends one more person and **−** sends one away. If nobody is free, **+** takes somebody from the lowest job that can spare one, and the list shows who left which job. **Undo** puts it back. A job with no one left comes off the list, and can be added again from the bottom.
+- Jobs that keep a store full, like wood, have levels: three people at 20% full, one at 80%. Tap the job to change them. A full store lets everyone go until it drops to the high level.
+- People finish the log or bucket in hand before they switch.
+- The nearer of two people who would do about as well goes. When a job needs fewer, whoever is still on the way turns back first. **+** leaves a one-off job that is at least 80% done to finish, if another job can give somebody up.
+- People going to Iron Ridge take the pickup when it is mended, the wood doesn't need it and it beats walking. They leave together, wood is carried by hand until it is back, and whoever comes home last brings it. It comes back sooner if there is wood to cut.
+
+`src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
+
+## Cutting wood
+
+People on the wood job walk to the closest trees they can get a log out of, fell them and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
+
+Nobody sets off until the whole of what they are about to do is clear of everyone else, falling trees, the pickup, trunks and the stacks. They go around, or wait. `tests/crew-solid-check.js` reads what is drawn through whole jobs and fails if any two solid things share a space. The trees they may cut are listed in `src/crew-trees.js`, which a test compares with `choose()` in `src/tree-crew.js`.
+
+The crew always uses the quickest way it has the tools for, travel included (`src/crew-choice.js`). Without a truck they carry each log home. With one, they work as a team around it. See below. A log weighs about 130 pounds from a middling tree and more from a big one (`CARRY` in `src/pace.js`), so carrying one is slow. Trees near the rack still go home by hand, log by log, and those more than about 50 feet off go by pickup. The pickup follows the Eastport route planner and driving motion at safe cruise. They use the pickup once somebody has mended it.
+
+The pickup parks by whichever group of trees suits the job, at one of three spots in `src/camp-ways.js` with room to back in. People cut what is closest to it and load what is waiting before starting another tree. When the trees there run out it moves on and they go with it. Two can ride in the cab and the rest in the bed, as far as space and weight allow (`src/seats.js`). They climb over the tailgate, and nobody sits where a log lies. Back at Camp one person can hand logs down while another stacks them.
+
+None of that is a fixed script. Each time somebody is free they price what they could do next in seconds and take the cheapest: cut another tree, load a waiting log, ride, walk, carry a log along, or move the pickup. `best`, `onFoot` and `riders` in `src/crew-choice.js` know nothing about trees, so other jobs and vehicles can use them.
+
+Go anywhere else on the map and the work carries on. **See it**, inside the job, takes you to the people doing it. Everything is saved in this browser. Work pauses while the game is closed or in the background. Load and work rates are placeholders in `PACE` in `src/tree-crew.js`.
+
+Any number of people from 1 to 12 can do the job, and `crew.staff(ids)` changes who they are at any moment. Newcomers come out of the cottage. Anybody called away finishes the tree or log in hand, walks back and is free. With nobody left, the goal, the logs and the truck stay as they are.
+
 ## Iron Ridge bulldozer
 
 The crew drives the bulldozer when a job needs it. To do something by hand, tap **Drive bulldozer** in the terrain editor. It is unavailable while the crew is using it. Tap the survivor, the bulldozer, then the ground. On the flat it handles exactly like the **Dozer test** at the port. It rides the ground you dug: it tilts, slows on a pile and can get stuck in a pit that is deep and wide enough. A 7 foot cut about 14 feet wide will usually hold it. **Back up**, **Tow out**, or tap **Dig here** and cut the bank down. The bulldozer stays where you leave it after you exit or close the game. You can't dig or dump soil on the spot where it stands. Tap **Blade up** to lower it. **Blade push** levels the ground it drives over and carries the dirt ahead. **Blade cut** digs 6 inches as it goes. Dirt heaps up, spills round the ends and drops into ditches. A load slows the bulldozer and too much stops it. The blade lifts in reverse, and waits while the crew is digging.

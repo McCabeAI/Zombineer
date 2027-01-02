@@ -172,7 +172,7 @@ export function createWorksite(opening=openStorage()){
   const {job}=ridge;arm=job.machine.arm;
   if(hauler()||heap.kg!==HEAP_KG)site.cleared=true;
   site.haul(hauler()?.pose??parked(),hauler()?.load??0,heap.kg);
-  site.pose(job.machine,job.done?[]:job.workers,[...[hand,mate].filter(h=>h&&!h.inside).map(h=>h.person),...gang?.people??[],...hauler()?.loading?loaders(clock,heap.kg,shovels()):[]]);
+  site.pose(job.machine,job.done?[]:job.workers,[...[hand,mate].filter(onFoot).map(h=>h.person),...gang?.people??[],...hauler()?.loading?loaders(clock,heap.kg,shovels()):[]]);
  }
  // Called only between whole loads, when no soil is in a bucket or the air.
  function save(){
@@ -250,6 +250,8 @@ export function createWorksite(opening=openStorage()){
  function door(plan){return !ridge.job?.touching&&(plan.crew.name==='Bulldozer'||ridge.job?.finishing)&&ridge.rig?ridge.rig.door():space.spot({x:2.3,z:1.9},hand?.person)}
  // How many people the job has now. The default is what the plan was made for.
  const count=()=>want??ridge.plan.crew.workers;
+ // On foot at the site. Nobody stands there once the list has nobody here.
+ const onFoot=h=>h&&!h.inside&&(h.walking||want!==0||!!ridge.job?.done);
  const short=()=>count()<ridge.plan.crew.fewest;
  // The town's list sends people or calls them away. Any number, at any time.
  // A load in hand is put down first, and a machine stops at a safe point.
@@ -265,6 +267,7 @@ export function createWorksite(opening=openStorage()){
   const {job:now}=ridge;
   if(now.packers&&!operated(plan))now.packers.staff(Math.min(n,Math.max(plan.crew.most,1)));
   else if(operated(plan)&&!short()&&hand&&!hand.inside)hand.go(door(plan));
+  else if(operated(plan)&&short()&&hand&&!hand.inside)hand.go(standby,standby.yaw);
   // With a load on its way, the ground is only saved once that is down.
   if(now.packers||choice)save();else{if(step)step.want=want;note()}
  }
@@ -364,6 +367,8 @@ export function createWorksite(opening=openStorage()){
    if(job.stopped)hand.go({x:hand.person.x,z:hand.person.z});
    const need=hand.walking;hand.advance(left);show();
    if(hand.walking)return true;
+   // Nobody to take it. Whoever called for the job has sent no one yet.
+   if(short()&&!job.stopped)return strolling||moving;
    hand.inside=true;if(need&&!job.stopped){show();return true}
   }
   if(job.done){if(strolling||moving)show();return homeward(left)||strolling||moving}

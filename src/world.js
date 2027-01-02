@@ -1,6 +1,7 @@
 import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
+import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch,groundOpening} from './soil-render.js';
 import {waterPatch,waterMaterial} from './water-render.js';
 import {ridgeWaterModels} from './ridge-water.js';
@@ -24,7 +25,7 @@ import {scenery,extras} from './scenery.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={driver,...diggerModels,...ridgeWaterModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={driver,...diggerModels,...crewModels,...ridgeWaterModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
@@ -164,7 +165,7 @@ export function world(canvas){
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:level;
     const asset=model(type,lod,p.visual??variant);
-    const t=transform(x,0,z,yaw,s);
+    const t=transform(x,p.y??0,z,yaw,s);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
     if(axes[type]){
@@ -176,7 +177,7 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      rotors.push({mesh,rx,rz,yaw});scene.add(mesh);
     }
-    const footprint=vehicleShadows[type]??shadows[type];
+    const footprint=vehicleShadows[type]??shadows[type]??crewShadow[type];
     const span=radius[type]??footprint?.[0];
     if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
       const r=s*span;
@@ -187,6 +188,7 @@ export function world(canvas){
     }
    }
    for(const place of scenery)if(!actors.dig?.hidden?.has(place)&&(!place.vehicle||!actors.moved.has(place)))add(place,false);
+   for(const p of actors.standing)add(p,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))if(!simulatedWild(item))add(item,true);
@@ -224,7 +226,7 @@ export function world(canvas){
  const mobile=[],dozer=bladeModel();
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false},type,variant,footprint)=>{
+   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
      const pad=footprint?12:6;
      if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
      const geo=blade===undefined?model(type,0,variant).geo:dozer(0,variant,blade);
@@ -243,11 +245,11 @@ export function world(canvas){
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
      mesh.position.set(x,pivot*s+lift,z);mesh.translateY(-pivot*s);
-     const [w,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
+     const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
-     const size=grounded?1:1/(1+.09*lift);
+     const size=grounded||bed?1:1/(1+.09*lift);
      contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.set(grounded?pitch:0,yaw,grounded?roll:0,'YXZ');
-     if(grounded)contact.position.y+=lift+.04;
+     if(grounded||bed)contact.position.y+=lift+.04;
      contact.scale.set(w*s*size,1,d*s*size);contact.material.opacity=ao.material.opacity*size*size;
    });
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;

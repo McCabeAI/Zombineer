@@ -1,6 +1,7 @@
 import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
+import {workBoard} from './work-board.js';
 import {actors,digInView} from './driver.js';
 import {ridge} from './worksite.js';
 import {ridgeDozer} from './ridge-dozer.js';
@@ -52,6 +53,7 @@ function start(){
    const bar=scaleBar(cam.zoom,w);
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
+ const crew=workBoard({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
  let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
@@ -70,16 +72,17 @@ function start(){
  function turn(now){
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
    cycle(now,dt);
-   // The crew keeps working wherever the camera is.
+   // Every crew keeps working wherever the camera is, in the tests too.
    const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
-   // The crew keeps real time even when the phone draws slowly.
+   // Crews keep real time even when the phone draws slowly.
    ridge.watched=digInView(dims);
+   const cutting=attempt('The town stopped for a moment',()=>crew.tick(now));
    const dug=attempt('The crew stopped for a moment',()=>ridge.tick(Math.min(5,passed),6))||!ridge.water.asleep;
    const worked=attempt('The bulldozer stopped for a moment',()=>ridgeDozer.tick(span))||dug;
    if(trial.active)trouble.alive(ridgeDozer.brief);
    // The crew has made room for the truck, so the stones there are gone.
    if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
-   const moving=trial.active&&trial.tick(span)||worked&&digInView(dims);
+   const moving=trial.active&&trial.tick(span)||cutting||worked&&digInView(dims);
    simulationTime=now;
    if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
@@ -114,6 +117,7 @@ function start(){
   }
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
+   crew.pauseClock();
    if(document.hidden){ridge.rest();trouble.closed()}
    else{dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
