@@ -84,16 +84,17 @@ function pitAt(soil,plan,at,kg,deep){
  }
  return false;
 }
-// The bulldozer takes its dirt as an even, shallow cut over a wide strip, the
-// nearest ground first, and goes deeper only where there is no more room.
+// The bulldozer takes its dirt as an even, shallow cut over a wide strip, where
+// the player says or else close to the shape. It goes deeper only where there
+// is no more room.
 export function strip(soil,plan){
- const from=plan.source.pits[0],want=Math.max(0,plan.total-(plan.cuts?.reduce((kg,p)=>kg+soil.quoteCut(p.x,p.z,-p.top),0)??0))*2;
+ const want=Math.max(0,plan.total-(plan.cuts?.reduce((kg,p)=>kg+soil.quoteCut(p.x,p.z,-p.top),0)??0))*2;
  if(!plan.source.pits.length||plan.haul)return plan.source;
  const own=plan.source,spots=[];
  for(let i=0;i<36;i++)for(const r of [5.2,6.2]){
   const a=i*Math.PI/18,p={x:Math.sin(a)*r,z:Math.cos(a)*r},near=Math.min(...plan.points.map(q=>gap(p,q)));
   if(clearOf(p,plan.center)<2.4)continue;
-  spots.push({p,score:near+(plan.from?gap(p,from)*.6:0)+(r>6?.1:0)-Math.min(6,Math.max(0,soil.height(p.x,p.z))*9)});
+  spots.push({p,score:(plan.from?gap(p,plan.from)*2+near*.2:near)+(r>6?.1:0)-Math.min(6,Math.max(0,soil.height(p.x,p.z))*9)});
  }
  spots.sort((a,b)=>a.score-b.score);
  for(const depth of [.3,.42,.55,.7,.85]){
@@ -135,7 +136,7 @@ function steepShape(soil,cells,level){
 
 export function planRaise(soil,cells,ft,from=null,tools='all',busy=()=>false,steep=false,truck=null,cuts=null,clear=null){
  const level=ft*.3048,points=steep&&ft?steepShape(soil,cells,level):[...cells.values()].filter(p=>level-soil.height(p.x,p.z)>.005).map(({x,z})=>({x,z}));
- const plan={raise:true,ft,level,depth:0,points,kg:0,radius:0,...steep&&ft&&{steep:true},...clear?.length&&{clear}};
+ const plan={raise:true,ft,level,depth:0,points,kg:0,radius:0,...from&&inRing(from)&&{from:{x:from.x,z:from.z}},...steep&&ft&&{steep:true},...clear?.length&&{clear}};
  if(!cells.size)return {...plan,error:'Draw between the rings'};
  plan.kg=missing(soil,plan);
  // High ground the player wants gone goes into the low ground first.

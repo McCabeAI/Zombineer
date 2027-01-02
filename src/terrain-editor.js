@@ -209,12 +209,20 @@ export function terrainEditor({view,camera,screen,invalidate}){
   }
   stroke.last=p;refresh(stroke.note);
  }
+ // Is the finger on the pile? The label, the dot and the green circle all
+ // pick it up. Right beside a mark it goes on drawing instead.
+ function grabs(u,v,p){
+  if(!handle)return false;
+  if(Math.abs(u-handle.cx)<=handle.width/2+5&&Math.abs(v-handle.cy)<=19||Math.hypot(u-handle.u,v-handle.v)<=28)return true;
+  if(Math.hypot(u-handle.u,(v-handle.base)/RISE)>handle.r)return false;
+  for(const q of cells.values())if(Math.hypot(q.x-p.x,q.z-p.z)<1.2)return false;
+  return true;
+ }
  const brush={
   begin(u,v){
    if(phase!=='plan'||asking)return false;
    const p=point(u,v);
-   const moving=mode!=='erase'&&handle&&plan.to&&(Math.hypot(u-handle.x,v-handle.y)<=24||
-    (Math.abs(u-handle.cx)<=handle.width/2+5&&Math.abs(v-handle.cy)<=19));
+   const moving=!!plan.to&&grabs(u,v,p);
    stroke={before:remember(),moving,erase:mode==='erase',smoothing:mode==='smooth',first:p,last:p};
    if(moving){
     const lift=Math.max(0,site.soil.height(plan.to.x,plan.to.z));
