@@ -58,7 +58,7 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
  function begin(c){
   if(c.away||over)return away(c);
   const taken=others(c).map(o=>o.trip?.from).filter(Boolean);
-  const trip=task.next(c.person,p=>taken.some(q=>gap(p,q)<.45),p=>stand(p,c),p=>others(c).some(o=>o.trip?.to&&gap(o.trip.to,p)<ELBOW));
+  const trip=task.next(c.person,p=>taken.some(q=>gap(p,q)<.45),p=>stand(p,c)??stand(p,c,1.5,1.9),p=>others(c).some(o=>o.trip?.to&&gap(o.trip.to,p)<ELBOW));
   if(!trip)return false;
   c.trip=trip;go(c,trip.at,'go');return true;
  }

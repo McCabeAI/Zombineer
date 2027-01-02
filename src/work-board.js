@@ -8,6 +8,7 @@ import {standing,working,makesWay} from './crew-art.js';
 import {pitchAt} from './camera.js';
 import {createTown} from './town.js';
 import {campPeople} from './camp-people.js';
+import {campGround} from './camp-ground.js';
 import {errands} from './errands.js';
 import {workList,spell} from './work-list.js';
 import {crew as ridge,sites} from './sites.js';
@@ -18,13 +19,14 @@ const views={wood:{x:8,z:-26,span:26},fix:{x:3,z:-15,span:22},garden:{x:-2,z:-8,
 // What the ground job does, in the player's own terms.
 const shaping=p=>p.cuts||p.sloped?'Shape ground':!p.raise?'Lower ground':p.level?'Raise ground':'Level ground';
 export function workBoard({view,visit,invalidate}){
- let crew=null,town=null,screen=null,last=null,seen=-1;
+ let yard=null,crew=null,town=null,screen=null,last=null,seen=-1;
  (async()=>{
   const world=createWorld(await openStorage());
   await world.load([...siteKeys(),'work/town']).catch(()=>{});
   await sites.ready;
   crew=treeCrew(world);
   town=createTown(world,campPeople(crew),ridge);
+  yard=campGround(sites,crew);
   actors.cut=p=>crew.has(p)||makesWay(p);
   screen=workList({town,about,visit:show});
   invalidate();
@@ -52,7 +54,7 @@ export function workBoard({view,visit,invalidate}){
   const dt=last===null?0:Math.min(5,Math.max(0,(now-last)/1000));
   last=now;
   if(!town)return false;
-  town.advance(dt);screen.draw();
+  town.advance(dt);yard.tick(dt);screen.draw();
   // Who is on the way to the worksite, for the terrain editor.
   const here=ridge.job&&!ridge.present?town.view().list.find(r=>r.id==='ground')?.people??[]:[],short=(ridge.plan?.crew.fewest??1)-here.length,coming=here.find(p=>p.coming);
   ridge.sent=coming?coming.name+(here.length>1?' and '+(here.length-1)+' more are':' is')+(ridge.pickup.here?' in the pickup':' on the way'):here.length&&short>0?'Waiting for '+short+' more '+(short>1?'people':'person'):'';

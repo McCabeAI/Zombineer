@@ -46,7 +46,8 @@ export function createSites(home=ridge){
   return w;
  }
  // Nobody digs the ground from under something, or out in deep water.
- const taken=(w,x,z)=>{const k=w.at(x,z);return k>=0&&w.berth[k]<.55};
+ // A parked pickup and a full rack count, and those come and go.
+ const taken=(w,x,z)=>{if(actors.parked?.(x,z))return true;const k=w.at(x,z);return k>=0&&w.berth[k]<.55};
  function soilAt(x,z,shut){
   const size=81,half=40,x0=nodeAt(x)-half,z0=nodeAt(z)-half,cut=new Float64Array(size*size),fill=new Float64Array(size*size);
   for(let j=0,n=0;j<size;j++)for(let i=0;i<size;i++,n++){const [c,f]=nodeIn(world(),x0+i,z0+j);cut[n]=c;fill[n]=f}

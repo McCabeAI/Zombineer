@@ -89,14 +89,46 @@ export function makesWay(p){
  return false;
 }
 
+// Ground in and around Camp that has been dug or piled, and ground where
+// people are digging now. Rows of half metre cells, kept by camp-ground.js.
+// Nobody walks over the first. They only cut across the second when there is
+// no other way.
+const flat=[];let rough=flat,busy=flat,turn=0;
+const over=(p,list,r)=>list.some(b=>Math.abs(p.x-b.x)<b.w+r&&Math.abs(p.z-b.z)<b.d+r);
+export const ground={
+ get version(){return turn},
+ set(a,b){rough=a;busy=b;turn++;walks.clear()},
+ // Is this on changed ground, or in among the digging?
+ rough:(p,r=PERSON)=>over(p,rough,r),busy:(p,r=PERSON)=>over(p,busy,r)||over(p,rough,r),
+ // Can the pickup still make this drive? Nothing is in its way when flat.
+ open(to,from){
+  if(!rough.length&&!busy.length)return true;
+  const id=from+' '+to+turn;if(!passes.has(id)){if(passes.size>60)passes.clear();passes.set(id,!drive(to,from).path.some((q,i)=>i%4===0&&[-2,0,2].some(f=>ground.busy(ahead(q,f),1.05))))}
+  return passes.get(id);
+ }};
+const passes=new Map();
 // Quickest way on foot, with the seconds an unloaded walk takes. Null when
 // there is none. inWay lists people and falling trees to go around.
 const walks=new Map();
-export const clearSpot=p=>!!area.doorstep(p,true);
-export function walk(a,b,inWay=[]){
- const id=[a.x,a.z,b.x,b.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join();
+export const clearSpot=p=>!!area.doorstep(p,true)&&!ground.busy(p);
+// Round dug ground and everybody working on it. Failing that, past the people
+// at work. Somebody the digging has shut in climbs out the quickest way, and
+// `sure` takes an untidy way rather than none, and `climb` is for when there is nothing else left to do.
+export function walk(a,b,inWay=[],sure=false,climb=false){
+ if(!turn||!rough.length&&!busy.length)return way(a,b,inWay,sure);
+ const off=list=>list.filter(q=>!over(a,[q],.56)),in_=ground.rough(a,.56);
+ for(const list of [[...rough,...busy],rough]){
+  if(over(b,list,.5))continue;
+  const found=way(a,b,[...inWay,...off(list)],sure);if(found)return found;
+ }
+ return climb||in_&&!ground.rough(b,.5)?way(a,b,inWay,sure):null;
+}
+function way(a,b,inWay,sure){
+ const id=[a.x,a.z,b.x,b.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join()+(sure?'!':'');
  if(walks.has(id))return walks.get(id);
  let from=area.doorstep(a,true,inWay),trip=null;
+ // Stopped half way round a corner, brushing against it. One step clears it.
+ if(sure&&!from)for(let n=0;n<24&&!from;n++)from=area.doorstep(ahead({...a,yaw:n*PI/4},.2+.2*floor(n/8)),true,inWay);
  const to=from&&area.doorstep(b,true,inWay);
  const near=to&&hypot(from.x-to.x,from.z-to.z)<.01;
  if(to&&!near){
@@ -108,19 +140,20 @@ export function walk(a,b,inWay=[]){
    trip=area.planTrip(q,to,undefined,true,inWay);
    if(trip)from=q;
   }
+  if(sure)trip??=area.planTrip(from,to,undefined,true,inWay,[],true);
  }
  const end=trip?trip.points.at(-1):to;
- let way=null;
+ let found=null;
  if((trip||near)&&hypot(end.x-to.x,end.z-to.z)<.02){
   const path=[point(a)],steps=hypot(a.x-from.x,a.z-from.z)+hypot(b.x-to.x,b.z-to.z);
   for(const p of [from,...trip?trip.points.slice(1):[],b])if(hypot(p.x-path.at(-1).x,p.z-path.at(-1).z)>.01)path.push(point(p));
   if(path.length<2)path.push(point(b));
-  way={path,seconds:steps/WALK+(trip?trip.seconds:0)};
+ found={path,seconds:steps/WALK+(trip?trip.seconds:0)};
  }
  // Detours depend on who stands where, so only the common ways are kept.
  if(walks.size>4000)walks.clear();
- walks.set(id,way);
- return way;
+ walks.set(id,found);
+ return found;
 }
 
 // A log rides on the right shoulder, sticking out in front and behind.

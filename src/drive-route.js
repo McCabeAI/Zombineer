@@ -138,7 +138,7 @@ function clearance(obstacles){
 // Ground that has been dug or piled: {x,z,step} per square metre, where step is
 // the steepest rise over run there. Nobody drives through a pit when there is
 // another way, but it is never forbidden. They do slow down for it.
-function planTrip(car,target,moved=new Map(),walking=false,extra=[],dug=[]){
+function planTrip(car,target,moved=new Map(),walking=false,extra=[],dug=[],plain=false){
  const origin=moved.get(car)??car;
  if(!inside(origin)||!inside(target))return null;
  const map=terrain(walking),{base,index,point,step}=map;
@@ -244,7 +244,10 @@ function planTrip(car,target,moved=new Map(),walking=false,extra=[],dug=[]){
   else path.push(b);
  }
  path.push(line.at(-1));
- for(let i=1;i<path.length;i++)if(!Number.isFinite(trace(path[i-1],path[i],true)))return null;
+ // Rounding a bend can clip something. Somebody on foot who has to get there
+ // takes the corners square instead, and then the grid itself.
+ const whole=list=>{points.length=1;seconds=metres=0;return list.slice(1).every((p,i)=>Number.isFinite(trace(list[i],p,true)))};
+ if(!whole(path)&&!(plain&&(whole(line)||whole(nodes))))return null;
  if(points.length<2)return null;
  const route={points,seconds,metres};
  if(!walking)route.clear=clearance(obstacles);

@@ -148,6 +148,8 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
     const at=stand(p);if(at)return {from:p,to:drop,at};
     if(tried.push(p)>24)break;
    }
+   // Hemmed in by something that isn't going to move.
+   if(tried.length&&diggers.held>90&&!diggers.load){state.note="Nobody can reach the last of it.";state.done=true}
    return null;
   },
   place:()=>landingPoint(soil,plan)??plan.to,
