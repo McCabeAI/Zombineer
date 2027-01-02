@@ -11,7 +11,8 @@ import {faults} from './solid-check.js';
 // other shapes it with the bulldozer.
 const open=async(disk=memory())=>{const w=createWorksite(Promise.resolve(disk)),d=createRidgeDozer(w);await w.ready;await d.ready;d.park();return {w,d}};
 const no=()=>false;
-const north=[4.3,5.3,6.3,7].map(z=>[{x:-2.5,z},{x:2.5,z}]),east=[4.3,5.3,6.3,7].map(x=>[{x,z:-2.5},{x,z:2.5}]);
+// Beside the creek, whose stone walls are in the way of the longest passes.
+const north=[4,5,6,7].map(z=>[{x:-2.25,z},{x:2.25,z}]),east=[4.3,5.3,6.3,7].map(x=>[{x,z:-2.75},{x,z:2.75}]);
 const plan=(w,ft=3,lines=north)=>{const c=new Map();for(const [a,b] of lines)paint(c,a,b,.25);
  const p=planRaise(w.soil,c,ft,null,'all',no,ft>2),r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));p.ft=ft;return p};
 const dirt=w=>w.soil.looseKg-w.soil.dugKg+(w.job?w.job.machine.bucket+w.job.machine.air:0);
