@@ -17,7 +17,8 @@ function byShovel(plan){
 // Adds to plan.crew: fewest, most, minutesFor(n), pick(n), skills and tools.
 // They are worked out from the plan, so they are never saved.
 export function staffing(plan){
- const first=plan.crew;if(!first||first.minutesFor)return plan;
+ const now=plan.crew;if(!now||now.minutesFor)return plan;
+ const first=plan.single?.crew??now;
  const {name}=first,manual=name==='Shovels'||name==='Hands',{haul}=plan;
  const fewest=!haul?1:haul.mode==='in'?3:2,room=Math.max(1,Math.min(MOST,Math.round((plan.points.length+(plan.cuts?.length??0))*.0625/.8)));
  const shovel=manual?null:byShovel(plan);
@@ -31,12 +32,16 @@ export function staffing(plan){
   // A second person can sit ready in the excavator for the trim.
   const machine={...first,workers:first.touch?Math.min(2,n):1,minutes:first.minutes-(first.touch&&n>1?SWITCH:0)};
   const k=Math.min(n,room),hands=shovel&&shovel*crowd(2,k);
+  // Or both machines go at once. See teamwork.js.
+  const both=plan.pair?.crew;
+  if(both&&n>1&&both.minutes<machine.minutes)return {...both,workers:2,pair:true};
   // Enough people with shovels can be done before a machine has warmed up.
   return hands<machine.minutes*.95?{name:'Shovels',workers:k,minutes:hands}:machine;
  };
- let most=fewest;for(let n=fewest+1;n<=MOST;n++)if(pick(n).minutes<pick(most).minutes*.98)most=n;
- const skills=manual?['digging']:['machines','digging'],tools=manual?[name.toLowerCase()]:[...name==='Bulldozer'?['bulldozer']:['excavator'],...first.touch?['excavator']:[],...haul?['dump truck']:[]];
+ // Looked up each time: how two would do it may still be being worked out.
+ const top=()=>{let most=fewest;for(let n=fewest+1;n<=MOST;n++)if(pick(n).minutes<pick(most).minutes*.98)most=n;return most};
+ const skills=manual?['digging']:['machines','digging'],tools=plan.single?['bulldozer','excavator']:manual?[name.toLowerCase()]:[...name==='Bulldozer'?['bulldozer']:['excavator'],...first.touch?['excavator']:[],...haul?['dump truck']:[]];
  const hide=value=>({value,enumerable:false});
- Object.defineProperties(first,{fewest:hide(fewest),most:hide(most),pick:hide(pick),minutesFor:hide(n=>pick(n)?.minutes??Infinity),skills:hide(skills),tools:hide(tools)});
+ Object.defineProperties(now,{fewest:hide(fewest),most:{get:top,enumerable:false,configurable:true},pick:hide(pick),minutesFor:hide(n=>pick(n)?.minutes??Infinity),skills:hide(skills),tools:hide(tools)});
  return plan;
 }
