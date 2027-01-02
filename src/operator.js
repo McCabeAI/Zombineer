@@ -119,7 +119,7 @@ export function createOperator(soil,plan,site,saved=null){
      if(!pass||pass.have<WORTH){op.between=true;finish();return}
      sweeps++;
     }
-   }else pass=tidy?tidyPass(soil,plan,site,tidy):next(soil,plan,p,site,avoid);
+   }else pass=tidy?tidyPass(soil,plan,site,tidy):site.team&&gradePass(soil,plan,p,site,avoid,true)||next(soil,plan,p,site,avoid);
    if(tidy&&!pass){op.between=true;finish();return}
    // Out of dirt: widen the pit a little, as far as the plan lets them.
    while(!tidy&&!sweeping&&(!pass||pass.have<Math.min(plan.bite??1100,left*.7))&&widen(plan.source))pass=next(soil,plan,p,site,avoid);

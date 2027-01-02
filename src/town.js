@@ -34,7 +34,10 @@ export function createTown(world,camp,ridge,rates=RATES){
  const saved=world.get(KEY);
  let state=sound(saved)?clone(saved):fresh(),due=1,digging=null,changes=0;
  // A dig that was already on the books when the game closed.
- if(state.digging&&ridge.job)digging=ridge.job;
+ // Told apart by its plan, because the crew swaps the job itself for another
+ // whenever people come or go.
+ const dig=()=>ridge.plan??ridge.job;
+ if(state.digging&&ridge.job)digging=dig();
  const who=id=>residents.find(r=>r.id===id),entry=id=>state.jobs[id];
  const level=id=>jobs[id].store==='wood'?camp.logs/rates.full*100:state.stores[jobs[id].store];
  const full=id=>!!jobs[id].store&&entry(id).band===3;
@@ -115,8 +118,8 @@ export function createTown(world,camp,ridge,rates=RATES){
  // A job the player has asked for goes on top of the list.
  function watchRidge(){
   const {job}=ridge,busy=!!job&&!job.done;
-  if(busy&&digging!==job){
-   digging=job;state.digging=true;
+  if(busy&&digging!==dig()){
+   digging=dig();state.digging=true;
    Object.assign(entry('ground'),{on:true,done:false,limit:null,asked:true});state.order=['ground',...state.order.filter(o=>o!=='ground')];
    changes++;settle();send();save();
   }

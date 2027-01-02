@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWorksite} from '../src/worksite.js';
+import {createRidgeDozer} from '../src/ridge-dozer.js';
+import {planRaise,rehearse} from '../src/raise.js';
+import {paint} from '../src/earthwork.js';
+import {memory} from './memory-store.js';
+import {faults} from './solid-check.js';
+
+// Two people raising ground: one lifts dirt with the excavator while the
+// other shapes it with the bulldozer.
+const open=async(disk=memory())=>{const w=createWorksite(Promise.resolve(disk)),d=createRidgeDozer(w);await w.ready;await d.ready;d.park();return {w,d}};
+const no=()=>false;
+const plan=(w,ft=3)=>{const c=new Map();for(const z of [4.3,5.3,6.3])paint(c,{x:-2,z},{x:2,z},.25);
+ const p=planRaise(w.soil,c,ft,null,'all',no,ft>2),r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));p.ft=ft;return p};
+const dirt=w=>w.soil.looseKg-w.soil.dugKg+(w.job?w.job.machine.bucket+w.job.machine.air:0);
+// Nothing overlaps and no dirt goes missing, checked all the way.
+function run({w,d},until,each=()=>{},limit=40000){
+ const was=dirt(w);let n=0;
+ for(;!until()&&n<limit;n++){w.tick(.05);d.tick(.05);each(n);if(n%3===0)assert.deepEqual(faults(w.site),[],'step '+n);assert(Math.abs(dirt(w)-was)<.05,'dirt changed by '+(dirt(w)-was)+' at step '+n)}
+ assert(until(),'it never happened');return n;
+}
+
+test('two people run both machines at once and finish sooner, as they were told',async()=>{
+ const g=await open(),{w}=g,p=plan(w);
+ assert(p.pair,'worth two people');assert(p.pair.crew.minutes<p.crew.minutes*.95);
+ w.begin(p);w.setSpeed(1);w.staff(2);assert.equal(p.crew.most,2);assert.deepEqual(p.crew.tools,['bulldozer','excavator']);
+ let both=0,spent=0,last=null;
+ run(g,()=>w.job.done,()=>{
+  const a=w.job.machine.arm,q=g.d.spot,now=a.yaw+','+q.x+','+q.z;
+  if(w.job.dozer){spent=w.job.spent;if(last&&a.yaw!==last.yaw&&Math.hypot(q.x-last.x,q.z-last.z)>.02)both++}
+  last={yaw:a.yaw,x:q.x,z:q.z,now};
+ });
+ assert(both>100,'they work at the same time: '+both);assert.equal(w.job.note,'');
+ assert(spent/p.pair.sec>.7&&spent/p.pair.sec<1.3,'said '+p.pair.sec+', took '+spent);
+});
+
+test('the second person can leave and come back, and one carries on alone',async()=>{
+ const g=await open(),{w}=g;w.begin(plan(w));w.setSpeed(1);w.staff(2);
+ const at=[[400,1],[800,2],[1200,0],[1700,2]],seen=new Set();let n=0,top=0,still=null;
+ run(g,()=>w.job.done,()=>{
+  n++;for(const [t,k] of at)if(n===t)w.staff(k);
+  const pct=w.job.progress??w.job.moved/w.plan.kg;assert(pct>top-.05,'progress went back from '+top+' to '+pct);top=Math.max(top,pct);
+  seen.add(!!w.plan.single);if(n===1600)still=w.job.moved;if(n===1699)assert.equal(w.job.moved,still,'nobody is there');
+ });
+ assert.equal(seen.size,2);assert.equal(w.job.note,'');
+});
+
+test('both machines pick up where they were after the game closes',async()=>{
+ const disk=memory();let g=await open(disk);g.w.begin(plan(g.w));g.w.setSpeed(1);g.w.staff(2);
+ const was=dirt(g.w);run(g,()=>g.w.job.passes>=5);await g.w.settled();
+ g=await open(disk);assert(g.w.plan.single&&g.w.plan.pair);assert.equal(g.w.present,2);assert(Math.abs(dirt(g.w)-was)<1,'dirt '+(dirt(g.w)-was));
+ run(g,()=>g.w.job.done);assert.equal(g.w.job.note,'');
+});

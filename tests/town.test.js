@@ -182,3 +182,11 @@ test('the nearer of two good laborers goes, and the other stays put',()=>{
   assert.deepEqual(names(town,'wood'),[near]);
  }
 });
+
+test('a dig that changes crew keeps its place and its number',()=>{
+ const {town,ridge:r}=open();r.begin(1);r.plan=r.job.plan;town.advance(1);
+ town.more('ground');town.drag('ground',3);const at=()=>town.view().list.findIndex(x=>x.id==='ground'),was=at();assert(was>0);
+ r.plan.crew.most=2;r.job={...r.job};town.advance(5);
+ assert.equal(at(),was);assert(town.view().list[was].canAdd,'there is room for a second person now');
+ town.more('ground');r.job={...r.job};town.advance(5);assert.equal(count(town,'ground'),2);assert.equal(at(),was);
+});
