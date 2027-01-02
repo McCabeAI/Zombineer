@@ -6,6 +6,10 @@ export const actors={person:null,moved:new Map(),scenery:null,dig:null,
  // The tree crew. Trees already cut, what stands in their place, and the
  // workers while they are on screen.
  cut:null,standing:[],crew:[],
+ // Where Camp's people are and are about to be, while somebody digs there.
+ folk:null,
+ // Is this ground under something the crew has parked or stacked?
+ parked:null,
  // Worksites away from Iron Ridge. See sites.js.
  digs:[],
  // A crew sent out with the pickup. See outing.js.

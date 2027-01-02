@@ -70,9 +70,15 @@ export function createWorksite(opening=openStorage(),place=null){
   for(const h of [hand,mate])if(h&&!h.inside&&!h.away)list.push(...person(h.person));
   for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   diggers().forEach((p,i)=>list.push(...person(p,'loader'+i)));
+  if(!home&&actors.folk)list.push(...folk(actors.folk.now));
   const p=actors.person;if(p&&actors.dig===site)list.push(...person({x:p.x-x,z:p.z-z,lift:p.lift},'player'));
   return list;
  }
+ // Camp's people and their pickup, when the dig is among them.
+ const folk=all=>all.filter(p=>Math.hypot(p.x-x,p.z-z)<40).flatMap(p=>{
+  const q={...p,x:p.x-x,z:p.z-z};q.lift=p.truck?0:soil.height(q.x,q.z);
+  return p.truck?vehicle('pickup',q,'camp pickup'):person(q,'camp '+p.id);
+ });
  // The bulldozer can't stop dead, so everyone else leaves it a margin.
  const give=(list,k)=>list.map(s=>s.of==='bulldozer'?{...s,w:s.w+k,d:s.d+k}:s);
  const things=of=>movers().filter(s=>s.of!==of&&typeof s.of==='string');
@@ -81,7 +87,9 @@ export function createWorksite(opening=openStorage(),place=null){
  const space={movers,entry:b=>yard.take(b),get gang(){return gang?.people.map(p=>({x:p.x,z:p.z,yaw:p.yaw}))},get arm(){return ridge.job?.machine?.arm??arm},
   // May it move from here to there? Never further into anything.
   free(now,next){
-   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...overhead(all),...scenery(site).filter(s=>Math.hypot(s.x-me.x,s.z-me.z)<(s.r??5)+1)]:all,.15),d=clash(next,others)?.depth??0;
+   // Give way to somebody about to come by, but never dither in their path.
+   const soon=next[0].who&&!home&&actors.folk?folk(actors.folk.soon):[];
+   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site).filter(s=>Math.hypot(s.x-me.x,s.z-me.z)<(s.r??5)+1)]:all,.15),d=clash(next,others)?.depth??0;
    if(me.who&&wall(me)&&!wall(now[0]))return false;
    return d<=.02||d<=(clash(now,others)?.depth??0)+1e-9;
   },
@@ -97,7 +105,7 @@ export function createWorksite(opening=openStorage(),place=null){
   },
   step(p,q){return space.free(person(p,p),person(q,p))},
   // Would a person fit here, leaving other people out of it?
-  stands:p=>dry(p)&&!wall(p)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
+  stands:p=>dry(p)&&!wall(p)&&!clash(person({...p,lift:0},'someone'),scenery(site).filter(s=>Math.hypot(s.x-p.x,s.z-p.z)<(s.r??5)+1),.01)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
   crew(people,from,to,loaded){
    const others=give(overhead(movers().filter(s=>!people.includes(s.of))),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    for(const p of people)p.pose(to,loaded);
@@ -107,10 +115,14 @@ export function createWorksite(opening=openStorage(),place=null){
    return false;
   },
   spot(p,self){
-   const others=[...give(overhead(movers().filter(s=>s.of!==self)),.2),...scenery(site)];
+   const others=[...!home&&actors.folk?give(folk(actors.folk.soon),.1):[],...give(overhead(movers().filter(s=>s.of!==self)),.2),...scenery(site)];
    return freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6&&dry(q)&&!wall(q)})??p;
   },
-  path:(a,b)=>walkPath(a,b,[...give(overhead(movers().filter(s=>s.of!==a)),.17),...scenery(site).map(s=>s.r?{...s,r:s.r+.15}:s)],walls&&((u,v)=>wall({x:u,z:v})||!dry({x:u,z:v})))};
+  path(a,b){
+   const solid=walls&&((u,v)=>wall({x:u,z:v})||!dry({x:u,z:v})),by=(k,r)=>[...give(overhead(movers().filter(s=>s.of!==a)),k),...scenery(site).map(s=>s.r?{...s,r:s.r+r}:s)];
+   // With room to spare, or failing that the way a squeeze allows.
+   return walkPath(a,b,by(.17,.15),solid)??(walls?walkPath(a,b,by(.13,-.02),solid,{cell:.2,pad:0}):null);
+  }};
  const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck,...!home&&{gate:()=>place.gate?.()??{x:13,z:13}}});
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
  // How many people the town's list wants here, and whether the work has got to
