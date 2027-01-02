@@ -8,13 +8,15 @@ This build tests scenery, scale and camera controls. The regional route is about
 
 ## Terrain editor
 
-At Camp, choose **Terrain editor** to shape the ground at Iron Ridge. There are three tools. **Raise** brings ground up, **Lower** takes it down and **Smooth** evens it out. Pick a height or depth and drag one finger between the dashed rings. Use them in any order and on top of each other: every stroke goes into one plan. **Erase** trims a mark and the curved arrow undoes the last stroke. Pan with two fingers, pinch to zoom and tap the crosshair to recenter.
+At Camp, choose **Terrain editor** to shape the ground. It works on the spot you are looking at, anywhere on the map. There are three tools. **Raise** brings ground up, **Lower** takes it down and **Smooth** evens it out. Pick a height or depth and drag one finger over the ground (at Iron Ridge, between the dashed rings). Use them in any order and on top of each other: every stroke goes into one plan. **Erase** trims a mark and the curved arrow undoes the last stroke. Pan with two fingers, pinch to zoom and tap the crosshair to recenter.
 
 **Smooth** works both ways. Drag from one height to another and the crew takes down what is too high and fills what is too low, so the ground runs evenly between the two. It reads the heights you have already marked, so you can raise some ground and smooth it in the same plan. The arrow shows the height at each end.
 
 Raised ground is solid blue on the plan and lowered ground is gold. The card shows the weight, the time and the tools before anything happens, and nothing moves until you tap **Start work**. No dirt is made. Dirt you lower goes into what you raise first, then loose piles are used, then the crew digs at the green **Dirt from here** spot, which you can move. Loose dirt leans at about 35 degrees. A raise of up to 2 feet may slope away at the sides like that. Taller ones stand steep, so they are packed firm and take longer. The bulldozer packs dirt by driving over each layer, and the excavator presses it with the bucket. With only shovels or bare hands, people stamp down each load as they go.
 
-Drag the green handle well outside the dashed ring and a dump truck joins the job. When you raise ground it brings dirt from the heap across the mine road. When you lower ground it takes the dirt there, and it also does this when there is no room for a pile. The card lists the truck and its loads and adds the trips to the time. The heap shrinks and grows by exactly what the truck carries.
+Away from Iron Ridge, people dig and carry with shovels, and ride there in the pickup when it can reach the spot. A drawing larger than they can reach from one place is cut into pieces and worked from one end to the other. The excavator is driven over when the drive and the digging together beat shovels and it has room to stand and swing. The dump truck and the bulldozer stay at Iron Ridge. Hills, banks and river beds are real ground there too: see [the land](docs/land.md) and [the water](docs/water.md).
+
+At Iron Ridge, drag the green handle well outside the dashed ring and a dump truck joins the job. When you raise ground it brings dirt from the heap across the mine road. When you lower ground it takes the dirt there, and it also does this when there is no room for a pile. The card lists the truck and its loads and adds the trips to the time. The heap shrinks and grows by exactly what the truck carries.
 
 The crew tries the job on a copy of the ground first, once with each machine, and takes the quicker one. One person does the whole job. The bulldozer usually wins on raises of 1 or 2 feet, on holes to fill and on smoothed ground, and it finishes those alone. It pushes full loads in from a wide, shallow strip, packs each layer by driving over it, then sweeps spilled dirt back into the strip. On bigger steep shapes the operator walks to the excavator at the end to trim the edges. Narrow banks of 3 feet and nearly anything 5 feet high are quicker with the excavator alone. Long jobs warn you before you start.
 
@@ -151,7 +153,7 @@ No parking spot is placed by hand. Each spot the pickup fits is priced in second
 
 To check parking from the repository root, run `node tests/parking-check.js 5 1`. The first number is how many places to try of each kind, and the second is the random seed. The check sends a pickup to each place and looks at every moment of every drive. It runs slower than the tests, so run it by hand.
 
-Known limits: the pickup cannot enter woods too thick for a truck. The crew does not plan around other people near Camp, so the truck only waits for them to pass. The tree crew and the trips to Iron Ridge still use their own parking.
+Known limits: the pickup cannot enter woods too thick for a truck or climb the steepest ground, so people walk there. A dig started where a second crew is already parked does not know about its truck. Finding a spot has not been timed on a phone.
 
 ## Play offline
 

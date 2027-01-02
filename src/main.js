@@ -39,7 +39,7 @@ function start(){
  }
  relief.flat=useFallback;
  const region=canvasWorld(layer);
- let detailed=null,map=region;
+ let detailed=null,map=region,waiting=false,held=0;
  let lost=false,failed=0,cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function invalidate(){
@@ -96,11 +96,18 @@ function start(){
      const {cam,w,h,travel}=dims;
      if(dirty){
        // Regional scale draws the relief atlas, never kilometres of 3D meshes.
-       const near=!useFallback&&!lost&&!travel&&w/cam.zoom<315&&h/cam.zoom<245;
+       const close=c=>!useFallback&&!lost&&w/c.zoom<315&&h/c.zoom<245,near=!travel&&close(cam);
        if(near&&!detailed)detailed=world(canvas);
-       map=near?detailed:region;
+       // The close view is made ready behind the map, a little in every frame,
+       // from as soon as it is clear where the view is going.
+       else if(detailed&&map===region&&!trial.active){
+         const next=cycle.heading()??cam,to=close(next)?next:near?cam:null;
+         waiting=!!to&&!detailed.ready(to,w,h)&&near&&held++<60;
+       }else waiting=false;
+       if(!waiting)held=0;
+       map=near&&!waiting?detailed:region;
        layer.style.display=near?'none':'block';
-       map.view(cam,w,h,travel);
+       map.view(cam,w,h,travel||waiting,waiting);
        if(!trial.active)markConditions(dims);
      }
      if(trial.active)trial.draw();
@@ -115,7 +122,7 @@ function start(){
      }else slow=0;
      const renderTime=performance.now();map.paint(t);
      if(map===detailed)region.ahead(cam,w,h,.99*Math.max(w/315,h/245));
-     cost+=performance.now()-renderTime;previous=now;dirty=false;
+     cost+=performance.now()-renderTime;previous=now;dirty=waiting;
      if(debug){
        frames++;const {calls,triangles,chunks}=map.stats();
        if(now-since>950){

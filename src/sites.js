@@ -10,7 +10,7 @@ import {nodeAt,NODE} from './world-save.js';
 import {createSoil,REACH_MAX} from './soil.js';
 import {grid,cellsFor} from './earthwork.js';
 import {planShape} from './shape.js';
-import {surroundings} from './map-solids.js';
+import {survey as look} from './map-solids.js';
 import {createWaters} from './waters.js';
 import {createTrips} from './digger-trips.js';
 import {land,shore} from './land.js';
@@ -32,17 +32,21 @@ export function createSites(home=ridge){
  const waters=createWaters(()=>home.world),digger=createTrips(home,()=>home.world);
  // Seconds until the excavator is back at Iron Ridge, once it is wanted there.
  let due=0,crawl=null;
- const sites={home,list,queue,change:(x,z)=>changeAt(home.world,x,z),waters,digger,begin,cancel,goHome,flatten,survey,machine,plan,sketch,tick,rest,near,show,ready:null,crew:null,
+ const sites={home,list,queue,change:(x,z)=>changeAt(home.world,x,z),waters,digger,begin,cancel,goHome,flatten,survey,surveying,machine,plan,quoting,sketch,tick,rest,near,show,ready:null,crew:null,
   get project(){return project},get busy(){return !!project||!!home.job&&!home.job.done}};
 
  // --- The ground before any work -------------------------------------------
  const walls=new Map();
+ // Long work is written to stop every so often, so that a frame never waits
+ // for all of it. This does it in one go.
+ const drain=work=>{for(;;){const {done,value}=work.next();if(done)return value}};
  // What stands round here. Trees the crew has cut are gone. The excavator is
  // in the way of everybody but itself.
- function around(x,z,reach=34,own=false){
+ function around(...spot){return drain(looking(...spot))}
+ function* looking(x,z,reach=34,own=false){
   const d=digger.at,parked=!own&&d&&!(d.x===x&&d.z===z)&&hypot(d.x-x,d.z-z)<reach*1.5+4;
   const key=x+','+z+','+reach+(parked?','+d.x+','+d.z:'');let w=walls.get(key);
-  if(!w){w=surroundings({x,z},reach,{wade:true,extra:parked?[{x:d.x,z:d.z,r:PARKED}]:[],gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
+  if(!w){w=yield* look({x,z},reach,{wade:true,extra:parked?[{x:d.x,z:d.z,r:PARKED}]:[],gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
   return w;
  }
  // Nobody digs the ground from under something, or out in deep water.
@@ -74,17 +78,19 @@ export function createSites(home=ridge){
  // `cells` holds marks {x,z,top} in metres about `at`. Each station is as far
  // as people can reach from one place. Where the excavator would be done
  // sooner, the drive included, it gets one station of its own.
- function survey(cells,at,options){
+ function survey(cells,at,options){return drain(surveying(cells,at,options))}
+ // The same in small pieces, one plan at a time. Ends with the stations.
+ function* surveying(cells,at,options){
   const all=[...cells.values()].map(p=>({x:at.x+p.x,z:at.z+p.z,top:p.top}));if(!all.length)return [];
   const reach=(o,l)=>l.every(p=>hypot(p.x-o.x,p.z-o.z)<=REACH_MAX-.05);
-  if(options?.tools==='all'){const look=rigFor(all,at,options);for(;;){const {done,value}=look.next();if(!done)continue;if(value)return value;break}}
-  const old=list.find(s=>s===now&&!s.rigged&&reach(s,all));if(old)return roomy([{x:old.x,z:old.z,marks:all}]);
-  const whole=box(all);if(reach(whole,all))return roomy([{x:whole.x,z:whole.z,marks:all}]);
-  const w=whole.b-whole.a,d=whole.d-whole.c,nx=ceil(w/10),nz=ceil(d/10),out=new Map();
-  for(const p of all){const i=min(nx-1,floor((p.x-whole.a)/w*nx||0)),j=min(nz-1,floor((p.z-whole.c)/d*nz||0)),k=i+j*nx;if(!out.has(k))out.set(k,[]);out.get(k).push(p)}
+  if(options?.tools==='all'){const rig=yield* rigFor(all,at,options);if(rig)return rig}
+  const old=list.find(s=>s===now&&!s.rigged&&reach(s,all));if(old)return yield* roomy([{x:old.x,z:old.z,marks:all}]);
+  const mid=box(all);if(reach(mid,all))return yield* roomy([{x:mid.x,z:mid.z,marks:all}]);
+  const w=mid.b-mid.a,d=mid.d-mid.c,nx=ceil(w/10),nz=ceil(d/10),out=new Map();
+  for(const p of all){const i=min(nx-1,floor((p.x-mid.a)/w*nx||0)),j=min(nz-1,floor((p.z-mid.c)/d*nz||0)),k=i+j*nx;if(!out.has(k))out.set(k,[]);out.get(k).push(p)}
   // From one end to the other, so they never walk far.
   const order=[...out.entries()].sort(([a],[b])=>{const ja=floor(a/nx),jb=floor(b/nx);return ja-jb||(ja%2?b%nx-a%nx:a%nx-b%nx)});
-  return roomy(order.map(([,marks])=>{const b=box(marks);return {x:b.x,z:b.z,marks}}));
+  return yield* roomy(order.map(([,marks])=>{const b=box(marks);return {x:b.x,z:b.z,marks}}));
  }
  const box=l=>{let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const p of l){a=min(a,p.x);b=max(b,p.x);c=min(c,p.z);d=max(d,p.z)}return {a,b,c,d,x:snap((a+b)/2),z:snap((c+d)/2)}};
  const tight=e=>/No room|more dirt than/.test(e??'');
@@ -93,21 +99,22 @@ export function createSites(home=ridge){
  // A piece with nowhere to put its dirt, or too little to take, is done in
  // smaller ones from more spots. Each remembers its pile, so that the next
  // one goes somewhere else.
- function roomy(stations){
-  let best=pieces(stations,stations);
+ function* roomy(stations){
+  let best=yield* pieces(stations,stations);
   // Whoever found no room chooses first the next time. After that, piles may
   // run into each other at the foot.
   for(let n=0;n<3&&best.some(st=>st.stuck)&&best.length>1;n++){
-   const again=pieces([...best.filter(st=>st.stuck),...best.filter(st=>!st.stuck)].map(({x,z,marks,cut})=>({x,z,marks,cut,close:n>0})),best);
+   const again=yield* pieces([...best.filter(st=>st.stuck),...best.filter(st=>!st.stuck)].map(({x,z,marks,cut})=>({x,z,marks,cut,close:n>0})),best);
    if(again.filter(st=>st.stuck).length<=best.filter(st=>st.stuck).length)best=again;else break;
   }
   // Cutting it up was no help, so leave it whole and say so.
   return best.length>stations.length&&best.some(st=>st.stuck)?stations:best;
  }
- function pieces(stations,order){
+ function* pieces(stations,order){
   const out=[],due=[...stations];let tries=0;
   while(due.length){
-   const st=due.shift(),p=planAt(st,[...out,st,...due]);
+   const st=due.shift(),p=yield* planning(st,[...out,st,...due]);yield;
+   if(stations.length===1&&st===stations[0])made.set(st,{p,tools:'shovels',version:sites.version});
    if(tight(p.error)&&(st.cut??0)<3&&st.marks.length>24&&tries++<24){due.unshift(...halves(st));continue}
    st.stuck=tight(p.error);st.piles=pilesOf(st,p);out.push(st);made.set(st,{p,tools:'shovels',version:sites.version});
   }
@@ -128,7 +135,7 @@ export function createSites(home=ridge){
    let minutes=travel,hands=0;
    for(const st of stations){
     const shift=q=>q&&{...q,x:q.x+at.x-st.x,z:q.z+at.z-st.z},one=stations.length===1;
-    const p=planAt(st,stations,{tools:'digger',bank:one&&bank?shift(bank):null,slopes:one?slopes.map(s=>({...s,a:shift(s.a),b:shift(s.b)})):[]});
+    const p=yield* planning(st,stations,{tools:'digger',bank:one&&bank?shift(bank):null,slopes:one?slopes.map(s=>({...s,a:shift(s.a),b:shift(s.b)})):[]});
     if(p.error||p.crew?.name!=='Excavator'&&p.kg>400)return null;
     yield;
     // The next piles have to go where this one isn't.
@@ -160,16 +167,18 @@ export function createSites(home=ridge){
  // river or behind a wall is no use to them, however close it is. Null when
  // there is no way in at all.
  const ways=new Map();
- function waysFor(st){
+ function waysFor(st){return drain(finding(st))}
+ function* finding(st){
   const key=[st.x,st.z,st.marks.length,digger.at?.x,digger.at?.z].join();let way=ways.get(key);
   // Only digging by the river changes where people can stand.
   if(way&&(!way.wet||sites.version-way.version<16))return way;
-  const w=around(st.x,st.z,34,!!st.rig),half=66,n=2*half+1,step=.5,wet=shore(st.x,st.z).d<50,area=new Int16Array(n*n),sizes=[0],edge=[false],votes=[0];
+  const w=yield* looking(st.x,st.z,34,!!st.rig),half=66,n=2*half+1,step=.5,wet=shore(st.x,st.z).d<50,area=new Int16Array(n*n),sizes=[0],edge=[false],votes=[0];
   const ok=new Int8Array(n*n).fill(-1),free=(i,j)=>{
    const k=j*n+i;if(ok[k]<0){const x=st.x+(i-half)*step,z=st.z+(j-half)*step,c=w.at(x,z);ok[k]=+(c>=0&&w.berth[c]>=.42&&!(wet&&waters.wet(x,z,changeAt(world(),x,z))))}
    return ok[k]>0;
   };
   // Spread out from every spot beside a mark.
+  let steps=0;
   for(const m of st.marks){
    const i0=round((m.x-st.x)/step)+half,j0=round((m.z-st.z)/step)+half;
    for(let u=-2;u<3;u++)for(let v=-2;v<3;v++){
@@ -178,6 +187,7 @@ export function createSites(home=ridge){
     if(!id){
      id=sizes.length;sizes.push(0);edge.push(false);votes.push(0);const open=[j*n+i];area[open[0]]=id;
      while(open.length){
+      if(++steps%700===0)yield;
       const k=open.pop(),a=k%n,b=(k-a)/n;sizes[id]++;if(!a||!b||a===n-1||b===n-1)edge[id]=true;
       for(const [c,d] of [[a+1,b],[a-1,b],[a,b+1],[a,b-1]])if(c>=0&&d>=0&&c<n&&d<n&&!area[d*n+c]&&free(c,d)){area[d*n+c]=id;open.push(d*n+c)}
      }
@@ -197,18 +207,20 @@ export function createSites(home=ridge){
  }
  // What a station takes. Worked out again when its turn comes, because the
  // ones before it may have spilled onto it.
- function planAt(st,stations,{bank=null,slopes=[],tools='shovels'}={},soil=null){
-  const way=waysFor(st);if(!way)return {points:[],kg:0,error:'Nobody can walk in there'};
+ function planAt(...job){return drain(planning(...job))}
+ function* planning(st,stations,{bank=null,slopes=[],tools='shovels'}={},soil=null){
+  const way=yield* finding(st);yield;if(!way)return {points:[],kg:0,error:'Nobody can walk in there'};
   const block=shutFor(st,stations),shut=(u,v)=>block(u,v)||!way.open(u,v);soil??=soilAt(st.x,st.z,shut);
   return planShape(soil,local(st),{bank,tools,slopes,busy:p=>shut(p.x,p.z)});
  }
  // The whole drawing: one plan, or the sum of several.
- function planned(st,stations,options){
+ function plan(stations,options){return drain(quoting(stations,options))}
+ function* planned(st,stations,options){
   const had=!options.bank&&!options.slopes?.length&&made.get(st);
-  return had&&had.tools===(options.tools??'shovels')&&had.version===sites.version?{...had.p}:planAt(st,stations,options);
+  return had&&had.tools===(options.tools??'shovels')&&had.version===sites.version?{...had.p}:yield* planning(st,stations,options);
  }
- function plan(stations,options){
-  const plans=stations.map(st=>planned(st,stations,options));
+ function* quoting(stations,options){
+  const plans=[];for(const st of stations)plans.push(yield* planned(st,stations,options));
   if(plans.length===1)return plans[0];
   const real=plans.filter(p=>p.crew),bad=plans.find(p=>p.error&&!/already/i.test(p.error));
   if(bad)return {points:[],kg:0,error:bad.error};
@@ -255,7 +267,7 @@ export function createSites(home=ridge){
  }
  function begin({stations,options,bank,plan}){
   const p={stations,plan,options:{tools:options?.tools??'shovels',slopes:options?.slopes??[]},bank:bank??null,index:0,moved:0,minutes:0};
-  for(const st of stations)st.kg=planned(st,stations,p.options).kg;
+  for(const st of stations)st.kg=drain(planned(st,stations,p.options)).kg;
   p.kg=stations.reduce((n,s)=>n+s.kg,0);
   if(sites.busy){queue.push(p);save();return false}
   start(p);return true;
@@ -285,7 +297,7 @@ export function createSites(home=ridge){
    if(p.stations.length>1&&fails(plan)){
     st.piles=null;const other=planAt(st,p.stations,{...use,bank:null},s.soil);
     if(!fails(other)&&other.crew)plan=other;
-    else if(!st.rig){const l=roomy([st]);if(l.length>1){p.stations.splice(p.index,1,...l);continue}}
+    else if(!st.rig){const l=drain(roomy([st]));if(l.length>1){p.stations.splice(p.index,1,...l);continue}}
    }
    if(plan.crew&&!plan.error){
     s.carried.push(...people.map(q=>({x:q.x-s.x,z:q.z-s.z,yaw:q.yaw})));
@@ -306,7 +318,7 @@ export function createSites(home=ridge){
   // Before they leave they look it all over once. What slid back in, or what
   // the excavator couldn't get at, is finished with shovels.
   if(!s.job.stopped&&p.index+1>=p.stations.length&&p.stations.length>1&&!p.again&&!/out of reach/.test(p.note??'')){
-   p.again=true;const rest=p.stations.flatMap(o=>o.marks).filter(q=>q.top<0&&changeAt(world(),q.x,q.z)>q.top+.15);
+   p.again=true;const rest=p.stations.flatMap(o=>o.marks).filter(q=>{const h=changeAt(world(),q.x,q.z);return q.top<0?h>q.top+.15:h<q.top-.18});
    if(rest.length>12){p.note='';p.stations.push(...survey(new Map(rest.map((q,i)=>[i,q])),{x:0,z:0}))}
   }
   if(s.job.stopped||p.index+1>=p.stations.length){p.done=true;project=null;crew.last={plan:crew.plan,job:s.job,project:p};save();return}

@@ -10,7 +10,23 @@ import {dress} from './ground-look.js';
 // There are two of everything. While one is in sight the next is made ready a
 // little at a time, ahead of where the view is going, and then they change
 // places.
-const SLICE=2.5, LEAD=24, SOON=5, LAST=3;
+const SLICE=2.5, LEAD=24, SOON=5, LAST=3, ROWS=192;
+// The picture goes to the graphics chip a band at a time.
+const band=document.createElement('canvas'),pen=band.getContext('2d',{alpha:false}),strip=new T.CanvasTexture(band),spot=new T.Vector2();
+function* send(map,canvas,renderer,fresh){
+  const {width,height}=canvas,rows=Math.min(ROWS,height);
+  map.generateMipmaps=false;
+  if(fresh){map.source.dataReady=false;map.needsUpdate=true;renderer.initTexture(map);map.source.dataReady=true}
+  if(band.width!==width||band.height!==rows){band.width=width;band.height=rows}
+  for(let y=0;y<height;y+=rows){
+    const top=Math.min(y,height-rows);
+    pen.drawImage(canvas,0,-top);
+    // The smaller copies, for looking from further off, come with the last.
+    map.generateMipmaps=y+rows>=height;
+    renderer.copyTextureToTexture(strip,map,null,spot.set(0,height-rows-top));
+    yield;
+  }
+}
 function paintedGround(){
   const mat=new T.MeshBasicMaterial({toneMapped:false});
   dress(mat);
@@ -23,7 +39,9 @@ function paintedGround(){
     const canvas=document.createElement('canvas'),g=canvas.getContext('2d',{alpha:false});
     return {canvas,g,draw:painter(g),sheets:groundSheet(),map:null,extent:null,ppm:0,datum:0,wet:false};
   });
-  const covers=(b,need,scale)=>b.extent && scale>b.ppm*.68 && scale<b.ppm*1.46 &&
+  // Good enough to go on showing for a moment while a sharper one is made.
+  const COARSE=[.3,5];
+  const covers=(b,need,scale,[low,high]=[.68,1.46])=>b.extent && scale>b.ppm*low && scale<b.ppm*high &&
     need.x0>b.extent.x0 && need.x1<b.extent.x1 && need.z0>b.extent.z0 && need.z1<b.extent.z1;
   let until=Infinity;
   const late=()=>performance.now()>until;
@@ -38,7 +56,8 @@ function paintedGround(){
     const ratio=Math.min(cap/sx,cap/sz,Math.sqrt(3400000/(sx*sz)),scale*renderer.getPixelRatio());
     const width=Math.max(1,Math.floor(sx*ratio)),height=Math.max(1,Math.floor(sz*ratio));
     const {canvas,g}=b;
-    if(!b.map||canvas.width!==width||canvas.height!==height){
+    const fresh=!b.map||canvas.width!==width||canvas.height!==height;
+    if(fresh){
       b.map?.dispose();
       canvas.width=width;canvas.height=height;
       const map=b.map=new T.CanvasTexture(canvas);
@@ -49,10 +68,8 @@ function paintedGround(){
     }
     g.setTransform(width/sx,0,0,height/sz,-x0*width/sx,-z0*height/sz);
     b.draw(extent,scale,false);
-    b.map.needsUpdate=true;
     yield;
-    renderer.initTexture(b.map);
-    yield;
+    yield* send(b.map,canvas,renderer,fresh);
     b.datum=land((need.x0+need.x1)/2,(need.z0+need.z1)/2);
     b.wet=yield* b.sheets.lay(extent,b.datum,late,w*d*1.44*1.36);
   }
@@ -88,10 +105,22 @@ function paintedGround(){
     const mx=(need.x0+need.x1)/2,mz=(need.z0+need.z1)/2,at=(v,m,way)=>m+(v-m)*k+way;
     return [{x0:at(need.x0,mx,x),x1:at(need.x1,mx,x),z0:at(need.z0,mz,z),z1:at(need.z1,mz,z)},scale/k];
   }
+  const some=ms=>{until=performance.now()+ms;done=job.next().done;if(done)until=Infinity;return done};
+  let rough=false;
   // `need` is the land in sight. Returns whether another sheet came into view.
   function paint(plane,sea,need,scale,renderer) {
     watch(need,scale);
     const held=!stale&&covers(front,need,scale);
+    // All the land is there, only too coarse or too fine: show it meanwhile.
+    rough=!held&&!stale&&covers(front,need,scale,COARSE);
+    if(rough){
+      if(job&&!covers(back,need,scale,COARSE))job=null;
+      if(!job){job=make(back,need,scale,way(need),renderer);done=false}
+      if(!done&&!some(SLICE*2))return false;
+      job=null;
+      if(!covers(back,need,scale,COARSE))return false;
+      show(plane,sea);rough=!covers(front,need,scale);return true;
+    }
     if(job&&(stale||!held&&!covers(back,need,scale)))job=null;
     if(!held&&!job){
       // Nothing is ready for this view, so make it at once.
@@ -108,15 +137,25 @@ function paintedGround(){
       const [aim,at]=ahead(need,scale,Math.max(SOON,frames-LAST));
       job=make(back,aim,at,way(need),renderer);done=false;
     }
-    until=held?performance.now()+(frames<SOON?SLICE*2:SLICE):Infinity;
-    if(!done)done=job.next().done;
+    if(held&&!done)some(frames<SOON?SLICE*2:SLICE);
     // Out of view already: finish it now.
+    until=Infinity;
     while(!held&&!done)done=job.next().done;
     // Keep it until it is wanted, so each sheet lasts as long as it can.
     if(!done||held&&frames>LAST||!covers(back,need,scale))return false;
     job=null;show(plane,sea);return true;
   }
-  return {ground:mat,shade,paint,sheets:front.sheets,relay:()=>{stale=true}};
+  // The same while nobody can see this ground yet: a little more of the sheet
+  // for a view to come. Returns whether it is there.
+  function prepare(plane,sea,need,scale,renderer){
+    if(!stale&&covers(front,need,scale))return true;
+    last=null;
+    if(job&&!covers(back,need,scale))job=null;
+    if(!job){job=make(back,need,scale,{x:0,z:0},renderer);done=false}
+    if(!done&&!some(SLICE*2))return false;
+    job=null;stale=false;show(plane,sea);return covers(front,need,scale);
+  }
+  return {ground:mat,shade,paint,prepare,busy:()=>rough,sheets:front.sheets,relay:()=>{stale=true}};
 }
 
 function texture(size, paint){

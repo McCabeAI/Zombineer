@@ -15,20 +15,21 @@ while(Date.now()-t0<secs*1000){
  const disk=memory(),townDisk=memory();let home,sites,town,yard,camp,world;
  const boot=async()=>{live.length=0;ground.set([],[]);home=createWorksite(Promise.resolve(disk));sites=createSites(home);await sites.ready;world=createWorld(townDisk);await world.load([...siteKeys(),'work/town']);camp=treeCrew(world);town=createTown(world,campPeople(camp),sites.crew);yard=campGround(sites,camp)};
  await boot();count('rows');const log=[];
+ const whole=g=>{let r;do r=g.next();while(!r.done);return r.value};
  const dig=(tools,x,z,W,D,top)=>{
   const sk=sites.sketch({x,z}),cells=new Map();
   if(top===null){const r=smooth(sk.soil,cells,{x:-W/2,z:0},{x:W/2,z:0},60);if(r.error){count('said '+r.error);return}}
   else for(let u=-W/2;u<=W/2;u+=.25)for(let v=-D/2;v<=D/2;v+=.25)paint(cells,{x:u,z:v},{x:u,z:v},.13,false,top,p=>sk.soil.height(p.x,p.z),0,60,sk.soil.shut);
-  const st=sites.survey(cells,sk,{tools}),t=st[0]?.rig?'digger':'shovels',plan=st.length?sites.plan(st,{tools:t}):null;
+  let st=sites.survey(cells,sk,{tools});if(tools==='all')st=whole(sites.machine(cells,sk,{bank:null,slopes:[]}))??st;const t=st[0]?.rig?'digger':'shovels',plan=st.length?sites.plan(st,{tools:t}):null;
   if(!plan?.crew){count('said '+(plan?.error??'nothing'));return}
   console.log('begin',tools,W+'x'+D,top,'spots',st.length,'by excavator',st.filter(s=>s.rig).length);
   sites.begin({stations:st,plan,options:{tools:t,slopes:[]},bank:null});log.push(t+x.toFixed(0)+','+z.toFixed(0));
  };
  const S=process.env.CASE;
- if(S==='river'){dig('all',X,Z,24,5,-.9);dig('shovels',X-14,Z,7,1.5,-.9)}
- else if(S==='raise'){dig('all',X,Z,22,5,.9)}
- else if(S==='smooth'){dig('all',X,Z,16,5,-.9);dig('all',X,Z+3,16,0,null)}
- else {dig('all',X,Z,24,6,-.9);dig('all',X+2,Z+12,20,5,-.6)}
+ if(S==='river'){dig('all',X,Z,14,3,-.9);dig('shovels',X-9.5,Z,9,1.5,-.9)}
+ else if(S==='raise'){dig('all',X,Z,14,3,.9)}
+ else if(S==='smooth'){dig('all',X,Z,12.5,3,-.9);dig('all',X,Z+2,16,0,null)}
+ else {dig('all',X,Z,12.5,3,-.9);dig('all',X+2,Z+14,12,3,-.9)}
 if(!log.length)continue;
  const WHEN=process.env.WHEN;let spot=0,road=0,gone=0,bal,was='',still=0,t=0,reload=process.env.STAY?(U(60,500),0):U(60,RIG?1500:500),seen=new Set();const began=Date.now();
  for(let k=0;t<20000;k++){

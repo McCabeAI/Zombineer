@@ -58,11 +58,16 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
  function deliver(c){
   let to=c.trip?.to??task.place(c.person);
   const by=p=>stand(p,c,.85,1.55)??stand(p,c,1.9,3.3);
-  let q=to&&by(to);
+  let q=c.lost>1?null:to&&by(to);
   // Nobody can get near that spot. Try the others, and after a while put it
   // down right here rather than stand about with it.
-  if(!q){to=task.place(c.person,p=>!!(q=by(p)));if(!q)to=null}
-  if(!q&&c.tries>=4&&task.spill){
+  if(!q){
+   to=null;
+   if(c.lost>1){const near=(task.spots?.()??[]).filter((p,i)=>i%5===0).sort((a,b)=>gap(a,c.person)-gap(b,c.person)).slice(0,40);if(c.lost<4)to=near.find(p=>(q=by(p)))??null}
+   else to=task.place(c.person,p=>!!(q=by(p)))??null;
+   if(!to)q=null;
+  }
+  if(!q&&(c.tries>=4||c.lost>3)&&task.spill){
    const {person:p}=c;to={x:p.x+.9*Math.sin(p.yaw),z:p.z+.9*Math.cos(p.yaw)};q={x:p.x,z:p.z,yaw:p.yaw};
    if(Math.hypot(to.x,to.z)<inner)return false;
    task.spill();c.trip={...c.trip,to,spoil:true};c.at=q;c.phase='drop';c.time=0;return true;
@@ -88,28 +93,28 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
    if(gap(was,p)>.001)still=0;
    if(walk.walking){
     // Somebody is in the way and staying there. Think again.
-    if(c.time>9&&gap(was,p)<.001||c.time>25){c.phase=c.load?'loaded':'idle';c.time=0;c.tries=1}
+    if(c.time>9&&gap(was,p)<.001||c.time>25){c.lost=(c.lost??0)+1;c.phase=c.load?'loaded':'idle';c.time=0;c.tries=1}
     return;
    }
    if(c.phase==='away'){c.phase='off';return}
    if(c.phase==='clear'){c.phase='idle';c.time=0;return}
    const aim=c.phase==='go'?c.trip.from:c.trip.to;
    // Nudged aside on the way, and now too far off to reach.
-   if(gap(aim,p)>(c.phase==='go'?1.95:3.7)){c.phase=c.load?'loaded':'idle';c.time=0;c.tries=1;return}
+   if(gap(aim,p)>(c.phase==='go'?1.95:3.7)){c.lost=(c.lost??0)+1;c.phase=c.load?'loaded':'idle';c.time=0;c.tries=1;return}
    p.yaw=Math.atan2(aim.x-p.x,aim.z-p.z);c.at={x:p.x,z:p.z};c.phase=c.phase==='go'?'dig':'drop';c.time=0;return;
   }
   still=0;p.lift=soil.height(p.x,p.z);
   const t=Math.min(1,c.time/kit[c.phase]);
   if(c.phase==='dig'){
    p.variant=(hands?20:10)+Math.round(4*t);if(t<1)return;
-   c.load=task.take(c.trip,kit.load);c.time=0;
+   c.load=task.take(c.trip,kit.load);c.time=c.lost=0;
    if(c.load<=0){c.phase='idle';c.trip=null;c.tries=1;return}
    if(!deliver(c)){c.phase='loaded';c.tries=1}
    return;
   }
   if(c.phase==='drop'){
    p.variant=(hands?24:14)-Math.round(4*t);if(t<1)return;
-   const kg=c.load;c.load=0;task.drop(c.trip,kg);c.phase=steep&&!c.trip.spoil?'stamp':'idle';c.time=0;if(c.phase==='idle')c.trip=null;task.done(kg);return;
+   const kg=c.load;c.load=c.lost=0;task.drop(c.trip,kg);c.phase=steep&&!c.trip.spoil?'stamp':'idle';c.time=0;if(c.phase==='idle')c.trip=null;task.done(kg);return;
   }
   // Stamp it down underfoot, or with the back of the shovel.
   p.variant=hands?Math.round(4*Math.sin(clock*9)):10+Math.round(4*Math.abs(Math.sin(c.time*7)));

@@ -19,7 +19,8 @@ export function modelStore(make,{all=[],now=clock}={}){
   }
   return found;
  }
- return {get,built,
+ const has=(name,v)=>[2,1,0].some(l=>built.has(id(name,l,v)));
+ return {get,built,has,
   // For a view being laid out. May hand back a stand-in.
   pick(name,l,v){
    const key=id(name,l,v),ready=built.get(key);

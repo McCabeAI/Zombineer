@@ -110,3 +110,11 @@ test('a crew that cannot reach the last of the marks says so and stops',()=>{
   assert(job.done,name+' never ends');assert.equal(job.note,'The rest is out of reach');assert(soil.depth(0,-3)>.5);assert(soil.depth(0,4)<.2);
  }
 });
+test('somebody with a full shovel and no way to the spot puts it down elsewhere and the job ends',()=>{
+ const soil=createSoil(undefined,{inner:0}),cells=new Map();paint(cells,{x:-3,z:-1},{x:-3,z:1},soil.step,false,-.3,undefined,0);
+ const plan=planDig(soil,cells,1,{x:5,z:0},'shovels');assert(plan.crew,plan.error);
+ // The pile gets shut off as soon as the first loads are in their hands.
+ let shut=false;const ok=p=>!shut||p.x<1,space={stands:ok,spot:p=>ok(p)?p:{...p,x:.9},path:(a,b)=>[b],step:(a,b)=>ok(b)||!ok(a)};
+ const job=startDig(soil,plan,null,null,space);let t=0;for(;t<3000&&!job.done;t+=.1){job.advance(.1);if(job.packers.load>0)shut=true}
+ assert(job.done,'never ends');
+});

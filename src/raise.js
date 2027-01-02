@@ -535,6 +535,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   },
   spill(){spilt++},
   take(trip){from=trip.from;spoiling=!!trip.spoil;skip.length=0;return take()},
+  spots:()=>plan.points,
   drop(trip,kg){spoiling=!!trip.spoil;if(!spoiling)spilt=0;drop(trip.to.x,trip.to.z,kg)},
   done(){got=Math.max(0,plan.kg-missing(soil,plan)-high())}});
  const reachable=p=>{const r=Math.hypot(p.x,p.z),k=Math.min(REACH_MAX,Math.max(REACH_MIN,r))/r;return {x:p.x*k,z:p.z*k}};

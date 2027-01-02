@@ -41,7 +41,9 @@ export function canvasWorld(canvas){
  const chunks=new ChunkCache(540,regionChunk),cache=new Map(),modelCache=new Map();
  let hits=[],moving=false,wasMoving=false,foreground=[],hadActors=false;
  let moved=true,dims,base,dpr,count=0,repaint=true,dynamic=[];
- function view(cam,w,h,travel=false){
+ // With `hold`, the picture there is only stretches: a closer view takes over
+ // in a moment.
+ function view(cam,w,h,travel=false,hold=false){
    wasMoving=moving;moving=travel;
    dpr=Math.min(2,devicePixelRatio,Math.sqrt(2200000/(w*h)));
    if(!dims||dims.w!==w||dims.h!==h){
@@ -51,6 +53,7 @@ export function canvasWorld(canvas){
    }
    dims={cam,w,h};moved=true;
    const factor=base?cam.zoom/base.cam.zoom:0;
+   if(base&&hold){repaint=false;return}
    // Use the existing margins for short drags and a small change of scale.
    repaint=!base||(cam.zoom<groundDetail)!==(base.cam.zoom<groundDetail)||wasMoving!==moving||factor<.86||factor>1.19||
      Math.abs(base.cam.x-cam.x)*cam.zoom+.5*w>base.w*factor*.5||
