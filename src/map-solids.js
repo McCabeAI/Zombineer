@@ -174,8 +174,12 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
  yield;
  // Water, except where a road crosses it. The shore is smooth, so look every metre.
  for(let j=0;j<n;j+=4)for(let i=0;i<n;i+=4){
-  const wet=!wade&&waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
-  if(wet||rough)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&(rough||!pace[k])){bar[k]=1;if(wet)wall[k]=1}}
+  if(!wade&&waterline(west+i*CELL,north+j*CELL)<1)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&!pace[k])bar[k]=wall[k]=1}
+ }
+ // Dug or piled ground. A trench can be narrow, so look every half metre.
+ if(ground)for(let j=0;j<n;j+=2){
+  if(j%32===30)yield;
+  for(let i=0;i<n;i+=2)if(ground(west+i*CELL,north+j*CELL))for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const u=i+a,v=j+b;if(u>=0&&v>=0&&u<n&&v<n)bar[v*n+u]=1}
  }
  // How high the ground is, every metre, and how steep.
  const m=(n-1)/4+1,tall=height?new Float32Array(m*m):null,grade=new Float32Array(n*n);

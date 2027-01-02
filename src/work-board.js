@@ -16,6 +16,7 @@ import {crew as ridge,sites} from './sites.js';
 // Camp's rack, the woods, the garden and the well.
 const GROUND={x:13,z:-22,reach:45};
 const views={wood:{x:8,z:-26,span:26},fix:{x:3,z:-15,span:22},garden:{x:-2,z:-8,span:24},water:{x:4,z:3,span:26}};
+const STUCK='The pickup can’t get out';
 // What the ground job does, in the player's own terms.
 const shaping=p=>p.cuts||p.sloped?'Shape ground':!p.raise?'Lower ground':p.level?'Raise ground':'Level ground';
 export function workBoard({view,visit,invalidate}){
@@ -37,13 +38,13 @@ export function workBoard({view,visit,invalidate}){
   if(id!=='ground'||!ridge.job)return {};
   const {job,plan}=ridge,left=ridge.minutesLeft,name=shaping(plan),crewOf=plan.crew;
   return {name,line:row?.people.some(p=>!p.coming)&&left!==undefined?spell(left).replace(/^./,c=>c.toUpperCase())+' left':Math.floor(100*Math.min(.99,job.progress??job.moved/plan.kg))+'% done',
-   done:Math.min(1,job.progress??job.moved/plan.kg),detail:crewOf.tools?.length?['Tools: '+crewOf.tools.join(', ')]:[]};
+   done:Math.min(1,job.progress??job.moved/plan.kg),detail:[...ridge.pickup.trapped&&ridge.pickup.ours?[STUCK]:[],...crewOf.tools?.length?['Tools: '+crewOf.tools.join(', ')]:[]]};
  }
  function show(id){
   const editing=!document.getElementById('terrain-hud').hidden;
   if(id==='ground'){if(!editing)document.getElementById('terrain').click();return}
   if(editing)document.getElementById('leave-drive').click();
-  const {w,h}=view(),{x,z,span}=views[id];visit({x,z,zoom:Math.min(w/span,h/(span*1.2))});
+  const {w,h}=view(),{x,z,span}=id==='fetch'?{...ridge.pickup.place,span:26}:views[id];visit({x,z,zoom:Math.min(w/span,h/(span*1.2))});
  }
  function near(pad,reach=GROUND.reach){
   const {cam,w,h}=view(),s=cam.zoom;

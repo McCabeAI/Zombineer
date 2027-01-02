@@ -413,13 +413,23 @@ export function createSites(home=ridge){
   const s=holder();if(!now||s===now||s.pickup.phase!=='parked'||hypot(s.x-now.x,s.z-now.z)>=NEAR)return;
   const given=s.pickup.release();if(given)now.pickup.accept(given);
  }
- const pickup={get here(){return holder().pickup.here},get pose(){return holder().pickup.pose},get phase(){return holder().pickup.phase},
+ // The pickup's own ground has to be read from the save before anybody can say
+ // whether it can get out.
+ const read=s=>{s.lie=false;return Promise.all([s.ready,load(s,70)]).finally(()=>{s.lie=true;sites.version++})};
+ const pickup={get trapped(){return holder().pickup.trapped},
+  get place(){const s=holder(),p=s.pickup.pose;return {x:s.x+(p?.x??0),z:s.z+(p?.z??0)}},get here(){return holder().pickup.here},get pose(){return holder().pickup.pose},get phase(){return holder().pickup.phase},
   get save(){const s=holder(),saved=s.pickup.save;return saved&&s!==home?{...saved,at:{x:s.x,z:s.z,rig:s.rigged}}:saved},
   get moving(){return everywhere().some(s=>s.pickup.moving)},get people(){return at().pickup.people},
-  arrive(ids){if(between())coming=ids;else at().pickup.arrive(ids)},enter(id){const s=at();let from=null;for(const o of everywhere())if(o!==s){const p=o.pickup.claim(id);if(p&&hypot(p.x-s.x,p.z-s.z)<NEAR)from=p}s.pickup.enter(id,from)},
+  arrive(ids){if(between())coming=ids;else at().pickup.arrive(ids)},
+  // Does it stand at the dig that has the crew now, or has that dig a use for it?
+  get ours(){const s=holder();return s===at()||!!project?.stations.some(o=>hypot(o.x-s.x,o.z-s.z)<NEAR)},get alone(){return holder().pickup.alone},
+  // How long somebody walks to it from Camp, and how they get in once they are there.
+  get trip(){const d=camp(holder());return d<NEAR?max(1,d/WALK):min(30,d/WALK)},
+  fetch(id){const s=holder(),p=s.pickup.pose,d=p&&hypot(s.x-EDGE.x,s.z-EDGE.z),k=min(1,24/d),from=p&&waysFor({x:s.x,z:s.z,marks:[{x:s.x+p.x,z:s.z+p.z}]})?.nearest({x:(EDGE.x-s.x)*k,z:(EDGE.z-s.z)*k});s.pickup.enter(id,from?{x:from.x+s.x,z:from.z+s.z,yaw:0}:null)},
+  enter(id){const s=at();let from=null;for(const o of everywhere())if(o!==s){const p=o.pickup.claim(id);if(p&&hypot(p.x-s.x,p.z-s.z)<NEAR)from=p}s.pickup.enter(id,from)},
   recall(id,on){for(const s of everywhere())s.pickup.recall(id,on)},park:()=>home.pickup.park(),
-  restore(r){const p=r?.at;if(p&&!(ok(p.x)&&ok(p.z)))throw Error('Damaged pickup');(p?siteAt({...p,marks:[]},[]):home).pickup.restore(r)},
-  advance(dt,heard){bring();let on=false;for(const s of everywhere())if(s.pickup.advance(dt,heard))on=true;return on}};
+  restore(r){const p=r?.at;if(p&&!(ok(p.x)&&ok(p.z)))throw Error('Damaged pickup');const s=p?siteAt({...p,marks:[]},[]):home;s.pickup.restore(r);read(s)},
+  advance(dt,heard){bring();let on=false;for(const s of everywhere())if(s.pickup.advance(dt,heard,s.loaded===false||s.lie===false?null:sites.version+'.'+s.soil.revision))on=true;return on}};
  const crew=sites.crew={last:null,
   get away(){return !!now},get worksite(){return at()},get site(){return at().site},get soil(){return at().soil},
   // One plan from the first station to the last, so the list sees one job.
@@ -467,7 +477,7 @@ export function createSites(home=ridge){
   get near(){return now&&camp(now)<NEAR?max(1,camp(now)/WALK):1},sites,
   get place(){return project?.id??now?.place??'ridge'},
   // Somebody leaves a dig that is over. True when they ride.
-  desert(place,id,ride){const s=place==='ridge'?home:list.find(s=>s.place===place);return s?s.leave(id,ride&&s===holder()):false},
+  desert(place,id,ride){const s=place==='pickup'?holder():place==='ridge'?home:list.find(s=>s.place===place);return s?s.leave(id,ride&&s===holder()):false},
   get managed(){return home.managed},set managed(v){home.managed=v;for(const s of list)s.managed=v}};
  return sites;
 }
