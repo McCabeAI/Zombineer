@@ -69,9 +69,13 @@ function hills(x,z,rough,rock,sand){
   const d=sin(z/17+2.6*a+1.7*b+x/90);
   h=mix(h,10*a+3*b+1.5*(d-.3*cos(2*z/17+5.2*a+3.4*b)),sand);
  }
- // Short steep banks, where one level of ground gives way to the next.
+ // Banks with a top and a foot, where one level of ground gives way to the next.
  const e=noise(x/150-21.3,z/150+4.4)+.14*b,f=noise(x/97+z/300+40,z/97-13);
- h+=(1-.7*sand)*(5.2*(ease(-.045,.045,e)-.5)*ease(.02,.2,abs(a)+.1)+2.6*(ease(-.05,.05,f-.18)-.3));
+ h+=(1-.7*sand)*(1-.45*rock)*(6.4*(ease(-.05,.05,e)-.5)*ease(.02,.2,abs(a)+.1)+3.6*(ease(-.056,.056,f-.18)-.3));
+ // Round knolls to walk over, and crooked gullies that drain between them.
+ const k=ease(.24,.62,noise(x/47-z/190+63,z/47+29));
+ const g=1-min(1,abs(noise(x/118+z/260-52,z/118+18)+.22*c)/.18);
+ h+=(1-sand)*(3.6*k*(1-.5*rock)-2.6*g*g*(3-2*g)*ease(-.15,.3,noise(x/260+71,z/260)));
  return h*rough;
 }
 
@@ -108,6 +112,9 @@ const open=(x,z)=>{
  lattice(x,z);const h=broad[0]+hills(x,z,broad[1],broad[2],broad[3])*wild(x,z)-.7,k=2.2;
  return waterLevel(x,z)+.7+(h>20?h:k*Math.log1p(Math.exp(h/k)));
 };
+
+// How rocky and how sandy the country is here, from 0 to 1.
+export function ground(x,z){lattice(x,z);return {rock:broad[2],sand:broad[3]}}
 
 // Level ground. Each pad is a rectangle with a margin over which it meets the
 // land around it. Pads that touch share one level.

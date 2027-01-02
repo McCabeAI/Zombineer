@@ -8,7 +8,10 @@ const opening=9.1;
 export function groundOpening(ground,shade){
  const mask=new T.Vector3();
  for(const material of [ground,shade]){
-  material.onBeforeCompile=shader=>{
+  // The ground is already dressed by a shader change of its own. Keep it.
+  const before=material.onBeforeCompile.bind(material);
+  material.onBeforeCompile=(shader,renderer)=>{
+   before(shader,renderer);
    shader.uniforms.opening={value:mask};
    shader.vertexShader='uniform vec3 opening;varying vec2 offsetXZ;\n'+shader.vertexShader.replace(
     '#include <begin_vertex>','#include <begin_vertex>\n offsetXZ=(modelMatrix*vec4(transformed,1.)).xz-opening.xy;');

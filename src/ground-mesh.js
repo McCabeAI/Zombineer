@@ -3,7 +3,8 @@
 // nothing shimmers when the sheet is laid again further along. Heights are
 // kept in small tiles and only worked out for ground that is new.
 import * as T from 'three';
-import {land,waterLevel,shore} from './land.js';
+import {land,waterLevel,shore,ground} from './land.js';
+import {form} from './ground-look.js';
 
 const N=32,{floor,ceil,min,max,hypot,log2}=Math;
 const tiles=new Map();
@@ -20,21 +21,17 @@ function tile(k,i,j){
  if(tiles.size>900)tiles.delete(tiles.keys().next().value);
  return t;
 }
-// The sun on a slope, against the same colour on level ground.
-const SUN=[-.49,.8,.35],FLAT=SUN[1];
-function light(nx,ny,nz){const l=1/hypot(nx,ny,nz);return (nx*SUN[0]+ny*SUN[1]+nz*SUN[2])*l/FLAT}
-
 export function groundSheet(){
  const geo=new T.BufferGeometry(),sea=new T.BufferGeometry();
  geo.boundingSphere=new T.Sphere(new T.Vector3(),1e7);sea.boundingSphere=geo.boundingSphere;
- let room=0,pos,uv,tint,wetPos,deep,index,wetIndex;
+ let room=0,pos,uv,lie,lay4,wetPos,deep,index,wetIndex;
  function grow(n){
   if(n<=room)return;room=ceil(n*1.25);
   pos=new T.BufferAttribute(new Float32Array(room*3),3);uv=new T.BufferAttribute(new Float32Array(room*2),2);
-  tint=new T.BufferAttribute(new Float32Array(room*3),3);wetPos=new T.BufferAttribute(new Float32Array(room*3),3);deep=new T.BufferAttribute(new Float32Array(room),1);
+  lie=new T.BufferAttribute(new Float32Array(room*4),4);lay4=new T.BufferAttribute(new Float32Array(room*4),4);wetPos=new T.BufferAttribute(new Float32Array(room*3),3);deep=new T.BufferAttribute(new Float32Array(room),1);
   index=new T.BufferAttribute(new Uint32Array(room*6),1);wetIndex=new T.BufferAttribute(new Uint32Array(room*6),1);
   for(const g of [geo,sea])g.dispose();
-  geo.setAttribute('position',pos);geo.setAttribute('uv',uv);geo.setAttribute('color',tint);geo.setIndex(index);
+  geo.setAttribute('position',pos);geo.setAttribute('uv',uv);geo.setAttribute('lie',lie);geo.setAttribute('form',lay4);geo.setIndex(index);
   sea.setAttribute('position',wetPos);sea.setAttribute('deep',deep);sea.setIndex(wetIndex);
  }
  // Heights are stored against `datum`, which the mesh is lifted back by.
@@ -50,17 +47,14 @@ export function groundSheet(){
     H.set(t.h.subarray(from,from+x1-x0),to);S.set(t.sea.subarray(from,from+x1-x0),to);
    }
   }
-  const P=pos.array,U=uv.array,C=tint.array,W=wetPos.array,D=deep.array,I=index.array,J=wetIndex.array;
+  const P=pos.array,U=uv.array,L=lie.array,F=lay4.array,W=wetPos.array,D=deep.array,I=index.array,J=wetIndex.array;
   let o=0,q=0;
   for(let j=0,n=0;j<nz;j++)for(let i=0;i<nx;i++,n++){
    const x=(i0+i)*r-box.x0,z=(j0+j)*r-box.z0,h=H[n];
    P[3*n]=x;P[3*n+1]=h-datum;P[3*n+2]=z;U[2*n]=x/w;U[2*n+1]=1-z/d;
    const a=i?n-1:n,b=i<nx-1?n+1:n,c=j?n-nx:n,e=j<nz-1?n+nx:n;
-   const gx=(H[a]-H[b])/((b-a)*r),gz=(H[c]-H[e])/((e-c)/nx*r),s=light(1.9*gx,1,1.9*gz),bare=max(0,min(1,(hypot(gx,gz)-.3)*3.2)),v=s>1?1+(s-1)*.62:max(.5,1+(s-1)*.86);
-   // Lit slopes go warm and the far sides cool, like the painted relief.
-   C[3*n]=v;C[3*n+1]=v>1?1+(v-1)*.94:v;C[3*n+2]=v>1?1+(v-1)*.7:v+(1-v)*.16;
-   // Grass thins out on a steep bank and the earth shows.
-   if(bare){C[3*n]*=1+.32*bare;C[3*n+1]*=1-.19*bare;C[3*n+2]*=1+.02*bare}
+   // Which way the ground tips here. The rest of its shape comes ready made.
+   L[4*n]=(H[b]-H[a])/((b-a)*r);L[4*n+1]=(H[e]-H[c])/((e-c)/nx*r);L[4*n+2]=h;
    W[3*n]=x;W[3*n+1]=S[n]-datum;W[3*n+2]=z;D[n]=S[n]-h;
    if(i===nx-1||j===nz-1)continue;
    const m=n+nx;
@@ -69,10 +63,18 @@ export function groundSheet(){
    const l=max(S[n],S[n+1],S[m],S[m+1]);
    if(l>-1e3&&(D[n]>0||S[n+1]>H[n+1]||S[m]>H[m]||S[m+1]>H[m+1])&&min(S[n],S[n+1],S[m],S[m+1])>-1e3){J[q++]=n;J[q++]=m;J[q++]=n+1;J[q++]=n+1;J[q++]=m;J[q++]=m+1}
   }
+  shape(k,i0,j0,nx,nz,L,F);
   geo.setDrawRange(0,o);sea.setDrawRange(0,q);
-  for(const a of [pos,uv,tint,wetPos,deep,index,wetIndex])a.needsUpdate=true;
+  for(const a of [pos,uv,lie,lay4,wetPos,deep,index,wetIndex])a.needsUpdate=true;
   return q>0;
  }
+ // Lips, hollows and shade are worked out once per tile, on a grid no finer
+ // than two metres, and blended for closer sheets.
+ // The sheet's own tile, if it has one, holds the corners at (a,b) times `n`.
+ const shape=form((k,a,b,n)=>{
+  const i=floor(a*n/N),j=floor(b*n/N),t=tiles.get(((k+8)*65536+(i+32768))*65536+j+32768);
+  return t&&{h:t.h,at:a*n-i*N+(b*n-j*N)*N,row:N};
+ });
  const pool={};
  const room2=(k,n)=>{if(!pool[k]||pool[k].length<n)pool[k]=new Float32Array(ceil(n*1.3));return pool[k]};
  const heights=(a,b)=>room2('h',a*b),levels=(a,b)=>room2('s',a*b);
