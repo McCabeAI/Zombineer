@@ -27,6 +27,7 @@ import {painter} from './terrain.js';
 import {canopyAhead} from './canopy.js';
 import {reliefCanvas} from './relief.js';
 import {createHillshade} from './hillshade.js';
+import {createDugMap} from './dug-map.js';
 import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
 import {bladeModel} from './dozer-model.js';
@@ -66,7 +67,7 @@ export function canvasWorld(canvas){
  // the same thing in another level of detail stands in, or it comes a moment
  // later. `missing` is what this view waits for, `soon` what the next one may
  // need, so that it is there when somebody zooms or moves.
- const hills=createHillshade(sheet);
+ const hills=createHillshade(sheet),dug=createDugMap(sheet);let dugSeen=0,dugAt=0;
  const missing=new Map(),soon=[],clock=()=>performance.now();
  let plan=null,outlook=null,started=false,canopies=[],slopes=[];
  const spriteId=(type,v,a,small)=>type+':'+v+':'+(small===2?2:small?1:0)+':'+a+':0';
@@ -190,7 +191,7 @@ export function canvasWorld(canvas){
   // The very first picture is complete. There is nothing to show before it.
   missing.clear();const whole=!started;started=true;
   g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
-  ground({x0,x1,z0,z1},s,far);hills.draw(g,v);dynamic=[];foreground=[];
+  ground({x0,x1,z0,z1},s,far);hills.draw(g,v);dug.draw(g,v);dugSeen=dug.version;dugAt=clock();dynamic=[];foreground=[];
   if(s<.13){count=0;return}
   stock(v,whole?Infinity:30);
   collect(v,moving,(p,wild,yaw,small)=>{
@@ -293,6 +294,7 @@ export function canvasWorld(canvas){
  }
  function paint(t){
   const active=actors.person!==null||actors.moved.size>0||digInView(dims)||actors.crew.length+actors.outing.length>0;
+  if(!repaint&&dims.cam.zoom>.5&&clock()-dugAt>2000&&dug.version!==dugSeen)repaint=true;
   if(!repaint)tend(missing.size?10:3);
   if(repaint){
    repaint=false;renderBase();const {zoom}=base.cam;

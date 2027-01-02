@@ -51,7 +51,7 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 ## Digs away from Iron Ridge
 
 - `work/project` holds the drawing being worked and those waiting: `{now, next}`. Each has `stations` (`x`, `z`, `kg`, `marks` as `[x, z, top]` in world metres, and for the excavator `rig`, `arc` and `piles`), `options`, `bank`, `index` (the station in hand), `moved` and `kg`. The key is removed when nothing is left to do.
-- `work/dig@<x>,<z>` is the job at one station, in the same form as the job at Iron Ridge.
+- `work/dig@<node x>,<node z>` is the job at one station, in the same form as the job at Iron Ridge.
 - `work/digger` is where the excavator stands when it is away: `{x, z}`. No key means it is at Iron Ridge.
 - `work/waters` lists the windows of moving water as `[x, z, nodes]`, with a fourth number, the spacing in metres, for a wide one. Each keeps its totals in `thing/site-water@<node x>,<node z>` and its water in `water/<tx>,<tz>@<node x>,<node z>`. A wide one has `x1` at the end of both.
 
