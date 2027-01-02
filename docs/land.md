@@ -1,0 +1,25 @@
+# The land
+
+`src/land.js` gives the natural height of any spot on the map in metres: `land(x, z)`. It is worked out from the same masks that paint the map, so it is never saved. What the player digs or piles comes on top of it.
+
+- **Levels:** the sea is zero. The river falls from 96 m in the north to the sea, level through each lake (`waterLevel`).
+- **Hills** are worn flat along roads. Towns, yards and buildings stand on level pads.
+- **Changed ground:** `lay.js` adds the cut and fill from the world save, or from a worksite that is open. Use `lay(world, x, z)` for the ground as it is now, `changeAt` for the difference alone and `footing` for where a foot or wheel rests, which on a bridge is the deck.
+- **Worksites** keep dirt as a difference from the natural height, so the digging code is the same on a slope and on the flat. `groundAt(x, z)` gives the lie of the land round a site.
+
+## Worksites anywhere
+
+`src/sites.js` looks after every dig. Iron Ridge keeps its own worksite with the machines that stand there. Any other drawing is a *project*: one or more *stations*, each a 20 m worksite, worked through one after another by the same people. The town's list, the editor and the main loop talk to `crew`, whichever site has the job.
+
+- A station is as far as people reach from one place. `survey()` cuts a drawing into stations.
+- `waysFor()` finds where somebody can walk in from. Ground with no way in can't be worked.
+- `src/digger-trips.js` decides where the excavator can stand, how long its drive is and how it crawls from spot to spot. It is chosen only when the drive and the work together beat shovels. It is in the way of every other dig.
+
+## Drawing
+
+- `src/ground-mesh.js` draws the land in sheets, finer up close. `src/dug-render.js` draws changed ground over it in 16 m tiles and opens a hole in the sheet below.
+- `src/hillshade.js` lights the slopes in the flat map used for very wide views. That map doesn't show digs.
+
+## Water
+
+See [water.md](water.md), "Any worksite" and "Beyond a worksite".

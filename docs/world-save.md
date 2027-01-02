@@ -48,6 +48,13 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 
 - `thing/iron-ridge-wrecks` is every loose wreck at Iron Ridge: `{list}`, each with its `type` and `variant`, `x`, `y`, `z` in worksite metres, its rotation `q`, and `rest`, true once it has settled. While the bulldozer is being driven the two are written together, so they can't be loaded inside each other. The key is removed with the last wreck.
 
+## Digs away from Iron Ridge
+
+- `work/project` holds the drawing being worked and those waiting: `{now, next}`. Each has `stations` (`x`, `z`, `kg`, `marks` as `[x, z, top]` in world metres, and for the excavator `rig`, `arc` and `piles`), `options`, `bank`, `index` (the station in hand), `moved` and `kg`. The key is removed when nothing is left to do.
+- `work/dig@<x>,<z>` is the job at one station, in the same form as the job at Iron Ridge.
+- `work/digger` is where the excavator stands when it is away: `{x, z}`. No key means it is at Iron Ridge.
+- `work/waters` lists the windows of moving water as `[x, z, nodes]`, with a fourth number, the spacing in metres, for a wide one. Each keeps its totals in `thing/site-water@<node x>,<node z>` and its water in `water/<tx>,<tz>@<node x>,<node z>`. A wide one has `x1` at the end of both.
+
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
