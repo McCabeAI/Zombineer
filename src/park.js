@@ -17,7 +17,7 @@ export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.ya
 // The tightest turn the truck makes, and how fast it goes off the road and
 // backwards, in metres and metres a second. The same as the tree crew's.
 export const TURN=5,ROUGH=2.1,BACK=2.1;
-const GAP=.16,TIGHT=.12,LONG=25000,PERSON=.48,SHIFT=3;
+const GAP=.16,TIGHT=.12,NOSE=.17,LEAN=.11,LONG=25000,PERSON=.48,SHIFT=3;
 
 // A vehicle as a row of circles, so one look at the room map checks each.
 function body(type){
@@ -98,7 +98,7 @@ function trace(a,way,step=.4){
 }
 
 // Seconds a metre for the truck at a cell, more where it is a squeeze.
-const rate=(land,k)=>(land.pace[k]?1/land.pace[k]:1/ROUGH)*(1+.5*max(0,2.4-land.room[k]));
+const rate=(land,k)=>(land.pace[k]?1/land.pace[k]:1/ROUGH)*(1+.5*max(0,2.4-land.room[k]))*(1+2.5*land.grade[k]);
 
 // Drive from a pose to one of the gates, or from a gate to the pose: both are
 // the same search, run outwards from the exact place to park. A truck can follow
@@ -293,11 +293,14 @@ function judge(land,b,feet,job,p,people,loads,reach){
   const at=ahead(p,f,q),k=land.at(at.x,at.z);if(k<0)return null;
   shade+=land.shade[k];if(land.pace[k]){verge++;const m=land.middle[k];lane+=max(0,1-m)*(land.pace[k]>6?1.6:1)}
  }
+ // Close to level, so doors stay open and nothing rolls off the tailgate.
+ const lie=(f,q)=>{const at=ahead(p,f,q);return land.up(at.x,at.z)};
+ const nose=abs(lie(b.d,0)-lie(-b.d,0))/b.d/2,lean=abs(lie(0,b.w)-lie(0,-b.w))/b.w/2;if(nose>NOSE||lean>LEAN)return null;
  const yaw=land.lie[land.at(p.x,p.z)];if(yaw<9)slant=abs(sin(p.yaw-yaw));
  const beside=land.cars.filter(q=>hypot(q.x-p.x,q.z-p.z)<4.5),crooked=beside.length?min(...beside.map(q=>abs(sin(p.yaw-q.yaw)))):0;
  const walk=feet.at(tail),out=min(...door.map(k=>feet.at(ahead(p,.2,k*(b.w+.75)))));
  return {x:p.x,z:p.z,yaw:p.yaw,tail,door,least:reach*2,
-  cost:2*out*min(people,2)+2*walk*max(0,people-2)+loads*walk*3.2+shade*1.1+lane*3.2+slant*(3+verge*2)+crooked*9+(door.length<2?2:0)};
+  cost:2*out*min(people,2)+2*walk*max(0,people-2)+loads*walk*3.2+shade*1.1+lane*3.2+slant*(3+verge*2)+crooked*9+nose*60+lean*110+(door.length<2?2:0)};
 }
 
 // A drive as positions over time, at the pace of the original driving. Each

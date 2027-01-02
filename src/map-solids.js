@@ -101,13 +101,15 @@ export function roadsNear(x,z,reach){
 // from anything a vehicle can't go through, and berth the same for people.
 // moved replaces parked vehicles that have gone somewhere else, extra adds
 // solids {x,z,yaw,w,d} or {x,z,r}, gone leaves things out, and ground says where
-// the ground itself is too rough or too wet.
-export const CELL=.25;
+// the ground itself is too rough or too wet. height is the ground's height in
+// metres at any point. Ground steeper than a truck climbs is in its way, and
+// ground too steep to walk up is in everybody's.
+export const CELL=.25,CLIMB=.4,SCRAMBLE=.85;
 const VERGE=3;
 // Measuring a town for the first time takes a moment, so it can be spread over
 // frames: step through survey(), or call surroundings() to have it at once.
 export function surroundings(...args){const work=survey(...args);for(;;){const {done,value}=work.next();if(done)return value}}
-export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground}={}){
+export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground,height}={}){
  const n=2*ceil(reach/CELL)+1,west=x-(n-1)/2*CELL,north=z-(n-1)/2*CELL;
  const wall=new Uint8Array(n*n),bar=new Uint8Array(n*n),shade=new Uint8Array(n*n);
  const col=v=>round((v-west)/CELL),row=v=>round((v-north)/CELL);
@@ -167,8 +169,23 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
   const wet=waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
   if(wet||rough)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&(rough||!pace[k])){bar[k]=1;if(wet)wall[k]=1}}
  }
+ // How high the ground is, every metre, and how steep.
+ const m=(n-1)/4+1,tall=height?new Float32Array(m*m):null,grade=new Float32Array(n*n);
+ if(height){
+  for(let j=0;j<m;j++){if(j%12===11)yield;for(let i=0;i<m;i++)tall[j*m+i]=height(west+i,north+j)}
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const u=min(m-2,i>>2),v=min(m-2,j>>2),p=(i-u*4)/4,q=(j-v*4)/4,h=v*m+u,a=tall[h],b=tall[h+1],c=tall[h+m],d=tall[h+m+1],k=j*n+i;
+   const g=grade[k]=hypot((b-a)*(1-q)+(d-c)*q,(c-a)*(1-p)+(d-b)*p);
+   if(g>CLIMB)bar[k]=1;if(g>SCRAMBLE)wall[k]=1;
+  }
+ }
+ const up=(u,v)=>{
+  if(!tall)return 0;
+  u=max(0,min(m-1.001,u-west));v=max(0,min(m-1.001,v-north));const i=floor(u),j=floor(v),p=u-i,q=v-j,h=j*m+i;
+  return (tall[h]*(1-p)+tall[h+1]*p)*(1-q)+(tall[h+m]*(1-p)+tall[h+m+1]*p)*q;
+ };
  yield;const room=distance(bar,n);yield;const berth=distance(wall,n);
- return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room,berth,
+ return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room,berth,grade,up,
   at:(u,v)=>{const i=col(u),j=row(v);return i<0||j<0||i>=n||j>=n?-1:j*n+i},point:k=>({x:west+k%n*CELL,z:north+floor(k/n)*CELL})};
 }
 
