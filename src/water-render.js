@@ -88,10 +88,15 @@ export function waterMaterial(){
     vec3 c=mix(pale,body,smoothstep(.02,.16,shore));c=mix(c,dark,smoothstep(.3,1.3,shore)*.8);
     c*=.93+.16*n;
     c=mix(c,vec3(.604,.902,.886),smoothstep(.66,.74,n)*.5);
-    float wob=.012*noise(vAt*5.+time*.3);
-    c=mix(c,vec3(.702,.918,.867),(1.-smoothstep(.016+wob,.034+wob,shore))*.75);
+    // Distance to the waterline in metres, from how fast the depth runs out.
+    // A thin sheet on level ground has no waterline, so it gets no rim.
+    float grade=length(vec2(dFdx(shore),dFdy(shore)))/max(1e-5,length(vec2(dFdx(vAt.x),dFdy(vAt.y))));
+    float away=shore/max(grade,.02),wob=.05*noise(vAt*5.+time*.3);
+    c=mix(c,vec3(.702,.918,.867),(1.-smoothstep(.05+wob,.11+wob,away))*.75);
+    // Half an inch of water shows the wet dirt under it.
+    float thin=1.-smoothstep(.02,.12,shore);c=mix(c,vec3(.35,.50,.49),thin*.5);
     float fast=smoothstep(.9,1.8,speed);c=mix(c,vec3(.86,.96,.94),fast*smoothstep(.42,.6,n)*.8);
-    gl_FragColor=vec4(c,smoothstep(0.,.014,shore)*mix(.74,.95,smoothstep(.02,.3,shore))*(1.-smoothstep(8.9,9.6,r)));
+    gl_FragColor=vec4(c,smoothstep(0.,.014,shore)*mix(.5,.95,smoothstep(.015,.16,shore))*(1.-smoothstep(8.9,9.6,r)));
    }`});
 }
 
@@ -105,13 +110,14 @@ export function floodedPatch(){
   for(const k of ['position','color','normal'])to[k].array.set(from[k].array);
   merged.index.array.set(soilGeo.index.array);
   const {position:p,deep}=surface.attributes,{index,drawRange}=surface,seen=new Uint8Array(deep.count);
+  const m=Math.sqrt(deep.count)|0;
   for(let o=0;o<drawRange.count;o++){
    const k=index.array[o],d=deep.array[k];
    if(seen[k]||d<=.003)continue;seen[k]=1;
-   const x=p.array[3*k],z=p.array[3*k+2],away=clamp((9.5-hypot(x,z))*1.6),t=clamp(d/.16),e=clamp((d-.3)/1),foam=.6*(1-clamp((d-.02)/.03));
+   const x=p.array[3*k],z=p.array[3*k+2],away=clamp((9.5-hypot(x,z))*1.6),t=clamp(d/.16),e=clamp((d-.3)/1),edge=min(deep.array[k-1],deep.array[k+1],deep.array[k-m],deep.array[k+m])<=.003,foam=edge?.55:0;
    if(!away)continue;
    const mix=(a,b,c,f)=>{const v=a+(b-a)*t;return (v+(c-v)*e*.8)*(1-foam)+f*foam};
-   const keep=(.25-.2*clamp(d/.3))+.95*(1-away),old=4*k,c=to.color.array;
+   const keep=(edge?.3:.62-.57*clamp(d/.14))+.95*(1-away),old=4*k,c=to.color.array;
    c[old]=c[old]*min(1,keep)+mix(.105,.035,.013,.5)*max(0,1-keep);
    c[old+1]=c[old+1]*min(1,keep)+mix(.47,.33,.17,.86)*max(0,1-keep);
    c[old+2]=c[old+2]*min(1,keep)+mix(.58,.47,.34,.9)*max(0,1-keep);c[old+3]=1;

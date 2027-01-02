@@ -7,7 +7,7 @@ import {createHand,standby} from './crew-walk.js';
 import {CLIMB,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
-import {bed,createRidgeWater} from './ridge-water.js';
+import {bed,createRidgeWater,fixtures} from './ridge-water.js';
 
 // Iron Ridge belongs to the world. The editor plans and watches the work,
 // but the ground, the piles and the crew carry on without it.
@@ -66,7 +66,8 @@ export function createWorksite(opening=openStorage()){
   step(p,q){return space.free(person(p,p),person(q,p))},
   // Would a person fit here, leaving other people out of it?
   stands:p=>!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
-  room(p){return space.stands(p)},
+  // Nor wait in the corner behind a headwall, where the arm can pin them.
+  room(p){return fixtures.every(s=>Math.hypot(s.x-p.x,s.z-p.z)>1.9)&&space.stands(p)},
   crew(people,from,to,loaded){
    const others=give(overhead(movers().filter(s=>!people.includes(s.of))),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    for(const p of people)p.pose(to,loaded);

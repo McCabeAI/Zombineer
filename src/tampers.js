@@ -129,7 +129,13 @@ export function createTampers(soil,plan,hands=false,space=null,machine=false,sav
   }
  }
  // Step back from an arm that can't get by.
- function aside(arm,anyhow){follow(last,usual,anyhow,[...[3.4,4.4,5.4,6.4,7.4].filter(r=>r<arm.radius+1.9).map(r=>({x:r*Math.sin(arm.yaw),z:r*Math.cos(arm.yaw),r:anyhow?2.7:1.6}))])}
+ function aside(arm,anyhow){follow(last,usual,anyhow,[...[3.4,4.4,5.4,6.4,7.4].filter(r=>r<arm.radius+1.9).map(r=>({x:r*Math.sin(arm.yaw),z:r*Math.cos(arm.yaw),r:anyhow?2.7:1.6}))]);
+  // Still in its way, with no straight way out: walk round.
+  if(anyhow&&space)crew.forEach((c,i)=>{
+   if(c.walk||safe(c.person)||safe(c.goal)&&gap(c.goal,c.person)>.1&&clear(c.person,c.goal))return;
+   const s=order([...rest,...spots],c.person,null,crew[1-i]?.goal);if(s){c.goal=s;stroll(c,s)}
+  });
+ }
  if(start)arrive();
  return {people,follow,advance,aside,standClear,pack,leave,get leaving(){return leaving},get gone(){return gone},get walking(){return crew.some(c=>c.walk)}};
 }
