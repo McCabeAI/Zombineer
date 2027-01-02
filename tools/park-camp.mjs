@@ -10,7 +10,7 @@ import {findParking,seekDrive,ahead} from '../src/park.js';
 import {regionChunk} from '../src/wilds.js';
 import {TILE,river,width} from '../src/valley.js';
 import {yard,rack,ends,bulk,BEHIND} from '../src/camp-yard.js';
-const SWING=+(process.env.SWING??1.1),NEAR=+(process.env.NEAR??18);
+const SWING=1.3,NEAR=18;
 const {hypot,floor,PI}=Math,round=n=>+n.toFixed(3);
 
 const land=surroundings({x:24,z:-25},64,{gone:p=>p.type==='bush',extra:[{...rack,w:bulk.camp[0],d:bulk.camp[1]}]});
@@ -22,8 +22,8 @@ function trees(){
   if(['tree','pine','fir'].includes(p.type)&&p.x>-12&&p.x<60&&p.z<-20&&p.z>-66&&p.x-river(p.z)>width(p.z)+6&&hypot(p.x-rack.x,p.z-rack.z)>NEAR)list.push(p);
  return list;
 }
-// Share the trees out between three places to park, each in the middle of its own.
-function groups(list,names={woods:{x:28,z:-45},west:{x:7,z:-38},north:{x:31,z:-58}}){
+// Share the trees out between four places to park, each in the middle of its own.
+function groups(list,names={woods:{x:28,z:-45},west:{x:7,z:-38},north:{x:31,z:-58},middle:{x:16,z:-40}}){
  let middle=Object.entries(names).map(([id,p])=>({id,...p,many:[]}));
  for(let n=0;n<20;n++){
   for(const g of middle)g.many=[];
