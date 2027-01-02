@@ -79,7 +79,6 @@ export function createTown(world,camp,ridge,rates=RATES){
   const {people}=state,at=p=>p.job?jobs[p.job].site:'camp';
   for(const p of people){
    if(p.site==='camp'&&at(p)==='ridge')camp.leave(p.id);
-   if(p.site==='camp'&&at(p)==='camp')camp.stay?.(p.id);
    if(p.site==='road'&&p.to!==at(p)){p.to=at(p);p.trip=rates.trip-p.trip}
   }
   const local=people.filter(p=>p.site==='camp'&&at(p)==='camp');
@@ -92,11 +91,12 @@ export function createTown(world,camp,ridge,rates=RATES){
   const p=state.people.find(q=>q.id===id);
   if(kind==='gone'&&p){p.site='road';p.to='ridge';p.trip=rates.trip}
   if(kind==='errand'){
-   const {stores}=state;
-   if(stop==='pour')stores.water=Math.min(100,stores.water+rates.bucket);
-   if(stop==='row')stores.food=Math.min(100,stores.food+rates.row);
+   // Someone good at it gets about twice as much done.
+   const {stores}=state,best=what=>.5+.5*good(p,what)/9;
+   if(stop==='pour')stores.water=Math.min(100,stores.water+rates.bucket*best('water'));
+   if(stop==='row')stores.food=Math.min(100,stores.food+rates.row*best('garden'));
    if(stop==='mend'&&entry('fix').on){
-    state.fixed+=5*who(id).skills.repair/9;
+    state.fixed+=5*best('fix');
     if(state.fixed>=rates.repair){finish('fix');camp.equip(true)}
    }
   }

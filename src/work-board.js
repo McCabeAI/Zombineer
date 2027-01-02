@@ -7,13 +7,14 @@ import {SITE,siteKeys,treeCrew,methods} from './tree-crew.js';
 import {standing,working,makesWay} from './crew-art.js';
 import {pitchAt} from './camera.js';
 import {createTown} from './town.js';
+import {campPeople} from './camp-people.js';
 import {errands} from './errands.js';
 import {workList,spell} from './work-list.js';
 import {ridge} from './worksite.js';
 
 // Camp's rack, the woods, the garden and the well.
 const GROUND={x:13,z:-22,reach:45};
-const views={wood:{x:SITE.x-12,z:SITE.z+10,span:44},fix:{x:3,z:-15,span:22},garden:{x:-2,z:-8,span:24},water:{x:4,z:3,span:26}};
+const views={wood:{x:9,z:-26,span:36},fix:{x:3,z:-15,span:22},garden:{x:-2,z:-8,span:24},water:{x:4,z:3,span:26}};
 // What the ground job does, in the player's own terms.
 const shaping=p=>p.cuts||p.sloped?'Shape ground':!p.raise?'Lower ground':p.level?'Raise ground':'Level ground';
 export function workBoard({view,visit,invalidate}){
@@ -23,12 +24,11 @@ export function workBoard({view,visit,invalidate}){
   await world.load([...siteKeys(),'work/town']).catch(()=>{});
   await ridge.ready;
   crew=treeCrew(world);
-  town=createTown(world,crewFor(crew),ridge);
+  town=createTown(world,campPeople(crew),ridge);
   actors.cut=p=>crew.has(p)||makesWay(p);
   screen=workList({town,about,visit:show});
   invalidate();
  })();
- const crewFor=c=>c;
  function about(id,row){
   if(id==='wood')return {detail:[methods[crew.job.method].name]};
   if(id==='fix'&&row)return {line:Math.round(row.done*100)+'% mended'};
@@ -38,7 +38,9 @@ export function workBoard({view,visit,invalidate}){
    done:Math.min(1,job.moved/plan.kg),detail:crewOf.tools?.length?['Tools: '+crewOf.tools.join(', ')]:[]};
  }
  function show(id){
-  if(id==='ground')return document.getElementById('terrain').click();
+  const editing=!document.getElementById('terrain-hud').hidden;
+  if(id==='ground'){if(!editing)document.getElementById('terrain').click();return}
+  if(editing)document.getElementById('leave-drive').click();
   const {w,h}=view(),{x,z,span}=views[id];visit({x,z,zoom:Math.min(w/span,h/(span*1.2))});
  }
  function near(pad,reach=GROUND.reach){

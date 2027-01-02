@@ -76,7 +76,10 @@ export function createWorksite(opening=openStorage()){
   },
   path:(a,b)=>walkPath(a,b,[...give(overhead(movers().filter(s=>s.of!==a)),.17),...scenery(site).map(s=>s.r?{...s,r:s.r+.15}:s)])};
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
- const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,get truck(){return hauler()},
+ const ridge={rig:null,watched:false,
+  // How many people the town's list has here. Undefined until it says.
+  people:undefined,staff(n){ridge.people=n},get present(){return ridge.people??0},
+  job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
   get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.held??0):0,hauler()?.held??0)},
   // For the planner: can the truck do it, and how long is a trip?
@@ -228,6 +231,7 @@ export function createWorksite(opening=openStorage()){
   let left=dt*speeds[ridge.speed];
   if(!job)return homeward(left);
   if(job.paused)return false;
+  if(ridge.people===0&&!job.done&&!job.stopped)return homeward(left);
   gang=job.packers??gang;const strolling=!!gang?.walking;
   // They come and go while the operator does.
   if(strolling&&(gang.leaving||hand&&!hand.inside))gang.advance(job.done?dt:left);

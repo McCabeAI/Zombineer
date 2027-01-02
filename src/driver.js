@@ -105,7 +105,7 @@ export function driver(k,lod,frame=0){
  // Each work action uses five reusable poses. Keep -4..4 for the driver.
  const action=frame>=10?Math.floor(frame/10):0,t=(frame%10)/4;
  const stride=!action?frame/4:action===3||action===5?2*t-1:0,bob=.035*Math.abs(stride),sides=[-1,1];
- const bend=action===1?.63*(1-t):action===2?1-t:0;
+ const bend=action===1?.63*(1-t):action===2?1-t:action===8?.3+.45*t:0;
  // The whole body goes into an axe stroke: wound up and tall, then turned
  // through and down.
  const hip=.65+bob-.245*bend-(action===4?.05*t:0),back=-.14*bend,lean=.046+.54*bend+(action===4?.27*t-.09:0);

@@ -443,7 +443,7 @@ main:has(#terrain-hud:not([hidden],[data-phase=plan])) #ruler{bottom:calc(var(--
 }
 #work-open svg{width:25px}
 .testing #work-open,main:has(#route:not([hidden])) #work-open,body.working #work-open,#work[hidden],#work [hidden]{display:none}
-#terrain-hud:not([hidden]):not([data-phase=plan]) ~ #work-open{display:flex}
+body:not(.working) main:has(#terrain-hud[data-phase=work]:not([hidden])) #work-open{display:flex}
 #work{
  position:absolute;z-index:5;left:50%;transform:translateX(-50%);width:min(460px,100% - 16px);
  top:max(10px,env(safe-area-inset-top));bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;
