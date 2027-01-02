@@ -16,7 +16,7 @@ for(const tools of ['all','shovels','hands'])
 test('closing part way through with '+tools+' keeps every pound and the job finishes after reopening',async()=>{
  const disk=memory();let r=await open(disk);
  const p=plan(r,3,tools);r.begin(p);r.setSpeed(3);
- run(r,tools==='all'?.3:2);
+ run(r,tools==='all'?1:2);
  assert(r.job.moved>0&&!r.job.done);
  await r.settled();
  const moved=r.job.moved;
