@@ -95,8 +95,9 @@ function stamp(out,{w,h,data},sprite,x,y) {
   }
 }
 
+const tileId=(tx,tz,step,local)=>(local?'local/':'')+step+'/'+tx+'/'+tz
 function tile(tx,tz,step,local) {
-  const id=(local?'local/':'')+step+'/'+tx+'/'+tz
+  const id=tileId(tx,tz,step,local)
   if(tiles.has(id)) {
     const hit=tiles.get(id)
     tiles.delete(id);tiles.set(id,hit)
@@ -150,14 +151,16 @@ function tile(tx,tz,step,local) {
   return layer
 }
 
-export function paintCanopy(g,x0,x1,z0,z1,zoom) {
-  if(!(zoom>0&&Number.isFinite(zoom)))return
+// The tiles one view needs, each as [x, z, step, close up, its size].
+function needed(x0,x1,z0,z1,zoom) {
+  const list=[]
+  if(!(zoom>0&&Number.isFinite(zoom)))return list
   let step=2**Math.round(Math.log2(13/zoom)), span=N*step
   // A large display must fit in the tile pool even when a partial tile
   // appears on both edges. Use a coarser octave before eviction churn.
   const width=Math.min(x1,extent.east)-Math.max(x0,extent.west)
   const height=Math.min(z1,extent.south)-Math.max(z0,extent.north)
-  if(!(width>0&&height>0))return
+  if(!(width>0&&height>0))return list
   while((1+Math.ceil(width/span))*(1+Math.ceil(height/span))>LIMIT){
     step*=2
     span=N*step
@@ -166,8 +169,19 @@ export function paintCanopy(g,x0,x1,z0,z1,zoom) {
   const north=Math.floor(Math.max(z0,extent.north)/span)
   const east=Math.ceil(Math.min(x1,extent.east)/span)
   const south=Math.ceil(Math.min(z1,extent.south)/span)
-  for(let j=north;j<south;j++)for(let i=west;i<east;i++){
-    const layer=tile(i,j,step,zoom>=groundDetail)
+  for(let j=north;j<south;j++)for(let i=west;i<east;i++)list.push([i,j,step,zoom>=groundDetail,span])
+  return list
+}
+
+export function paintCanopy(g,x0,x1,z0,z1,zoom) {
+  for(const [i,j,step,local,span] of needed(x0,x1,z0,z1,zoom)){
+    const layer=tile(i,j,step,local)
     if(layer)g.drawImage(layer,i*span,j*span,span,span)
   }
+}
+// Makes one tile that view will need. False once they are all there.
+export function canopyAhead(x0,x1,z0,z1,zoom) {
+  const next=needed(x0,x1,z0,z1,zoom).find(([i,j,step,local])=>!tiles.has(tileId(i,j,step,local)))
+  if(next)tile(...next)
+  return !!next
 }
