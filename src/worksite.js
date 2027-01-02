@@ -62,7 +62,7 @@ export function createWorksite(opening=openStorage(),place=null){
  // Everything solid here that can move or be moved, at this moment. Rocks,
  // trees and parked vehicles are in scenery().
  function movers(){
-  const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
+  let n=0;const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
   if(k!==stillKey){stillKey=k;still=armAt(a)}
   const h=heapAt(heap.kg),list=[...rigged&&!site.away?still:[],...home?[...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)]:[]];
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
@@ -73,6 +73,8 @@ export function createWorksite(opening=openStorage(),place=null){
   for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   diggers().forEach((p,i)=>list.push(...person(p,'loader'+i)));
   if(!home&&actors.folk)list.push(...folk(actors.folk.now));
+  // Another crew at the next dig, or on its way home from it.
+  if(!home)for(const o of actors.digs)if(o!==site&&Math.hypot(o.x-x,o.z-z)<45)for(const p of o.parts)if(p.type==='driver'&&Math.hypot(p.x-x,p.z-z)<40){const u=p.x-x,v=p.z-z;list.push(...person({x:u,z:v,lift:soil.height(u,v)},'crew '+o.x+','+o.z+(n++)))}
   const p=actors.person;if(p&&actors.dig===site)list.push(...person({x:p.x-x,z:p.z-z,lift:p.lift},'player'));
   return list;
  }
