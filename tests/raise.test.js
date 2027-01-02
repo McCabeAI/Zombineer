@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createSoil} from '../src/soil.js';
 import {createWorksite} from '../src/worksite.js';
 import {createRidgeDozer} from '../src/ridge-dozer.js';
-import {planRaise,rehearse,spilled,startFill} from '../src/raise.js';
+import {planRaise,rehearse,spilled,startFill,strip as blades} from '../src/raise.js';
 import {missing} from '../src/dozer-plan.js';
 import {createHand} from '../src/crew-walk.js';
 import {paint} from '../src/earthwork.js';
@@ -42,12 +42,14 @@ test('the crew says so when there is not enough dirt, or nothing to do',()=>{
  assert.match(planRaise(createSoil(),new Map(),2).error,/Draw/);
 });
 
-test('the bulldozer gets every raise it can work on, and the excavator gets tall thin walls',()=>{
+test('whichever machine is really quicker gets the job, and one person does it',()=>{
  let soil=createSoil(),cells=patch();hole(soil,cells);
  let plan=think(soil,planRaise(soil,cells,0));
  assert.equal(plan.crew.name,'Bulldozer');assert.equal(plan.crew.workers,1);
  soil=createSoil();plan=think(soil,planRaise(soil,patch(),1));assert.equal(plan.crew.name,'Bulldozer');
- for(const ft of [1,3]){soil=createSoil();plan=think(soil,planRaise(soil,wall(),ft,null,'all',()=>false,ft>1));assert.equal(plan.crew.name,'Bulldozer',ft+' ft');assert.equal(plan.crew.workers,1)}
+ for(const ft of [1,2]){soil=createSoil();plan=think(soil,planRaise(soil,wall(),ft));assert.equal(plan.crew.name,'Bulldozer',ft+' ft');assert.equal(plan.crew.workers,1);assert.equal(plan.crew.touch,false,'no second machine')}
+  // Both are timed on a copy of the same ground.
+ soil=createSoil();plan=think(soil,planRaise(soil,patch(.6),3,null,'all',()=>false,true));assert.equal(plan.crew.name,'Bulldozer');assert(plan.options[1].minutes>=plan.crew.minutes-1);
  soil=createSoil();plan=think(soil,planRaise(soil,wall(),5,null,'all',()=>false,true));
  assert.equal(plan.crew.name,'Excavator','too thin and tall to drive on');assert.equal(plan.crew.workers,1);
 });
@@ -103,4 +105,11 @@ test('the operator walks round a pit when there is a way round',()=>{
  const hand=createHand(()=>soil);hand.out({x:-.5,z:2.6});hand.go({x:9.9,z:12.2});
  let low=0,t=0;for(;hand.walking&&t<60;t+=.05){hand.advance(.05);low=Math.min(low,hand.person.lift)}
  assert(t<20);assert(low>-.25,'went down '+low);
+});
+
+test('both machines take the dirt from where the player puts the marker',()=>{
+ const soil=createSoil(),c=new Map();paint(c,{x:-5.5,z:-1.5},{x:-5.5,z:1.5},.25);
+ const from={x:4.25,z:-3.75},p=planRaise(soil,c,2,from),near=q=>Math.hypot(q.x-from.x,q.z-from.z);
+ assert.equal(p.error,undefined);assert(near(p.source.pits[0])<.3);
+ const s=blades(soil,p);assert(near(s.pits[0])<1.5,JSON.stringify(s.pits[0]));assert(near(blades(soil,planRaise(soil,c,2)).pits[0])>6);
 });

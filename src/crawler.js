@@ -6,6 +6,7 @@ import {createPhysics,STEP} from './physics.js';
 import {vehicleSpeeds} from './vehicle-speeds.js';
 
 const mass=13500,gravity=9.81,top=vehicleSpeeds.bulldozer/3.6,turning=mass*3.3;
+const CLAW=.75; // grip of a track on an edge its shoes don't rest on
 const ORIGIN=.74; // the models turn about this height
 const sides=[-1,1];
 // Both ends of a track curve up, which is what lets it mount a slope.
@@ -33,7 +34,7 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
  const q=start.q??{x:0,y:Math.sin(start.yaw/2),z:0,w:Math.cos(start.yaw/2)};
  const body=physics.body({x:start.x,y:start.y??height(start.x,start.z)+ORIGIN+.02,z:start.z,q,mass,
   centre:{x:0,y:.18,z:0},inertia:{x:mass*3.4,y:mass*3.3,z:mass*1.45},
-  hulls:[{points:prism([-1.45,1.45],[[-2.42,.8],[-1.9,.33],[1.9,.33],[2.42,.8],[2.42,1.15],[-2.42,1.15]])},
+  hulls:[{points:prism([-1.45,1.45],[[-2.42,.8],[-1.9,.33],[1.9,.33],[2.42,.8],[2.42,1.15],[-2.42,1.15]]),slick:true},
    {points:prism([-1.05,1.05],[[-2.2,1],[1.6,1],[1.6,2.2],[-.2,2.9],[-2.2,2.9]])},
    {points:prism([-1.78,1.78],[[2.05,.1],[2.74,.1],[2.05,1.3],[2.74,1.3]]),above:true}]});
  const pose={x:start.x,z:start.z,yaw:0,pitch:0,roll:0,lift:0,pivot:ORIGIN,speed:0,slip:0,load:0,tilt:0,stuck:false,blocked:false,heavy:false,tipped:false};
@@ -48,7 +49,11 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
   if(!forward&&Math.cos(a)<-.75)reverse=true;
  }
  // Back straight out the way the machine points, whatever the slope.
- function backup(d=5){order({x:pose.x-d*Math.sin(pose.yaw),z:pose.z-d*Math.cos(pose.yaw)},true)}
+ // If backing is what got it stuck, the way out is forward.
+ function backup(d=5){
+  const out=pose.stuck&&reverse,k=out?-d:d;
+  order({x:pose.x-k*Math.sin(pose.yaw),z:pose.z-k*Math.cos(pose.yaw)},!out,out);
+ }
 
  // Is the leading edge up against something solid, rather than the ground?
  function against(){
@@ -117,7 +122,12 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
   const ease=-turning*4,nod=(w.x-spin*up[0])*ease,lean=(w.y-spin*up[1])*ease,sway=(w.z-spin*up[2])*ease;
   body.addTorque({x:nod,y:lean,z:sway},false);
   let slip=0;
-  if(weight){
+  // Astride an edge, the belly carries weight that the shoes can't feel. The
+  // tracks still run along that edge and claw at it, or the machine would hang
+  // there for good. Falling free, nothing is carried and nothing grips.
+  const belly=Math.abs(v.y)<.5&&pose.tilt<.9&&physics.touching(body)?clamp(mass*gravity-weight,0,mass*gravity):0;
+  if(weight||belly){
+   mx+=belly*up[0];my+=belly*up[1];mz+=belly*up[2];grip+=CLAW*belly;weight+=belly;
    const k=1/Math.hypot(mx,my,mz),n=[mx*k,my*k,mz*k];
    const flat=a=>{const d=dot(a,n),q=[a[0]-d*n[0],a[1]-d*n[1],a[2]-d*n[2]],l=1/(Math.hypot(...q)||1);return q.map(u=>u*l)};
    const fore=flat(ahead),across=flat(right),held=Math.min(1,weight/(mass*gravity*.6));
@@ -133,7 +143,7 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
    // Weight is held at the shoes, so a steep enough bank can tip it.
    const q=(a,b,m)=>({x:(fore[0]*a+across[0]*b)*m,y:(fore[1]*a+across[1]*b)*m,z:(fore[2]*a+across[2]*b)*m});
    body.addForce(q(pull*held*got,side*held*got,mass),false);
-   for(const f of feelers)if(f.N)body.addForceAtPoint(q(hold*got,keep*got,mass*f.N/weight),{x:f.px,y:f.py,z:f.pz},false);
+   if(weight>belly)for(const f of feelers)if(f.N)body.addForceAtPoint(q(hold*got,keep*got,mass*f.N/weight),{x:f.px,y:f.py,z:f.pz},false);
    const twist=turning*clamp((want.turn-spin)*14,-3.2,3.2)*held;
    body.addTorque({x:up[0]*twist,y:up[1]*twist,z:up[2]*twist},false);
   }

@@ -22,9 +22,9 @@ test('packing turns loose dirt into firm ground without changing its weight',()=
 test('a steep wall reaches its height, stands steeper than loose dirt and weighs what was dug',()=>{
  for(const ft of [1,3,5]){
   const s=createSoil(),p=plan(s,ft);assert.equal(p.error,undefined);
-  const job=startFill(s,p);let crew=0;
-  for(let n=0;!job.done&&n<90000;n++){job.advance(.1);crew=Math.max(crew,job.helpers?.length??0)}
-  assert(job.done);assert.equal(job.note,'');assert.equal(crew,0,'the bucket does the packing');
+  const job=startFill(s,p);
+  for(let n=0;!job.done&&n<90000;n++){job.advance(.1)}
+  assert(job.done);assert.equal(job.note,'');assert(!job.packers,'the bucket does the packing');
   near(s.looseKg-s.dugKg,0,.01);assert(missing(s,p)<p.kg*.04,ft+' ft is short');
   const at=x=>s.height(x,0),high=Math.max(...p.points.map(q=>s.height(q.x,q.z)));
   near(high,ft*.3048,.07);

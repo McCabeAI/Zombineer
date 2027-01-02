@@ -37,9 +37,22 @@ export const missing=(soil,plan)=>plan.steep?plan.points.reduce((kg,p)=>kg+Math.
 
 // Dirt goes up in thin layers, and the machine drives over each one before the
 // next goes on. `plan.lift` is how high the layer being laid comes.
-export const LIFT=.25;
-const goal=(plan,p)=>Math.min(p.top??plan.level,plan.lift??99);
-export const drawn=plan=>plan.drawn??=plan.points.filter(p=>!p.foot);
+export const LIFT=.31,layer=top=>top/Math.ceil(top/LIFT-.01);
+export const goal=(plan,p)=>Math.min(p.top??plan.level,plan.lift??99);
+// Loose sides slip, so where they may slope the top is laid a little wide.
+export const drawn=plan=>{
+ if(plan.drawn)return plan.drawn;
+ const marks=plan.points.filter(p=>!p.foot);
+ if(plan.lift&&!plan.steep){
+  const seen=new Set([...plan.points,...plan.cuts??[]].map(p=>p.x+','+p.z));
+  for(const p of [...marks])for(const [u,v] of around){
+   const x=p.x+u,z=p.z+v,k=x+','+z,r=Math.hypot(x,z);if(seen.has(k)||r<2.95||r>8.6)continue;
+   seen.add(k);marks.push({x,z,top:p.top,extra:true});
+  }
+ }
+ return plan.drawn=marks;
+};
+const around=[];for(let u=-.5;u<=.5;u+=.25)for(let v=-.5;v<=.5;v+=.25)if((u||v)&&Math.hypot(u,v)<=.3)around.push([u,v]);
 export const lacking=(soil,plan)=>drawn(plan).reduce((kg,p)=>kg+Math.max(0,goal(plan,p)-soil.height(p.x,p.z))*area*loose,0);
 
 // Soil that may be taken at a node of the source: a pile down to the original
@@ -58,7 +71,8 @@ export function bowls({pits,ok},step=.25){
   for(let j=Math.ceil((z-r)/step);j<=(z+r)/step;j++)for(let i=Math.ceil((x-r)/step);i<=(x+r)/step;i++){
    const p={x:i*step,z:j*step},d=r-Math.hypot(p.x-x,p.z-z),k=key(p.x,p.z);
    if(d<=0||!ok(p))continue;
-   const low=-Math.min(depth,side*d),was=nodes.get(k);
+   const far=Math.hypot(p.x,p.z),rim=depth>1.01?9:Math.max(.12,Math.min(.45*(8.4-far),.6*(far-2.95)));
+   const low=-Math.min(depth,side*d,rim),was=nodes.get(k);
    if(!was)nodes.set(k,{...p,low});else was.low=Math.min(was.low,low);
   }
  return [...nodes.values()];
@@ -79,6 +93,7 @@ function floorAt(level,pit,x,z,toShape){
  return Math.max(low??0,ramp,low===undefined?Math.min(0,level):-9);
 }
 const key=(x,z)=>Math.round(x*4)+Math.round(z*4)*1000;
+const coarse=[-1.5,-.75,0,.75,1.5];
 const across=[-1.6,-1.2,-.8,-.4,0,.4,.8,1.2,1.6];
 
 export function nextPass(soil,plan,at,site,avoid=[]){
@@ -89,7 +104,7 @@ export function nextPass(soil,plan,at,site,avoid=[]){
  for(let k=0;k<32;k++){
   const yaw=k*Math.PI/16-Math.PI,s=Math.sin(yaw),c=Math.cos(yaw);
   // One ramp is enough. Keep coming from the side it is on.
-  if(plan.side!==undefined&&!plan.lift&&Math.cos(yaw-plan.side)<.9)continue;
+  if(plan.side!==undefined&&(!plan.lift||plan.lift>(plan.one??9))&&Math.cos(yaw-plan.side)<(plan.lift?.6:.9))continue;
   const put=p=>({kg:p.kg,s:p.x*s+p.z*c,l:p.x*c-p.z*s}),N=need.map(put),M=marks.map(p=>({s:p.x*s+p.z*c,l:p.x*c-p.z*s,t:goal(plan,p)}));
   let min=Infinity,max=-Infinity;for(const p of N){min=Math.min(min,p.l);max=Math.max(max,p.l)}
   for(let o=min-.9;o<=max+.9;o+=.45){
@@ -103,7 +118,7 @@ export function nextPass(soil,plan,at,site,avoid=[]){
    let have=0,from=null,part=null,got=0;
    for(let d=m0-.3;d>m0-13;d-=.25){
     let row=0,wall=false;
-    for(const l of across){
+    for(const l of coarse){
      const x=d*s+(o+l)*c,z=d*c-(o+l)*s,h=soil.height(x,z),low=floorAt(foot,pit,x,z,m0-d);
      if(h<=low+.02)continue;
      // Somebody's finished wall or pile isn't ours to take.
@@ -111,7 +126,7 @@ export function nextPass(soil,plan,at,site,avoid=[]){
      row+=h>.06?(h-Math.max(0,low))*loose:Math.min(slice,h-low)*native;
     }
     if(wall)break;
-    row*=.25*.4;
+    row*=.25*.72;
     if(row<2)continue;
     have+=row;from=d;
     if(have<=full){part=d;got=have}
@@ -137,6 +152,85 @@ export function nextPass(soil,plan,at,site,avoid=[]){
  }
  return null;
 }
+// A last run over the top with the blade at the finished height takes the high
+// spots off and drops them in the low ones. The blade is level from side to
+// side, so on a slope it only runs straight up or down.
+// With `layer` it spreads what the excavator has just put down instead.
+export function gradePass(soil,plan,at,site,avoid=[],layer=false){
+ const marks=(layer?drawn(plan):plan.points.filter(p=>!p.foot)).map(p=>({x:p.x,z:p.z,top:layer?goal(plan,p):p.top??plan.level})),tops=new Map(marks.map(p=>[key(p.x,p.z),p.top])),found=[];
+ const pit=new Map(plan.source.nodes.map(p=>[key(p.x,p.z),p.low]));
+ for(let k=0;k<32;k++){
+  const yaw=k*Math.PI/16-Math.PI,s=Math.sin(yaw),c=Math.cos(yaw),P=marks.map(p=>({s:p.x*s+p.z*c,l:p.x*c-p.z*s,t:p.top,h:soil.height(p.x,p.z)}));
+  let min=Infinity,max=-Infinity;for(const p of P){min=Math.min(min,p.l);max=Math.max(max,p.l)}
+  for(let o=min;o<=max;o+=.4){
+   const rows=new Map();let m0=Infinity,last=-Infinity,over=0,tilt=0;
+   for(const p of P)if(Math.abs(p.l-o)<1.75){m0=Math.min(m0,p.s);last=Math.max(last,p.s);over+=Math.max(0,p.h-p.t-.05)*area*loose;const r=Math.round(p.s*4),q=rows.get(r);if(q){q[0]=Math.min(q[0],p.t);q[1]=Math.max(q[1],p.t)}else rows.set(r,[p.t,p.t])}
+   if(over<(layer?500:120))continue;
+   for(const [a,b] of rows.values())tilt+=b-a;if(tilt/rows.size>.12)continue;
+   let foot=0,n=0;for(const p of P)if(Math.abs(p.l-o)<1.75&&p.s<m0+.4){foot+=p.t;n++}
+   const begin=m0-.6,end=last+.6,sx=begin*s+o*c-BLADE.face*s,sz=begin*c-o*s-BLADE.face*c;
+   found.push({yaw,o,begin,end,m0,foot:foot/n,have:over,want:over,start:{x:sx,z:sz},length:end-begin,[layer?'spread':'grade']:true,score:over/((end-begin)/2+Math.hypot(sx-at.x,sz-at.z)/1.9+6)});
+  }
+ }
+ found.sort((a,b)=>b.score-a.score);
+ for(const f of found.slice(0,200)){
+  if(avoid.some(a=>Math.hypot(a.start.x-f.start.x,a.start.z-f.start.z)<.6&&Math.cos(a.yaw-f.yaw)>.97))continue;
+  if(!turning(f.start,site.blocks)||!laneClear(f.start.x,f.start.z,f.yaw,f.length,site)||!level(soil,f.start,f.yaw))continue;
+  return guide(soil,tops,pit,f);
+ }
+ return null;
+}
+// Once the shape stands, the operator cleans up round it: what spilled off the
+// blade is pushed along the foot of the work and back into the strip it came
+// from, with the blade held at the original ground. That fills the strip
+// again and leaves it graded.
+function strewn(soil,plan){
+ const keep=new Set(plan.points.filter(p=>(p.top??plan.level)>.05).map(p=>key(p.x,p.z))),was=new Map((plan.was??[]).map(p=>[key(p.x,p.z),p.top]));
+ const near=plan.steep&&!plan.easy?null:plan.points,sides=near&&new Map();
+ if(near){const n=Math.ceil(Math.max(0,plan.level)/RAMP/.25);for(const p of near)for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){const t=(p.top??plan.level)-RAMP*.25*Math.hypot(i,j),k=key(p.x+i*.25,p.z+j*.25);if(t>.1&&!(sides.get(k)>=t))sides.set(k,t)}}
+ const extra=(x,z)=>{
+  const h=soil.height(x,z);if(h<.05)return h;
+  // Loose sides may run out as gently as the way up. The blade stays off them.
+  let top=Math.max(0,was.get(key(Math.round(x*4)/4,Math.round(z*4)/4))??0);
+  if(near){top=Math.max(top,sides.get(key(x,z))??0);if(top>.1)return h>top+.35?h-top:-99}
+  return Math.max(0,h-top);
+ };
+ const grid=new Map();for(let x=-9.25;x<=9.25;x+=.25)for(let z=-9.25;z<=9.25;z+=.25)if(Math.hypot(x,z)<9.3)grid.set(key(x,z),keep.has(key(x,z))||was.get(key(x,z))>.05?-99:extra(x,z));
+ return grid;
+}
+export const spilled=(soil,plan)=>{let kg=0;for(const h of strewn(soil,plan).values())if(h>.05)kg+=h*area*loose;return kg};
+export function sweepPass(soil,plan,at,site,avoid=[]){
+ const grid=strewn(soil,plan),found=[];
+ for(let k=0;k<32;k++){
+  const yaw=k*Math.PI/16-Math.PI,s=Math.sin(yaw),c=Math.cos(yaw);
+  for(let o=-8;o<=8;o+=.4){
+   let kg=0,hole=0,begin=null,best=null;
+   for(let d=-9.5;d<=9.5;d+=.25){
+    let row=0,low=0,wall=false;
+    for(const l of across){
+     const h=grid.get(key(d*s+(o+l)*c,d*c-(o+l)*s))??0;if(h===-99){wall=true;break}
+     if(h>.04)row+=h*.1*loose;else if(h<-.05)low-=h*.1*loose;
+    }
+    if(wall){kg=hole=0;begin=null;continue}
+    if(row>6){begin??=d;kg+=row}
+    if(begin===null)continue;
+    hole+=low;
+    if(hole>=Math.min(kg,full)*.9&&kg>200&&(!best||Math.min(kg,full)/(d-begin+14)>best.rate))best={rate:Math.min(kg,full)/(d-begin+14),begin,end:d+.3,kg};
+   }
+   if(!best)continue;
+   const b=best.begin-.5,sx=b*s+o*c-BLADE.face*s,sz=b*c-o*s-BLADE.face*c,turn=Math.abs(Math.atan2(Math.sin(yaw-at.yaw),Math.cos(yaw-at.yaw)));
+   found.push({yaw,o,begin:b,end:best.end,m0:b,have:best.kg,want:best.kg,start:{x:sx,z:sz},length:best.end-b,sweep:true,
+    score:Math.min(best.kg,full)/((best.end-b)/2+Math.hypot(sx-at.x,sz-at.z)/1.9+turn*1.1+3)});
+  }
+ }
+ found.sort((a,b)=>b.score-a.score);
+ for(const f of found.slice(0,200)){
+  if(avoid.some(a=>Math.hypot(a.start.x-f.start.x,a.start.z-f.start.z)<.7&&Math.cos(a.yaw-f.yaw)>.97))continue;
+  if(!turning(f.start,site.blocks)||!laneClear(f.start.x,f.start.z,f.yaw,f.length,site)||!level(soil,f.start,f.yaw))continue;
+  return {...f,edge:()=>0,along:(x,z)=>x*Math.sin(f.yaw)+z*Math.cos(f.yaw)};
+ }
+ return null;
+}
 // Somewhere the machine can sit without falling in or perching on a heap.
 export function level(soil,p,yaw,most=.45){
  const s=Math.sin(yaw),c=Math.cos(yaw);let low=9,high=-9;
@@ -156,8 +250,11 @@ function guide(soil,tops,pit,f){
    let t=0,k=0;for(const l of across){const h=tops.get(key(Math.round((d*s+(f.o+l)*c)*4)/4,Math.round((d*c-(f.o+l)*s)*4)/4));if(h!==undefined){t+=h;k++}}
    line.push(k?t/k:line.at(-1)??f.foot);continue;
   }
-  let h=0,low=0;
-  for(const l of across){const x=d*s+(f.o+l)*c,z=d*c-(f.o+l)*s;h+=soil.height(x,z)/9;low+=floorAt(f.foot,pit,x,z,f.m0-d)/9}
+  // The blade is one straight edge, so neither corner may leave a step the
+  // tracks can't climb backing out.
+  let h=0,low=0,most=-9;
+  for(const l of across){const x=d*s+(f.o+l)*c,z=d*c-(f.o+l)*s;h+=soil.height(x,z)/9;const v=floorAt(f.foot,pit,x,z,f.m0-d);low+=v/9;most=Math.max(most,v)}
+  low=Math.max(low,most-.28);
   line.push(Math.max(low,h>.06?0:h-slice));
  }
  const edge=(x,z)=>{
