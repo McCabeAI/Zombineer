@@ -19,7 +19,7 @@ import {clash,vehicle} from './solids.js';
 import {live,changeAt} from './lay.js';
 import {sites} from './sites.js';
 import {roughGround} from './rough-ground.js';
-import {roughRide} from './rough-ride.js';
+import {roughRide,slides} from './rough-ride.js';
 import {vehicleNames} from './vehicle-speeds.js';
 
 const {west,east,north,south}=driveBounds;
@@ -74,7 +74,7 @@ export function drivingTest(view,camera,invalidate){
  const taxi=cars.find(p=>p.type==='taxi'&&canRun(p));
  let saved,phase,chosen,walk,ride,following=false,goal,notice,dirty=false;
  const effects=skidEffects();
- let level=0,steps=[],wreck,car,settling=false,waited=0;
+ let level=0,steps=[],wreck,car,settling=false,waited=0,room;
  // Each visible actor has its own native control. Its identity survives a
  // touch without having to infer what was tapped from the camera on release.
  function target(label,activate){
@@ -168,7 +168,7 @@ export function drivingTest(view,camera,invalidate){
   speedPanel();
  }
  function set(next,note=''){
-  phase=next;notice=note;dirty=true;status();placeTargets(view());
+  phase=next;notice=note;dirty=true;actors.rolling=phase==='driving'||phase==='impact'?chosen:null;status();placeTargets(view());
  }
  function selectSurvivor(){
   if(phase==='person'&&actors.person)set('car',ready(taxi)?'Survivor selected · Tap the green check':'');
@@ -179,7 +179,7 @@ export function drivingTest(view,camera,invalidate){
  const survey=()=>sites.load({x:(west+east)/2,z:(north+south)/2},310)?.then(()=>invalidate());
  const home=()=>({x:taxi.x,z:taxi.z+1,zoom:Math.min(26,view().w/18,view().h/19)});
  function reset(){
-  effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=car=null;settling=false;survey();
+  effects.reset();actors.moved.clear();actors.rolling=null;walk=ride=chosen=goal=wreck=car=null;settling=false;survey();
   actors.person={x:taxi.x-1.9,z:taxi.z+4.5,yaw:.4,step:0};
   following=false;
   invalidate();camera().frame(home());set('person');
@@ -219,7 +219,7 @@ export function drivingTest(view,camera,invalidate){
   for(const [,button] of handles)button.hidden=true;
   section.hidden=true;
   document.querySelector('main').classList.remove('testing');
-  actors.person=null;effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=car=null;settling=false;
+  actors.person=null;effects.reset();actors.moved.clear();actors.rolling=null;walk=ride=chosen=goal=wreck=car=null;settling=false;
   invalidate();camera().frame(saved.cam,saved.w===view().w&&saved.h===view().h?saved.name:null);
  };
  el('reset-drive').onclick=reset;
@@ -283,6 +283,11 @@ export function drivingTest(view,camera,invalidate){
   if(!route){goal=null;return set('destination','No clear route. Try a different spot.')}
   goal.near=dist(route.points.at(-1),goal)>.6;
   const start={x:from.x,z:from.z,yaw:from.yaw};
+  // Where a wreck may slide to without ending up in something or somebody.
+  room=(x,z)=>{
+   if(route.clear&&!route.clear(x,z))return false;
+   const crowd=standing(start);return !crowd.length||!clash(shape(chosen,{...start,x,z}),crowd);
+  };
   for(const k of ['lift','pitch','roll','pivot'])if(from[k]!==undefined)start[k]=from[k];
   car=roughRide(start,chosen.type,ground,car?.firm);waited=0;settling=false;
   actors.moved.set(chosen,start);invalidate();
@@ -333,6 +338,20 @@ export function drivingTest(view,camera,invalidate){
   }
   return true;
  }
+ // A car left where the crew then digs or piles goes up or down with the ground.
+ const rests=new Map();
+ function rest(dt){
+  let any=false;
+  for(const c of rests.keys())if(!actors.moved.has(c))rests.delete(c);
+  for(const [c,p] of actors.moved){
+   if(c===actors.rolling||c===chosen&&settling){rests.delete(c);continue}
+   const now=sites.version+live.filter(l=>Math.abs(l.x-p.x)<14&&Math.abs(l.z-p.z)<14).map(l=>','+l.soil.revision).join('');let r=rests.get(c);
+   if(!r)rests.set(c,r={now,ride:null,busy:false});
+   if(r.now!==now){r.now=now;r.ride??=roughRide(p,c.type,ground);r.busy=true}
+   if(r.busy){r.busy=r.ride.settle(dt,()=>false);any=true}
+  }
+  return any;
+ }
  function tick(dt){
   if(trial)return trial.tick(dt);
   const changed=dirty||!!walk||phase==='driving'||phase==='impact'||settling;
@@ -347,14 +366,15 @@ export function drivingTest(view,camera,invalidate){
    if(car.advance(ride,dt,inWay)){
     level=0;settling=true;
     if(ride.crashed){
-     // A bank stops a sliding wreck like a wall does.
-     const {pose:p,impact}=ride,{clear=()=>true}=impact;
-     goal=null;wreck=wreckMotion(p,{...impact,clear:(x,z)=>clear(x,z)&&rise(x,z)-rise(p.x,p.z)<.35});
+     // A bank stops a sliding wreck like a wall does, and so does whoever
+     // is at work beside it.
+     const {pose:p,impact}=ride,open=slides(p,chosen.type,ground);
+     goal=null;wreck=wreckMotion(p,{...impact,clear:(x,z)=>room(x,z)&&open(x,z),turns:yaw=>{const crowd=standing(p);return !crowd.length||!clash(shape(chosen,{...p,yaw}),crowd)||!!clash(shape(chosen,p),crowd)}});
      set('impact');
     }else if(car.state==='hit'||car.state==='tipped'){
      goal=null;ride.pose.crashed=true;wreck={kind:car.state==='hit'?'Hit the bank':'Tipped over'};
      set('crashed');
-    }else if(car.state==='stuck'){goal=null;set('stuck')}
+    }else if(car.state==='stuck'){goal=null;set('stuck',ride.reverse?'It can’t back out of here. Tow it out':'')}
     else set('arrived');
    }
    else{
@@ -366,11 +386,11 @@ export function drivingTest(view,camera,invalidate){
   }
   if(phase==='impact'){
    if(wreck.advance(dt)){
-    if(!ride.impact.launch){car=roughRide(ride.pose,chosen.type,ground);settling=true}
+    car=roughRide(ride.pose,chosen.type,ground);settling=true;
     set('crashed');
    }
    else status();
-  }else if(settling&&phase!=='driving')settling=!!car?.settle(dt);
+  }else if(settling&&phase!=='driving')settling=!!car?.settle(dt,room);
   if(following&&changed){
    const p=actors.person??pose(chosen),{cam,w,h}=view();
    let zoom=cam.zoom;
@@ -380,7 +400,8 @@ export function drivingTest(view,camera,invalidate){
    }
    camera().follow({x:p.x,z:p.z,zoom});
   }
-  return effects.step(moving?ride.pose:null,dt)||changed;
+  const sank=rest(dt);
+  return effects.step(moving?ride.pose:null,dt)||sank||changed;
  }
  function bound(cam,w,h){
   if(trial)return trial.bound(cam,w,h);

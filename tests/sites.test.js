@@ -150,3 +150,18 @@ test('after a dig by the river nobody waits in the water',async()=>{
   for(const p of sites.crew.site.parts)assert(waterLevel(p.x,p.z)-land(p.x,p.z)<.1||shore(p.x,p.z).d>0,'in the river at '+p.x.toFixed(1)+','+p.z.toFixed(1)+' from '+x);
  }
 });
+
+test('a crew works round a car somebody has left there, before the plan or after it, and still finishes',async t=>{
+ const {actors}=await import('../src/driver.js'),{fleet}=await import('../src/fleet.js'),{vehicle,clash}=await import('../src/solids.js');
+ const car=fleet.vehicles.find(p=>p.type==='taxi'),at={x:39095.3,z:-7075.4},spot={x:at.x+3.5,z:at.z,yaw:.3};t.after(()=>actors.moved.clear());
+ for(const late of [false,true]){
+  actors.moved.clear();const sites=await open();if(!late)actors.moved.set(car,spot);
+  const all=marks(8,6,-.8),{soil,...mid}=sites.sketch(at);for(const [k,p] of all)if(soil.shut(at.x+p.x-mid.x,at.z+p.z-mid.z))all.delete(k);
+  assert.equal(all.size<221,!late);
+  sites.begin({stations:sites.survey(all,at,{tools:'shovels'}),options:{tools:'shovels'}});await later(100);let worst=0;
+  const touch=()=>Math.max(0,...sites.list.map(s=>clash(vehicle('taxi',{x:spot.x-s.x,z:spot.z-s.z,yaw:spot.yaw},'car').map(b=>({...b,lo:-9,hi:9})),s.space.movers().filter(p=>p.who))?.depth??0));
+  const took=await work(sites,900,now=>{if(late&&now>30&&!actors.moved.size&&!touch())actors.moved.set(car,spot);if(actors.moved.size)worst=Math.max(worst,touch())});
+  assert(!sites.project,'not finished after '+took);assert(worst<.05,'somebody is '+worst+' m into the car');assert(sites.change(at.x,at.z)<-.7);
+  if(!late)assert(abs(sites.change(spot.x,spot.z))<.01);
+ }
+});

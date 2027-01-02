@@ -24,7 +24,7 @@ import {landmarkModels,shadows} from './landmarks.js';
 import {extras,scenery} from './scenery.js';
 import {regionChunk} from './wilds.js';
 import {painter,townAhead} from './terrain.js';
-import {canopyAhead} from './canopy.js';
+import {canopyAhead,treesIn,grown} from './canopy.js';
 import {reliefCanvas} from './relief.js';
 import {createHillshade} from './hillshade.js';
 import {createDugMap} from './dug-map.js';
@@ -46,7 +46,7 @@ export function canvasWorld(canvas){
  const flush=g=>g.getImageData(0,0,1,1);
  // How long a sharp picture takes here, in ms. Quick devices get one at once.
  let cost=60,job=null,stale=false;const QUICK=18,SLICE=9;
- const chunks=new ChunkCache(540,regionChunk),cache=new Map(),modelCache=new Map();
+ const chunks=new ChunkCache(1600,regionChunk),cache=new Map(),modelCache=new Map();
  let hits=[],moving=false,wasMoving=false,foreground=[],hadActors=false;
  let moved=true,dims,base,dpr,count=0,repaint=true,bare=true,dynamic=[];
  const {max,min,abs,sqrt}=Math;
@@ -88,7 +88,7 @@ export function canvasWorld(canvas){
  // need, so that it is there when somebody zooms or moves.
  const hills=createHillshade(sheet),dug=createDugMap(sheet);let dugSeen=0,dugAt=0;
  const missing=new Map(),soon=[],clock=()=>performance.now();
- let plan=null,outlook=null,started=false,canopies=[],slopes=[],town=null;
+ let plan=null,outlook=null,started=false,canopies=[],slopes=[],town=null,woods=null;
  const spriteId=(type,v,a,small)=>type+':'+v+':'+(small===2?2:small?1:0)+':'+a+':0';
  function picture(type,v,a,small){
    const id=spriteId(type,v,a,small);
@@ -99,13 +99,13 @@ export function canvasWorld(canvas){
  }
  // Before a view is drawn, make what it has most of and has nothing to show
  // for, within a limit. A wood is never bare for want of a few trees.
- function stock(v,ms){
+ function stock(list,ms){
    const until=clock()+ms,wants=new Map();
-   collect(v,moving,(p,wild,yaw,small)=>{
+   for(const [p,,yaw,small] of list){
      const q=[p.type,p.visual??p.variant,yaw,small],id=spriteId(...q),w=wants.get(id);
      if(w)w.n++;else wants.set(id,{q,n:1});
-   });
-   const bare=[...wants].filter(([id,{q}])=>!cache.has(id)&&(ms===Infinity||![2,true,false].some(s=>cache.has(spriteId(q[0],q[1],q[2],s)))));
+   }
+   const bare=[...wants].filter(([id,{q}])=>!cache.has(id)&&![2,true,false].some(s=>cache.has(spriteId(q[0],q[1],q[2],s))));
    for(const [,{q}] of bare.sort((a,b)=>b[1].n-a[1].n)){if(clock()>until)break;get(...q)}
  }
  const turned=(type,yaw)=>{const bins=type==='driver'?24:96;return ((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins};
@@ -120,7 +120,9 @@ export function canvasWorld(canvas){
    if(cachePixels>14000000)return;
    const v=reach({...cam,zoom},w,h),wants=new Map();
    slopes.push(v);town=v;
-   if(v.far)canopies.push([v.x0,v.x1,v.z0,v.z1,zoom]);
+   // Out to where the real trees begin.
+   const wide=reach({...cam,zoom:zoom*.45},w,h);if(v.real>0)woods=squares(wide.real>0?wide:v);
+   if(v.far&&v.symbols)canopies.push([v.x0,v.x1,v.z0,v.z1,zoom]);
    if(zoom>=.13)collect(v,false,(p,wild,yaw,small)=>{const q=[p.type,p.visual??p.variant,yaw,small];wants.set(spriteId(...q),q)});
    // People and vehicles first, as they are turned now.
    if(zoom>=.85)eachActor((pose,type,variant,footprint)=>{
@@ -142,6 +144,7 @@ export function canvasWorld(canvas){
      return;
    }
    while(slopes.length&&hills.ahead(slopes[0],until))slopes.shift();
+   while(woods&&clock()<until){const {done,value}=woods.next();if(done)woods=null;else if(!chunks.items.has(value.join()))chunks.get(...value)}
    while(soon.length&&clock()<until)get(...soon.shift());
    if(!soon.length&&town&&!townAhead(town,until))town=null;
    while(!soon.length&&canopies.length&&clock()<until)if(!canopyAhead(...canopies[0]))canopies.shift();
@@ -191,11 +194,14 @@ export function canvasWorld(canvas){
  // The ground a view covers, with the margin it is painted with.
  function reach(cam,w,h){
   const {zoom:s}=cam,rise=pitchAt(s);
-  return {s,x0:cam.x-w/(2*s),x1:cam.x+w/(2*s),z0:cam.z-h/(2*s*rise),z1:cam.z+h/(2*s*rise),far:w/s>510||h/s>394};
+  return {s,x0:cam.x-w/(2*s),x1:cam.x+w/(2*s),z0:cam.z-h/(2*s*rise),z1:cam.z+h/(2*s*rise),far:w/s>510||h/s>394,...treesIn(min(510*s/w,394*s/h))};
+ }
+ function* squares({x0,x1,z0,z1}){
+  for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)yield [i,j];
  }
  // Everything that stands in a view, with how it will be drawn.
- function collect({s,x0,x1,z0,z1,far},moving,use){
-  const local=!far&&(!moving||s>5),close=s>=11;
+ function collect({s,x0,x1,z0,z1,real},moving,use,until=Infinity){
+  const local=real>0,close=s>=11;
   function push(p,wild=false){
     const {x,z,type}=p;
     if(p.unlisted&&s<groundDetail)return;
@@ -205,26 +211,28 @@ export function canvasWorld(canvas){
     if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;
     if(wild&&s<3.4&&(type==='bush'||type==='rock'))return;
     if(wild&&s<5&&x<x0-3)return;
+    const part=wild?grown(x,z,real):1;if(!part||wild&&simulatedWild(p))return;
     const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
     const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
-    use(p,wild,yaw,simple?2:!close);
+    use(p,wild,yaw,simple?2:!close,part);
   }
   for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
   for(const p of actors.standing)push(p);
-  if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
-   for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
-    for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
+  // In a hurry, woods nobody has been near yet come a moment later.
+  if(local)for(const [i,j] of squares({x0,x1,z0,z1}))if(until===Infinity||chunks.items.has(i+','+j)||clock()<until)
+   for(const p of chunks.get(i,j))push(p,true);
  }
  // Paint the map for a view. Everything is as it should be in a sharp one. A
  // `quick` one makes do with what there is, and the rest comes later.
  function* compose(easel,cam,dpr,moving,quick){
   const {c:board,g,ground}=easel,w=board.width/dpr,h=board.height/dpr;
-  const v=reach(cam,w,h),{s,x0,x1,z0,z1,far}=v,rise=pitchAt(s),dynamic=[];
+  const v=reach(cam,w,h),{s,x0,x1,z0,z1,far,symbols}=v,rise=pitchAt(s),dynamic=[];
   const items=[],close=s>=11,wants=[],scene={easel,cam,w,h,dpr,dynamic,items};
   missing.clear();
   if(!quick){
    // Everything it takes comes first, so that it is painted only once.
    while(!hills.ahead(v,clock()+3))yield;
+   if(v.real>0)for(const [i,j] of squares(v))if(!chunks.items.has(i+','+j)){chunks.get(i,j);yield}
    if(s>=.13){
     const all=new Map();
     collect(v,moving,(p,wild,yaw,small)=>{const q=[p.type,p.visual??p.variant,yaw,small],id=spriteId(...q);if(!cache.has(id))all.set(id,q)});
@@ -235,17 +243,17 @@ export function canvasWorld(canvas){
   if(!easel.free)board.width=board.width;
   easel.free=false;
   g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
-  if(quick)for(const _ of ground.steps({x0,x1,z0,z1},s,far,3));
-  else for(const _ of ground.steps({x0,x1,z0,z1},s,far)){flush(g);yield}
+  if(quick)for(const _ of ground.steps({x0,x1,z0,z1},s,far&&symbols,3));
+  else for(const _ of ground.steps({x0,x1,z0,z1},s,far&&symbols)){flush(g);yield}
   hills.draw(g,v,quick?2:5);scene.dugSeen=dug.version;dug.draw(g,v);
   if(!quick){flush(g);yield}
   if(s<.13){easel.free=true;return scene}
-  if(quick)stock(v,6);
-  collect(v,moving,(p,wild,yaw,small)=>wants.push([p,wild,yaw,small]));
+  collect(v,moving,(...want)=>wants.push(want),quick?clock()+3:Infinity);
+  if(quick)stock(wants,6);
   for(let n=0;n<wants.length;n++){
     if(!quick&&n%120===119){flush(g);yield}
-    const [p,wild,yaw,small]=wants[n];
-    const {x,z,type}=p,size=type==='pebble'?.29*p.scale:p.scale;
+    const [p,wild,yaw,small,part]=wants[n];
+    const {x,z,type}=p,size=(type==='pebble'?.29*p.scale:p.scale)*part;
     const sprite=(quick?picture:get)(type,p.visual??p.variant,yaw,small);
     if(!sprite)continue;
     const shadowSize=sizes[type]??shadows[type]??crewShadow[type];
@@ -255,7 +263,7 @@ export function canvasWorld(canvas){
       g.drawImage(shadow,-u,-d,u*2,d*2);
       if(s>5)g.drawImage(shadow,-u,-d,u*2,d*2);
       g.restore();
-    }else if(shadowSize&&s>1.25){
+    }else if(shadowSize&&s>1.25&&!(quick&&(wild||moving&&s<5))){
       const [u,d]=shadowSize, r=u*size,b=d*size;
       g.drawImage(shadow,x-r*.68,z-b*1.4,r*2.26,b*2.31);
       if(s>7){g.globalAlpha=.56;g.drawImage(shadow,x-r,z-b,r*2,b*2);g.globalAlpha=1;}
@@ -414,5 +422,5 @@ export function canvasWorld(canvas){
     }
   }
  }
- return {view,paint,ahead,get busy(){return !!job||!!plan||missing.size>0||hills.busy||soon.length>0||canopies.length>0||slopes.length>0||!!town},invalidate:()=>{if(job)stale=true;else repaint=stale=true},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
+ return {view,paint,ahead,get busy(){return !!job||!!plan||missing.size>0||hills.busy||soon.length>0||canopies.length>0||slopes.length>0||!!town||!!woods},invalidate:()=>{if(job)stale=true;else repaint=stale=true},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
 }

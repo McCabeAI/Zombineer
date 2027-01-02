@@ -15,6 +15,8 @@ import {createWaters} from './waters.js';
 import {createTrips} from './digger-trips.js';
 import {land,shore} from './land.js';
 import {actors} from './driver.js';
+import {left} from './solids.js';
+import {vehicleSizes} from './fleet.js';
 import {WALK} from './pace.js';
 import {EDGE} from './tree-crew.js';
 import {calm,changeAt,groundAt,live,nodeIn} from './lay.js';
@@ -45,8 +47,9 @@ export function createSites(home=ridge){
  function around(...spot){return drain(looking(...spot))}
  function* looking(x,z,reach=34,own=false){
   const d=digger.at,parked=!own&&d&&!(d.x===x&&d.z===z)&&hypot(d.x-x,d.z-z)<reach*1.5+4;
-  const key=x+','+z+','+reach+(parked?','+d.x+','+d.z:'');let w=walls.get(key);
-  if(!w){w=yield* look({x,z},reach,{wade:true,extra:parked?[{x:d.x,z:d.z,r:PARKED}]:[],gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
+  const cars=left(x,z,reach*1.5+8).map(([car,p])=>({x:p.x,z:p.z,yaw:p.yaw,w:vehicleSizes[car.type][0]/2,d:vehicleSizes[car.type][1]/2}));
+  const key=x+','+z+','+reach+(parked?','+d.x+','+d.z:'')+cars.map(c=>','+c.x+','+c.z).join('');let w=walls.get(key);
+  if(!w){w=yield* look({x,z},reach,{wade:true,extra:[...cars,...parked?[{x:d.x,z:d.z,r:PARKED}]:[]],gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
   return w;
  }
  // Nobody digs the ground from under something, or out in deep water.
