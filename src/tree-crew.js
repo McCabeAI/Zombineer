@@ -229,12 +229,19 @@ function meets(a,b){
 // stand still, which is always safe, and look again in a moment.
 function labor(state,supply,site,pace,wrote=()=>{}){
  const {cut}=state,LOOK=.5,said=[];
- // What it costs to bring a tree's log home by hand, or through the pickup with
- // its share of the drive there and back.
- const trip=()=>(drive('camp').seconds+drive('woods').seconds+10)/pace.bed+6;
- const byHand=p=>p.far.camp/CARRY(heft(p,pace)),byTruck=p=>p.far.woods/CARRY(heft(p,pace))+trip();
- const riding=p=>byTruck(p)<byHand(p),cost=p=>min(byTruck(p),byHand(p));
- const nearby={camp:supply,get woods(){return sorted??=[...supply].sort((a,b)=>cost(a)-cost(b))}};let sorted;
+ // What it costs to bring a tree's log home by hand, or through the pickup.
+ // Once any log is waiting for the pickup it has to make the trip anyway, so
+ // the next one rides for the handling alone. Before that it pays a share.
+ const trip=()=>(drive('camp').seconds+drive('woods').seconds+10)/pace.bed;
+ const going=()=>state.woods+inbound()+(state.job.truck.at==='woods'?state.job.truck.load:0)>0;
+ const byHand=p=>p.far.camp/CARRY(heft(p,pace)),byTruck=(p,due)=>p.far.woods/CARRY(heft(p,pace))+6+(due?0:trip());
+ const riding=(p,due=going())=>byTruck(p,due)<byHand(p),sorted={};
+ const nearby=()=>{
+  if(state.job.method!=='truck')return supply;
+  const due=going();if(sorted[due])return sorted[due];
+  const cost=new Map(supply.map(p=>[p,min(byTruck(p,due),byHand(p))]));
+  return sorted[due]=[...supply].sort((a,b)=>cost.get(a)-cost.get(b));
+ };
  const plot=(w,plan)=>({at:w.at,tree:w.tree,to:w.to,...plan,left:plan.total});
  // Does the log on their shoulder touch anything that stands still?
  function snagged(w,plan){
@@ -349,7 +356,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   const planned=state.camp+state.woods+truck.load+rest.filter(o=>loaded(o)||act(o)==='go'||act(o)==='chop').length;
   const claimed=new Set(rest.filter(o=>o.tree).map(o=>name(o.tree)));
   // The closest one to where its log will be stacked.
-  const trees=planned<job.goal?nearby[method==='truck'?'woods':'camp'].filter(p=>!cut.has(name(p))&&!claimed.has(name(p))).slice(0,6):[],tree=trees[0];
+  const trees=planned<job.goal?nearby().filter(p=>!cut.has(name(p))&&!claimed.has(name(p))).slice(0,6):[],tree=trees[0];
   const cutters=rest.some(o=>o.tree||act(o)==='carry'||o.step==='stack');
   const parked=!rest.some(o=>DRIVER.has(act(o))),wheels=method==='truck'||truck.load>0;
   if(wheels&&parked){

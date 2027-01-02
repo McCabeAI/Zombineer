@@ -19,7 +19,7 @@ export const RATES={full:40,woodEvery:150,water:.11,food:.05,trip:12,
 // Kevin's default for wood: three people at 20%, one at 80%.
 export const jobs={
  fix:{name:'Fix the pickup',skill:'repair',site:'camp',fewest:1,room:2},
- wood:{name:'Cut wood',skill:'labor',site:'camp',store:'wood',room:4,levels:{low:20,high:80,people:[3,2,1]}},
+ wood:{name:'Cut wood',skill:'labor',site:'camp',store:'wood',room:6,levels:{low:20,high:80,people:[3,2,1]}},
  water:{name:'Fetch water',skill:'home',site:'camp',store:'water',room:2,levels:{low:20,high:80,people:[2,1,1]}},
  garden:{name:'Tend the garden',skill:'labor',site:'camp',store:'food',room:3,levels:{low:20,high:80,people:[2,1,1]}},
  ground:{name:'Shape the ground',skill:'labor',site:'ridge',fewest:1,room:6}};
@@ -42,7 +42,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  const spent=id=>id==='wood'&&!camp.most&&!camp.held;
  const need=id=>{const j=entry(id);return full(id)||spent(id)?0:jobs[id].store?j.levels.people[j.band]:1};
  const live=()=>state.order.filter(id=>entry(id).on&&need(id)>0);
- const useful=()=>clamp(ridge.job?.plan?.crew?.most??ridge.plan?.crew?.most??3,1,jobs.ground.room);
+ const useful=()=>{const c=(ridge.job?.plan??ridge.plan)?.crew;return clamp(c?.most??c?.workers??1,1,jobs.ground.room)};
  const ask=id=>{
   const {skill,site,store,room}=jobs[id],{limit}=entry(id),n=need(id);
   // A level says exactly how many. Anything else takes spare hands.
@@ -156,7 +156,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  }
  function off(id){Object.assign(entry(id),{on:false,limit:null})}
  function number(id,n){if(jobs[id].store)entry(id).levels.people[entry(id).band]=n;else entry(id).limit=n}
- const canAdd=id=>live().includes(id)&&on(id).length<jobs[id].room&&on(id).length<state.people.length;
+ const canAdd=id=>live().includes(id)&&on(id).length<(id==='ground'?useful():jobs[id].room)&&on(id).length<state.people.length;
  // Somebody free comes first. Failing that, one comes from the lowest job with
  // more than one. With one each, the lowest job gives up its only person and
  // comes off the list. That job's loss counts, so its best person stays.
