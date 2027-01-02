@@ -14,12 +14,18 @@ An untouched place is not simulated at all while away. On a visit its river is d
 
 `src/water-save.js` writes `water/<tx>,<tz>` on the tiles described in [world-save.md](world-save.md). A tile is a `Uint16Array` of 8,192 values, 16 KB: depths in millimetres, then speeds packed two to a value. A tile is kept only if water there differs from the original river by more than 6 cm. The test also keeps the network in one small record, `river/state`.
 
-## Joining the real ground
+## Iron Ridge
 
-- Pass the live surface height (original + fill - cut) as `ground`, and call `disturbed()` when `soil.revision` changes.
-- The game's rivers are painted on flat land today. They need a real bed and a slope before water can run in them.
-- The network needs the real river's reaches. In the test only the 2 and 43 mile distances resemble the map; widths, slopes, flows, the farm and the mill are made up.
+`src/ridge-water.js` runs the same solver on the worksite's own soil. It reads `soil.layers`, writes nothing back, and follows `soil.revision`. `src/water-render.js` draws it for both renderers.
+
+- **Source (placeholder, not decided):** an old mine drain feeds a creek at about 950 US gallons a minute. It leaves by a pipe. Water that spills over the site soaks into the grass where the bare earth ends. Dirt over the exit pipe closes it, and water standing 2.5 ft above the original ground stops the drain.
+- **Books:** `audit()` gives what came in, stands here, went down the pipe and soaked away. They must agree to a litre (`tests/ridge-water.test.js`).
+- **Bed:** the creek bed belongs to the original map. It is added to `cut` after loading and taken off before saving, so untouched ground stores nothing and older saves gain the creek.
+- **Clock:** water uses the site's clock, on or off screen, with or without a job. A slow phone spends at most 6 ms a frame on it and owes the rest. Once the levels stop changing it sleeps until dirt moves.
+- **Saves:** `water/<tx>,<tz>` tiles for depth and speed, and `thing/iron-ridge-water` for the totals.
+
+Other rivers are still painted on flat land and need a real bed and slope first.
 
 ## Not modelled
 
-Dirt does not wash away, water does not soak in or dry up, and nothing floats or is pushed by the current. Dirt put underwater stays where it lands.
+Dirt does not wash away, water does not soak in or dry up inside the site, and nothing floats or is pushed by the current. Dirt put underwater stays where it lands.
