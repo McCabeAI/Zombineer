@@ -32,6 +32,8 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - The time shown before starting comes from doing the whole job on a copy.
 - Each person in `work/camp-logs` can also have a `task`, the Camp job they are on, and then `stand` and `leg`, which stop of it they are at.
 - `lent` in `work/camp-logs` means the pickup is away from Camp. `work/town` then says where in `pickup`: `camp`, `road` or `ridge`, and each person on the road has `rode` if they are in it.
+- `lend` in `work/camp-logs` is set while the dig is higher on the list than wood.
+- `yard` in `work/town` is the pickup at Iron Ridge, and is left out when there is nothing to keep. `yard.truck` has `phase`, `time`, `spot`, `plan` and `riders` (each with `id` and `seat`), or is null when there is no truck. `yard.people` lists each person with `id`, `phase`, `x`, `z`, `yaw` and `seat` when they have one. The drive is not stored: it is rebuilt from `plan` on loading. `near` on a person in `people` means they are in the pickup or walking to it at Iron Ridge.
 - `work/town` is the player's list: the order of the jobs, who is on each, the levels, and how full each store is. It counts in whole seconds, so time away gives the same result as watching.
 - `PACE` in that file holds the work rate, and the crew size until somebody has been assigned. All of it is a placeholder.
 

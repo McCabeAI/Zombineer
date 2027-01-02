@@ -191,12 +191,15 @@ function sound(job){
 
 // Where somebody is some seconds from now if nobody interrupts them. They
 // stay at the end of it. A driver is inside the truck until it has parked.
+// Plans are checked a moment at a time. Without some slack, the next in line
+// can turn up a hair too early and nobody gets in.
+const SLACK=.3;
 const mounting=(seat,pace)=>seats.pickup.places[seat].cab?.6:pace.climb;
 function where(w,t,pace){
  const done=w.total-w.left+t,u=w.total?min(1,done/w.total):1;
  if(w.step==='drive')return {truck:t>=w.left?spotOf(w.to):drive(w.to,w.from).at(done)};
  // In or on the truck, out of everyone's way.
- if(ABOARD.has(w.step)||w.step==='mount'&&t>=w.left||w.step==='board'&&t>w.left+mounting(w.berth,pace))return {inside:true};
+ if(ABOARD.has(w.step)||w.step==='mount'&&t>=w.left||w.step==='board'&&t>w.left+mounting(w.berth,pace)+SLACK)return {inside:true};
  // Walking to a tree claims the room to fell it, from the moment they arrive.
  if(w.step==='go'&&w.tree&&t>w.left){const {chop}=pace;return where({step:'chop',tree:w.tree,left:chop,total:chop},t-w.left,pace)}
  if(w.path)return {...along(w.path,u),load:loaded(w)||w.step==='fetch'&&u===1,reach:w.step==='carry'&&u===1&&done<w.total+pace.stack};
@@ -216,7 +219,7 @@ function where(w,t,pace){
  }
  return {...w.at,load:w.step==='stack'||loaded(w),reach:w.step==='stack'};
 }
-const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='go'?pace.chop+pace.fall+pace.trim:w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:w.step==='board'?mounting(w.berth,pace):0);
+const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='go'?pace.chop+pace.fall+pace.trim:w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:w.step==='board'?mounting(w.berth,pace)+SLACK:0);
 function meets(a,b){
  if(a.load||b.load)for(const [p,q] of [[a,b],[b,a]])if(p.load){
   // Room to swing a log on or off a pile, one at a time.
@@ -494,7 +497,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  // People off to Iron Ridge take the pickup when the wood doesn't need it and
  // it beats walking. The work decides, and then the seconds.
- const tripping=()=>state.job.workers.some(o=>o.task==='out'&&(o.seat!==undefined||o.berth!==undefined));
+ // It starts from Camp. Whoever brings it home from the woods first isn't on it yet.
+ const tripping=()=>state.job.truck.at==='camp'&&state.job.workers.some(o=>o.task==='out'&&(o.seat!==undefined||o.berth!==undefined));
  // Seconds until the wood crew has the pickup back at Camp and empty.
  function due(){
   const {truck,workers}=state.job,driver=workers.find(o=>o.step==='drive'),each=pace.alone+1;

@@ -7,7 +7,6 @@ import {createBlade,BLADE} from './blade.js';
 import {ridge,speeds} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
 import {createRidgeWrecks,sane,upright} from './wrecks.js';
-import {kerb} from './ridge-pickup.js';
 import {trouble} from './trouble.js';
 import {CLIMB,clash,freeSpot,scenery,vehicle} from './solids.js';
 
@@ -21,9 +20,6 @@ const blocks=[{x:0,z:0,w:3.12,h:2.8,d:4.5,yaw:TRACK_YAW},
  ...fleet.vehicles.filter(p=>Math.hypot(p.x-sx,p.z-sz)<22&&p.type==='dumpTruck').map(p=>{
   const [w,d]=vehicleSizes[p.type];return {x:p.x-sx,z:p.z-sz,w,h:2.8,d,yaw:p.yaw};
  })];
-
-// Where the crew's pickup pulls over. Nobody plans a pass through it.
-const [pw,pd]=vehicleSizes.pickup,pulled={...kerb,w:pw+.3,h:2,d:pd+.3};
 
 export function createRidgeDozer(site=ridge){
  let good=null,faults=0,plain=false,ready=false,loaded=false,sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
@@ -132,7 +128,7 @@ export function createRidgeDozer(site=ridge){
  // A character drives it for a job. Close up that is the full 3D machine.
  // Out of sight or sped up, the plain one does the same passes.
  // Boulders and the like stand where the map put them.
- const yard={blocks:[...blocks,pulled],pad,home,solids:()=>[...scenery({...site.site,dozer:machine}),...wrecks.wrecks.solids].filter(s=>s.x>pad.west-4&&s.x<pad.east+4&&s.z>pad.north-4&&s.z<pad.south+4)};
+ const yard={blocks,pad,home,solids:()=>[...scenery({...site.site,dozer:machine}),...wrecks.wrecks.solids].filter(s=>s.x>pad.west-4&&s.x<pad.east+4&&s.z>pad.north-4&&s.z<pad.south+4)};
  site.rig={yard,park,
   door(){
    const p=machine.pose??{x:home.x+sx,z:home.z+sz,yaw:home.yaw},c=Math.cos(p.yaw),s=Math.sin(p.yaw),side=s>0?-1:1;

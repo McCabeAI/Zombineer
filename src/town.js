@@ -122,7 +122,8 @@ export function createTown(world,camp,ridge,rates=RATES){
    }
   }
   if(settle())changes++;
-  send();
+  // The crew saves the moment the pickup leaves, so the town has to as well.
+  send();save();
  }
  function finish(id){off(id);entry(id).done=true;state.order=state.order.filter(o=>o!==id);changes++}
  // A job the player has asked for goes on top of the list.
@@ -151,11 +152,13 @@ export function createTown(world,camp,ridge,rates=RATES){
   const back=state.people.filter(p=>p.site==='road'&&p.rode&&!p.near&&p.to==='camp'&&p.trip<=0);
   if(back.length&&camp.giveBack(back.map(p=>p.id))){for(const p of back)Object.assign(p,{site:'camp',trip:0,rode:false});state.pickup='camp'}
   // People called away from Iron Ridge set off once they are clear of the work.
-  const staying=state.people.filter(p=>p.site==='ridge'&&p.job==='ground').length,present=ridge.job?ridge.present:0;
+  const staying=state.people.filter(p=>p.site==='ridge'&&p.job==='ground').length,present=ridge.job?ridge.tied??(ridge.job.done?0:ridge.present):0;
   const going=state.people.filter(p=>p.site==='ridge'&&p.job!=='ground');
   const ready=going.slice(0,Math.max(0,going.length-Math.max(0,present-staying)));
   // When everybody is leaving they wait for each other, and go together.
-  const off=state.pickup==='ridge'&&!staying&&ready.length<going.length?[]:ready;
+  // With others still at work, they give it a moment in case more are coming.
+  const same=going.map(p=>p.id).join();if(same!==state.going){state.going=same;state.since=state.clock}
+  const hold=state.pickup==='ridge'&&(staying?state.clock-state.since<8:ready.length<going.length),off=hold?[]:ready;
   // The pickup goes home with the last of them, or sooner if wood is
   // higher on the list and needs it.
   const rode=off.length>0&&state.pickup==='ridge'&&(on('wood').length>0&&!first()||!state.people.some(p=>p.site==='ridge'&&!off.includes(p)));

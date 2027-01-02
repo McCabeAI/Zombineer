@@ -36,9 +36,10 @@ Tap **Work** to see everything that needs doing, in the order it matters to you.
 - Jobs that keep a store full, like wood, have levels: three people at 20% full, one at 80%. Tap the job to change them. A full store lets everyone go until it drops to the high level.
 - People finish the log or bucket in hand before they switch.
 - The nearer of two people who would do about as well goes. When a job needs fewer, whoever is still on the way turns back first. **+** leaves a one-off job that is at least 80% done to finish, if another job can give somebody up.
-- People going to Iron Ridge take the pickup when it is mended, the wood doesn't need it and it beats walking. They leave together, wood is carried by hand until it is back, and whoever comes home last brings it. It comes back sooner if there is wood to cut.
+- People going to Iron Ridge ride in the pickup when it is mended. Whichever of wood and the dig is higher on the list has first call on it. If the wood crew has it, the diggers wait, the crew brings it home and the diggers unload it. At Iron Ridge it drives in along the mine road and parks by the dig, and people get out one at a time. The last of them to go takes it home.
+- A job with the dump truck needs somebody to walk over and drive it, and the others fill it from the heap. The "Test: mend the pickup now" button on the Work screen is for testing only.
 
-`src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
+`src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, `src/ridge-pickup.js` runs the pickup at Iron Ridge, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
 
 ## Cutting wood
 

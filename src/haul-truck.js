@@ -4,7 +4,7 @@ import {box} from './districts.js';
 import {TRACK_YAW} from './digger.js';
 import {x as sx,z as sz,site as place,truckHome as home} from './dig-site.js';
 import {kerb} from './ridge-pickup.js';
-import {heapAt,scenery,vehicle} from './solids.js';
+import {clash,heapAt,scenery,vehicle} from './solids.js';
 
 // The dump truck that carries dirt between Iron Ridge and the spoil heap
 // across the mine road. It is used when the ground in reach of the machines
@@ -80,7 +80,9 @@ function others(dozer){
 export function planHaul(soil,plan,mode,dozer=null){
  const r=mode==='in'?11.4:7.9,keep=mode==='in'?plan.keep+2.3:2,moved=others(dozer),found=[];
  // Machines standing round the dig.
- const busy=[{x:-6.4,z:-12},kerb,...dozer?[dozer]:[]],free=(soil,plan,p)=>level(soil,plan,p)&&busy.every(b=>gap(b,p)>(b===kerb?6.4:5.2));
+ const busy=[{x:-6.4,z:-12},...dozer?[dozer]:[]],free=(soil,plan,p)=>level(soil,plan,p)&&busy.every(b=>gap(b,p)>5.2)&&!clash(vehicle('dumpTruck',p,'truck'),pickup);
+ // The pickup is small enough to measure properly, with a little to spare.
+ const pickup=vehicle('pickup',kerb,'pickup').map(b=>({...b,w:b.w+.3,d:b.d+.3}));
  for(let i=0;i<24;i++){
   const a=i*PI/12,stop={x:r*sin(a),z:r*cos(a),yaw:a},spot={x:(mode==='in'?5.7:r-size.bed)*sin(a),z:(mode==='in'?5.7:r-size.bed)*cos(a)};
   const near=min(...plan.points.map(p=>gap(p,spot)));

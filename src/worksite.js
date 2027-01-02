@@ -106,7 +106,9 @@ export function createWorksite(opening=openStorage()){
  const ridge={rig:null,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id){yard.enter(id);paint()},park:yard.park,restore(r){yard.restore(r);paint()},advance(dt,heard){const on=yard.advance(dt,heard);if(on||drew)paint();drew=on;return on},
    get save(){return yard.save},get here(){return yard.here},get pose(){return yard.pose},get phase(){return yard.phase},get moving(){return yard.moving||drew},get people(){return yard.people}},get people(){return want},
   // How many are here, and how long the rest takes that many.
-  get present(){const {job,plan}=ridge;const seated=[hand,mate].filter(h=>h?.inside).length;return !job||job.done?+(yard.driver&&!!hauler()):operated(plan)?short()?seated:Math.max(seated,plan.haul?count():(plan.single||plan.crew.touch)&&job.dozer?Math.min(2,count()):1):job.packers?.holding??0},
+  get present(){const {job,plan}=ridge;return !job||job.done?0:operated(plan)?short()?0:plan.haul?count():(plan.single||plan.crew.touch)&&job.dozer?Math.min(2,count()):1:job.packers?.count??0},
+  // How many can't leave yet: in a machine, at the wheel, or with a load.
+  get tied(){const {job,plan}=ridge,seated=[hand,mate].filter(h=>h?.inside).length;return !job||job.done?+(yard.driver&&!!hauler()):operated(plan)?Math.max(seated,ridge.present):job.packers?.holding??0},
   get minutesLeft(){const {job,plan}=ridge;if(!job||job.done)return 0;return (1-Math.min(1,job.progress??job.moved/plan.kg))*staffing(plan).crew.minutesFor(Math.max(plan.crew.fewest,ridge.present))},
   job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,water,rest,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
@@ -389,7 +391,7 @@ export function createWorksite(opening=openStorage()){
  function posts(){
   if(!yard.idle)return;
   const t=hauler(),{job,plan}=ridge,p=t?.pose??parked(),side=f=>({x:p.x+.6*Math.sin(p.yaw)+f*Math.cos(p.yaw),z:p.z+.6*Math.cos(p.yaw)-f*Math.sin(p.yaw)});
-  const close=['home','load'].includes(t?.phase),needed=plan?.haul&&job&&!job.done&&!job.stopped&&truck&&!leaving,work=[{...side(2.1),yaw:-Math.PI/2},...plan?.haul?.mode!=='in'?[]:close?loaders(0,heap.kg,4):clearOf(t)];
+  const close=!t||['home','load'].includes(t.phase),needed=plan?.haul&&job&&!job.done&&!job.stopped&&truck&&!leaving,work=[{...side(2.1),yaw:-Math.PI/2},...plan?.haul?.mode!=='in'?[]:close?loaders(0,heap.kg,4):clearOf(t)];
   yard.crew(needed?work.slice(0,Math.max(1,Math.min(5,count()-1))):null,{at:side(2.1),home:!t||t.home});
   yard.shovel(t?.loading&&loaders(0,heap.kg,4));
  }
@@ -404,7 +406,7 @@ export function createWorksite(opening=openStorage()){
   // They come and go while the operator does.
   if(strolling&&(gang.leaving||hand&&!hand.inside))gang.advance(job.done?dt:left);
   // The last truck clears out before anyone starts.
-  if(leaving){homeward(left);if(leaving&&Math.hypot(leaving.pose.x,leaving.pose.z)<14)return true}
+  if(leaving){homeward(left);if(leaving&&Math.hypot(leaving.pose.x,leaving.pose.z)<14&&!(leaving.held>6))return true}
   const moving=operated(ridge.plan)&&second(job.done?dt:left);
   if(hand&&!hand.inside){
    if(job.done){

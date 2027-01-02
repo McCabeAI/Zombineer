@@ -115,7 +115,8 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
    people=people.filter(q=>q!==p);const {x,z,yaw}=p.hand.person;return {x,z,yaw};
   },
   // Somebody has come on foot.
-  enter(id){const p=walker(id,at(27,3.7),'here'),b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
+  // Called back before they were out of sight, they just turn round.
+  enter(id){const gone=people.find(p=>p.id===id&&p.phase==='off'),p=gone??walker(id,space.spot(at(27,3.7)),'here');p.phase='here';p.time=0;const b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
   // Spots for a job that moves dirt by truck: the driver's door first, then
   // along the heap. Without any, everyone comes back to the side.
   crew(posts,door){
