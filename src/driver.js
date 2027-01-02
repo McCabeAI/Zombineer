@@ -5,7 +5,9 @@ import {walls} from './ridge-water.js';
 export const actors={person:null,moved:new Map(),scenery:null,dig:null,
  // The tree crew. Trees already cut, what stands in their place, and the
  // workers while they are on screen.
- cut:null,standing:[],crew:[]};
+ cut:null,standing:[],crew:[],
+ // A crew sent out with the pickup. See outing.js.
+ outing:[]};
 
 // A finished dig stays on the map, so only draw it when it is in sight.
 export function digInView({cam,w,h}){
@@ -48,6 +50,7 @@ export function eachActor(draw){
  }
  if(actors.dig?.water)for(const p of walls)draw({...p,x:p.x+actors.dig.x,z:p.z+actors.dig.z},'headwall',0,[.85,.4,0]);
  for(const part of actors.crew)draw(part,part.type,part.variant,part.footprint);
+ for(const part of actors.outing)draw(part,part.type,part.variant,part.footprint);
  const dozer=actors.dig?.dozer;
  if(dozer)draw(dozer.pose,dozer.type,dozer.variant);
  for(const w of actors.dig?.wrecks?.list??[])draw(w.pose,w.type,w.variant);

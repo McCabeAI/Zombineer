@@ -55,9 +55,9 @@ export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.ya
 export const stops={camp:{x:1,z:-17.5,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1},
  west:{x:7,z:-32,yaw:0,turn:1},north:{x:38,z:-58,yaw:PI/2,turn:-1}};
 // Where the pickup drives out of Camp on a trip too far to draw, and how long
-// the rest of the way to Iron Ridge takes. The seconds are placeholders.
+// the rest of the way to Iron Ridge takes, up to the mine road. The seconds are placeholders.
 export const ends={out:{x:32,z:8,yaw:0}};
-export const TRIP={walk:30,ride:8};
+export const TRIP={walk:30,ride:4,enter:11};
 // Where the pickup is when parked, or just leaving the map.
 export const spotOf=k=>stops[k]??ends[k];
 export const sites=Object.keys(stops).filter(k=>k!=='camp');

@@ -5,29 +5,22 @@ import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch,groundOpening} from './soil-render.js';
 import {waterPatch,waterMaterial} from './water-render.js';
 import {ridgeWaterModels} from './ridge-water.js';
-import {orchard} from './orchard.mjs';
-import {paddock} from './paddock.mjs';
-import {market} from './rural-store.mjs';
-import {fallow} from './rural-field.mjs';
 import * as T from 'three';
 import {createKit} from './kit.js';
-import * as homes from './homes.js';
-import * as farm from './farm.js';
-import * as works from './waterworks.js';
-import * as grove from './grove.js';
 import {bladeModel} from './dozer-model.js';
 import {materials} from './surface.js';
 import {ChunkCache,TILE,rng} from './valley.js';
 import {channel,bank} from './region.js';
 import {regionChunk} from './wilds.js';
 import {shadows} from './landmarks.js';
-import {scenery,extras} from './scenery.js';
+import {scenery} from './scenery.js';
+import {drawn} from './models.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN,upTo} from './camera.js';
 import {land,footing,slopeAt,waterLevel} from './land.js';
 import {openWater} from './ground-mesh.js';
 
-const models={driver,...diggerModels,...crewModels,...ridgeWaterModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={...drawn,driver,...diggerModels,...crewModels,...ridgeWaterModels,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
