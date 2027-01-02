@@ -113,6 +113,9 @@ test('a job cut up for the excavator keeps the plan it was given, and what it mi
  for(let i=-20;i<=8;i++)for(let j=-8;j<=6;j++)if(!(i>-1&&j<-3))l.set(i+4096*j,{x:i/4,z:j/4,top:-1.5});
  const st=sites.survey(l,at,{tools:'all'}),m={rig:st[0].rig&&st.length>1,l,st};
  assert(m?.rig,'no spot for the excavator');const plan=sites.plan(m.st,{tools:'digger'});assert(plan.crew,plan.error);
- sites.begin({stations:m.st,options:{tools:'digger'}});await later(100);await work(sites,3000);assert(!sites.project);
+ sites.begin({stations:m.st,options:{tools:'digger'}});await later(100);
+ // The work list must never think it is over between two spots.
+ const job=sites.crew;let gaps=0;const tick=sites.tick;sites.tick=(...a)=>{const r=tick(...a);if(sites.project&&!(job.job&&!job.job.done))gaps++;return r};
+ await work(sites,3000);sites.tick=tick;assert(!sites.project);assert.equal(gaps,0);assert(sites.crew.job.moved>plan.kg*.9,'the total covers every spot');
  let left=0;for(const p of m.l.values())if(sites.change(at.x+p.x,at.z+p.z)>-1.2)left++;assert(left<.03*m.l.size,'left '+left);
 });

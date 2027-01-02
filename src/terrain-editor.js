@@ -139,7 +139,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(planning&&plan.crew?.minutes>=480&&!notice)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
   // The town's list decides who comes, and when.
   if(working&&crew.people!==undefined&&!crew.present&&!job.stopped)info=crew.sent||'Waiting for someone to be free. Open Work to send someone.';
-  if(working&&crew.fetching&&!job.stopped&&!job.paused)info=(crew.sent?crew.sent.split(' ')[0]+' is driving':'Waiting for someone to drive')+' the excavator over';
+  if(working&&crew.fetching&&!job.stopped&&!job.paused)info=(crew.sent?crew.sent.split(' ')[0]+' is driving':'Waiting for someone to drive')+' the excavator over'+(crew.sent&&crew.driveLeft?'  ·  '+duration(crew.driveLeft)+' away':'');
   if(working&&job.paused){message='Paused';value('clear','Resume')}
   if(!crew.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
   value('place',!crew.saving?'PREVIEW · NOT SAVED':!wide?'IRON RIDGE':Math.hypot(site.x,site.z)<150?'CAMP':'OPEN GROUND');

@@ -370,7 +370,7 @@ export function createSites(home=ridge){
   if(s){s.keep();s.away=true}
  }
  // Whoever was sent has driven it here.
- function arrive(s){depart();home.away=true;digger.set(s);s.soil.pad();s.face(project?.stations[project.index]?.arc?.mid??0);s.away=false;s.keep();sites.version++}
+ function arrive(s){depart();crew.left=null;home.away=true;digger.set(s);s.soil.pad();s.face(project?.stations[project.index]?.arc?.mid??0);s.away=false;s.keep();sites.version++}
  // It comes into sight from the side Iron Ridge is on, or from the last spot.
  function setOff(s){
   const from=digger.at,to={x:s.x,z:s.z};s.board();
@@ -412,8 +412,12 @@ export function createSites(home=ridge){
    const t=p.token;return Object.assign(t,{raise:now?.plan?.raise,level:now?.plan?.level,sloped:now?.plan?.sloped,cuts:now?.plan?.cuts,points:now?.plan?.points??[],to:now?.plan?.to,center:now?.plan?.center,kg:max(1,p.kg),crew:now?.plan?.crew??p.plan?.crew??{name:'Shovels',workers:2,minutes:1}});
   },
   get job(){
-   if(between())return {...idle,moved:project.moved,progress:project.moved/max(1,project.kg)};
+   // Between two spots, and while the excavator crawls over, the job goes on.
+   if(between()||project&&now&&!now.job)return {...idle,moved:project.moved,progress:project.moved/max(1,project.kg)};
    if(!now)return home.job;const j=now.job;if(!j)return null;
+   // Over and done: what the whole job came to, from the first spot to the last.
+   const whole=!project&&crew.last?.job===j&&crew.last.project?.stations.length>1?crew.last.project:null;
+   if(whole)return {done:j.done,stopped:j.stopped,paused:j.paused,note:whole.note||j.note,workers:j.workers,machine:j.machine,packers:j.packers,moved:whole.moved,progress:min(1,whole.moved/max(1,whole.kg))};
    if(!project)return j;
    const p=project;
    return {get done(){return false},get stopped(){return j.stopped},get paused(){return j.paused},get note(){return j.note},workers:j.workers,machine:j.machine,packers:j.packers,
@@ -438,6 +442,9 @@ export function createSites(home=ridge){
    if(holder()===now)return true;const {reachable}=now.pickup;if(reachable===undefined)now.pickup.scout();return reachable??null;
   },
   // Is the excavator still being driven over?
+  // How far on the excavator's drive is, in minutes still to go.
+  left:null,get hurry(){return speeds[at().speed]??1},
+  get driveLeft(){if(!now?.rigged||!now.away||crew.left===null)return null;return min(1,crew.left/digger.seconds(now))*digger.minutes(now)},
   get fetching(){return due>0||!!now?.rigged&&now.away},
   // Seconds back to Camp when it is within sight.
   get near(){return now&&camp(now)<NEAR?max(1,camp(now)/WALK):1},sites,
