@@ -37,7 +37,7 @@ export function workList({town,about,visit}){
   const {moves,dropped}=result;last=canUndo&&(moves.length||dropped.length)?result:null;
   clearTimeout(timer);timer=setTimeout(()=>{last=null;told='';draw()},9000);
   result.text=[...moves.map(m=>m.name+': '+(m.from?names.get(m.from):'free')+' → '+(m.to?names.get(m.to):'free')),
-   ...dropped.map(id=>names.get(id)+' is off the list')].join('. ');
+   ...dropped.map(({id,back})=>names.get(id)+(back?' waits until someone is free':' is off the list'))].join('. ');
   if(!canUndo)last={...result,back:null};
   told='';draw();
  }
@@ -128,7 +128,7 @@ export function workList({town,about,visit}){
    }
   });
   while(list.children.length>v.list.length)list.lastChild.remove();
-  const quiet=[...v.resting.map(r=>({...r,back:false})),...v.off.map(r=>({...r,why:'Off the list',back:true}))];
+  const quiet=[...v.resting.map(r=>({...r,back:false})),...v.off.map(r=>({...r,why:r.waits?'Waits until someone is free':'Off the list',back:true}))];
   rest.hidden=!quiet.length;
   rest.replaceChildren(...quiet.map(r=>{
    const el=make('div','quiet'),text=make('span');text.append(make('strong','',names.get(r.id)),' '+r.why);el.append(text);

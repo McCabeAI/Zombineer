@@ -34,7 +34,7 @@ Tap **Work** to see everything that needs doing, in the order it matters to you.
 
 - People without a job take the next job on the list that needs someone. The list decides which jobs get people, and skill decides who goes, so a mechanic ends up on the pickup. Once every job has what it asks for, spare people all help.
 - A job nobody is free for stays on the list and waits. It never pulls anybody off other work.
-- **+** sends one more person and **−** sends one away. If nobody is free, **+** takes somebody from the lowest job that can spare one, and the list shows who left which job. **Undo** puts it back. A job with no one left comes off the list, and can be added again from the bottom.
+- **+** sends one more person and **−** sends one away. If nobody is free, **+** takes somebody from the lowest job that can spare one, and the list shows who left which job. **Undo** puts it back. A job that loses its last person to **+** waits at the bottom, and returns to its old place once somebody is free. One you empty with **−** comes off the list until you add it again.
 - Jobs that keep a store full, like wood, have levels: three people at 20% full, one at 80%. Tap the job to change them. A full store lets everyone go until it drops to the high level.
 - People finish the log or bucket in hand before they switch.
 - The nearer of two people who would do about as well goes. When a job needs fewer, whoever is still on the way turns back first. **+** leaves a one-off job that is at least 80% done to finish, if another job can give somebody up.

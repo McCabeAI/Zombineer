@@ -105,13 +105,13 @@ test('plus says who moved and from where, and can be undone',()=>{
 test('nothing stays on the list with its last person taken away',()=>{
  const {town}=open();
  const {dropped}=town.fewer('fix');
- assert.deepEqual(count(town,'fix')?[]:dropped.length?dropped:['fix'],['fix']);
+ assert.deepEqual(count(town,'fix')?[]:dropped.length?dropped.map(d=>d.id):['fix'],['fix']);
  assert(town.view().off.some(r=>r.id==='fix'));
  assert(!town.view().list.some(r=>r.id==='fix'));
  town.restore('fix');assert(names(town,'fix').includes('ray'));
  // Keep adding until somebody's last person has to come.
  let gone=[];
- for(let i=0;i<4;i++){const r=town.more('wood');if(r)gone.push(...r.dropped);sane(town)}
+ for(let i=0;i<4;i++){const r=town.more('wood');if(r)gone.push(...r.dropped.map(d=>d.id));sane(town)}
  for(const id of gone)assert(!town.view().list.some(r=>r.id===id));
  for(const r of town.view().list)assert(r.people.length>0);
 });
@@ -167,7 +167,7 @@ test('plus leaves a job that is nearly done to finish',()=>{
   const extra=()=>town.view().list.find(x=>x.people.length>1);
   let out=null;
   for(let i=0;i<8&&!out;i++){const m=town.more('wood');if(!m)break;if(m.dropped.length)out=m}
-  assert(out||!extra());const from=out?.dropped[0];if(out)town.undo(out.back);return from;
+  assert(out||!extra());const from=out?.dropped[0].id;if(out)town.undo(out.back);return from;
  };
  assert.equal(pull(20),'fix');
  assert.notEqual(pull(140),'fix');
@@ -189,4 +189,21 @@ test('a dig that changes crew keeps its place and its number',()=>{
  r.plan.crew.most=2;r.job={...r.job};town.advance(5);
  assert.equal(at(),was);assert(town.view().list[was].canAdd,'there is room for a second person now');
  town.more('ground');r.job={...r.job};town.advance(5);assert.equal(count(town,'ground'),2);assert.equal(at(),was);
+});
+
+test('a job that lost its last person to plus comes back once somebody is free',()=>{
+ const c=camp(0),g=open(createWorld(),c),{town}=g,lost=new Set();
+ for(let i=0;i<3;i++)for(const d of town.more('wood')?.dropped??[]){assert(d.back);lost.add(d.id)}
+ assert(lost.size>1,[...lost].join());for(const id of lost)assert(town.view().off.find(r=>r.id===id).waits,id);
+ const order=town.state.order.slice();
+ // Closing the game doesn't make it forget.
+ const again=open(g.world,c).town;assert.deepEqual(again.view().off.map(r=>[r.id,r.waits]),town.view().off.map(r=>[r.id,r.waits]));
+ // Wood fills up and lets people go.
+ c.logs=20;again.advance(3);for(const id of lost)assert(count(again,id)>0,id+' is back');
+ assert.equal(again.view().free.length,0);assert.deepEqual(again.state.order,order);sane(again);
+});
+test('a job the player takes off the list stays off',()=>{
+ const c=camp(0),{town}=open(createWorld(),c);town.drop('garden');town.advance(3);c.logs=40;town.advance(3);
+ assert(town.view().free.length>0);assert(!town.view().off.find(r=>r.id==='garden').waits);assert.equal(count(town,'garden'),0);
+ town.more('water');const last=town.fewer('water');if(!town.view().list.some(r=>r.id==='water')){town.advance(5);assert(!town.view().list.some(r=>r.id==='water'))}
 });

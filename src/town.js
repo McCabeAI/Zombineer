@@ -86,7 +86,15 @@ export function createTown(world,camp,ridge,rates=RATES){
   for(const id of Object.keys(jobs))if(jobs[id].store){
    const j=entry(id);j.band=band(level(id),j.band,j.levels);
   }
-  const now=assign(asks(),folk());let moved=false;
+  let now=assign(asks(),folk()),moved=false;
+  // A job that gave up its last person to another comes back in its old place
+  // once somebody has nothing to do, or is only lending a hand.
+  for(const id of state.order){
+   const j=entry(id);if(!j.back||j.on||!need(id)||id==='ground'&&!(ridge.job&&!ridge.job.done))continue;
+   const needed=asks().reduce((n,{id,want})=>n+Math.min(want,[...now.values()].filter(o=>o===id).length),0);
+   if(needed>=state.people.length)break;
+   Object.assign(j,{on:true,back:false});changes++;now=assign(asks(),folk());
+  }
   for(const p of state.people)if(p.job!==now.get(p.id)){p.job=now.get(p.id);moved=true}
   if(moved)changes++;
   return moved;
@@ -226,12 +234,12 @@ export function createTown(world,camp,ridge,rates=RATES){
  function change(act){
   const was=new Map(state.people.map(p=>[p.id,p.job])),back=snapshot();lost=[];
   if(act()===false)return null;
-  const dropped=lost;
   settle();send();changes++;save();
+  const dropped=lost.filter(id=>!entry(id).on).map(id=>({id,back:!!entry(id).back}));
   const moves=state.people.filter(p=>was.get(p.id)!==p.job).map(p=>({id:p.id,name:who(p.id).name,from:was.get(p.id),to:p.job}));
   return {moves,dropped,back};
  }
- function off(id){Object.assign(entry(id),{on:false,limit:null})}
+ function off(id){Object.assign(entry(id),{on:false,back:false,limit:null})}
  function number(id,n){if(jobs[id].store)entry(id).levels.people[entry(id).band]=n;else entry(id).limit=n}
  const canAdd=id=>live().includes(id)&&on(id).length<(id==='ground'?useful():jobs[id].room)&&on(id).length<state.people.length;
  // Somebody free comes first. Failing that, one comes from the lowest job with
@@ -245,7 +253,7 @@ export function createTown(world,camp,ridge,rates=RATES){
   const spare=state.people.filter(p=>!p.job),pool=spare.length?spare:on(from);
   const value=p=>good(p,id)-far(p,id)-(p.job?.7*good(p,p.job):0),p=pool.reduce((a,b)=>value(b)>value(a)?b:a);
   number(id,on(id).length+1);p.job=id;
-  if(!spare.length&&!on(from).length){lost.push(from);off(from)}
+  if(!spare.length&&!on(from).length){lost.push(from);off(from);entry(from).back=true}
  })}
  function fewer(id){return change(()=>{
   const here=on(id),n=here.length;
@@ -261,7 +269,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  // Test only. The pickup is mended at once.
  const mend=()=>{finish('fix');state.fixed=rates.repair;camp.equip(true);change(()=>{})};
  const drop=id=>change(()=>{lost.push(id);off(id)});
- const restore=id=>change(()=>{entry(id).on=true;if(!state.order.includes(id))state.order.push(id)});
+ const restore=id=>change(()=>{Object.assign(entry(id),{on:true,back:false});if(!state.order.includes(id))state.order.push(id)});
  // Change how many people a level brings, or where the level is.
  function set(id,key,n){return change(()=>{
   const {levels}=entry(id);
@@ -285,7 +293,7 @@ export function createTown(world,camp,ridge,rates=RATES){
    levels:entry(id).levels,room:jobs[id].room,canAdd:canAdd(id),done:id==='fix'?state.fixed/rates.repair:null,
    people:on(id).map(p=>({id:p.id,name:who(p.id).name,role:who(p.id).role,coming:!arrived(p)}))});
   return {list:list.map(row),resting:state.order.filter(id=>entry(id).on&&!need(id)).map(id=>({...row(id),why:id==='fetch'?'It can’t get out':spent(id)&&!full(id)?'No trees left in reach':'Full'})),
-   off:Object.keys(jobs).filter(id=>!entry(id).on&&!entry(id).done&&(id!=='ground'||ridge.job&&!ridge.job.done)).map(row),
+   off:Object.keys(jobs).filter(id=>!entry(id).on&&!entry(id).done&&(id!=='ground'||ridge.job&&!ridge.job.done)).map(id=>({...row(id),waits:!!entry(id).back})),
    free:state.people.filter(p=>!p.job).map(p=>({id:p.id,name:who(p.id).name,role:who(p.id).role}))};
  }
  // Camp takes its people back at the spot the save left them.
