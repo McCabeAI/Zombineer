@@ -17,7 +17,7 @@ const routes=[...tracks,...links(groundRoads),...byways.roads.map(r=>r.path),...
 const deck=(x,z,yaw,length,width,end)=>({x,z,yaw,length,width,end});
 const decks=[
  ...riverBridges.map(b=>deck(b.x,b.z,b.yaw,b.length,b.width,deckHeight(b,b.length/2))),
- ...spans.map(p=>deck(p.x,p.z,p.yaw,p.count*8,7.1,.14)),
+ ...spans.map(p=>deck(p.x,p.z,p.yaw,p.count*8,7.1,.01)),
  // The timber bridge at Camp.
  ...scenery.filter(p=>p.type==='bridge').map(p=>deck(p.x,p.z,p.yaw,14.16,3.56,.06)),
  // The road along the top of the dam, which has ramps of its own.

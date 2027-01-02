@@ -150,7 +150,9 @@ export function createTown(world,camp,ridge,rates=RATES){
   state.stores.food=Math.max(0,state.stores.food-rates.food);
   if(state.clock%rates.woodEvery===0)camp.spend(1);
   const riding=[];
-  for(const p of state.people)if(p.site==='road'&&!p.near&&--p.trip<=0){
+  // Whoever drives the excavator over keeps the pace of the dig.
+  const driver=p=>ridge.fetching&&p.to==='ridge'&&!p.rode;
+  for(const p of state.people)if(p.site==='road'&&!p.near&&(p.trip-=driver(p)?ridge.hurry??1:1,driver(p)&&(ridge.left=Math.max(0,p.trip)),p.trip<=0)){
    if(p.to==='ridge'&&p.rode&&ridge.pickup){p.near=true;p.trip=0;riding.push(p.id)}
    else if(p.to==='ridge'){arrive(p);if(p.rode)state.pickup='ridge';p.rode=false}
    else if(!p.rode&&camp.arrive(p.id)){p.site='camp';p.trip=0}else p.trip=p.rode?0:1;
