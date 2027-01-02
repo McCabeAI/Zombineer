@@ -229,7 +229,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    });
    hint=document.createElement('span');hint.className='earth-hint';row.append(hint);
   }
-  hud.hidden=false;leave.textContent='Exit editor ×';
+  hud.hidden=false;leave.textContent='Exit editor ×';upright=tall();
   const {cam,w,h}=view(),busy=!!crew.job;
   wide=busy?crew.away:Math.hypot(cam.x-x,cam.z-z)>24||cam.zoom<w/180;
   // It is part of the crew's kit, so it stands here from the start.
@@ -358,7 +358,11 @@ export function terrainEditor({view,camera,screen,invalidate}){
   }
   dirty=true;update();
  };
+ let upright=null;
+ const tall=()=>{const {w,h}=view();return h>w};
  function tick(dt){
+  // Turning the phone moves everything. Bring the work back into sight.
+  if(tall()!==upright&&!stroke){upright=tall();if(phase!=='plan'||cells.size)focus()}
   const changed=dirty;dirty=false;
   // People coming or going can hand the job to another machine.
   if(phase==='work'&&crew.job){
@@ -366,7 +370,8 @@ export function terrainEditor({view,camera,screen,invalidate}){
    if(site!==crew.site&&crew.away){site=crew.site;cells=marked();edges=outline(cells,.25);dirty=true}
   }
   if(phase==='plan'&&wide&&look&&!stroke&&!asking){
-   think(plan.crew?6:9);
+   // A phone that draws slowly gets more done in each of its fewer frames.
+   think(Math.max(plan.crew?6:9,Math.min(40,dt*300)));
    if(!look){dirty=true;update()}
    return true;
   }

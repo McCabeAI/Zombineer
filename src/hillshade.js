@@ -4,6 +4,7 @@
 // never waits for them. Until the fine ones are there, coarse ones stand in.
 import {land,shore} from './land.js';
 
+const SOFT=[1,2,1,2,4,2,1,2,1].map(n=>n/16);
 const N=16,{floor,ceil,min,max,log2,exp}=Math,DRY=1e6,NONE=new Float32Array(N*N).fill(DRY);
 export function createHillshade(sheet){
  const tiles=new Map(),board=sheet(1,1),c=board.getContext('2d');let wants=[],spare=[];
@@ -32,14 +33,20 @@ export function createHillshade(sheet){
    const t=tiles.get(idOf(k,i,j))??NONE,x0=max(i0,i*N),x1=min(i0+nx,i*N+N);
    for(let z=max(j0,j*N);z<min(j0+nz,j*N+N);z++){const from=x0-i*N+(z-j*N)*N;H.set(t.subarray(from,from+x1-x0),x0-i0+(z-j0)*nx)}
   }
+  // Banks a few feet high would turn into a tangle of thin lines from up here,
+  // so each height is rounded off with the ones beside it.
+  const R=H.slice();for(let z=1;z<nz-1;z++)for(let x=1;x<nx-1;x++){
+   const n=x+z*nx,l=[n-nx-1,n-nx,n-nx+1,n-1,n,n+1,n+nx-1,n+nx,n+nx+1];let t=0;
+   for(let i=0;i<9;i++)t+=H[l[i]]*SOFT[i];if(t<DRY/32)R[n]=t;
+  }
   board.width=nx;board.height=nz;const image=c.createImageData(nx,nz),p=image.data,up=(1.9+.5*log2(r))/(2*r);
   for(let z=1;z<nz-1;z++)for(let x=1;x<nx-1;x++){
-   const n=x+z*nx;if(H[n]>DRY/2)continue;
-   const a=H[n-1],b=H[n+1],d=H[n-nx],e=H[n+nx];if(max(a,b,d,e)>DRY/2)continue;
+   const n=x+z*nx;if(R[n]>DRY/2)continue;
+   const a=R[n-1],b=R[n+1],d=R[n-nx],e=R[n+nx];if(max(a,b,d,e)>DRY/2)continue;
    // The same sun as close up, high in the west-south-west. Gentle slopes are
    // steepened to show, and steep ones eased so that mountains keep their shape.
    // Crests catch the light and gullies stay dark.
-   const steep=1/(1+.9*up*Math.hypot(b-a,e-d)),u=(b-a)*up*steep,w=(e-d)*up*steep,crest=(H[n]-(a+b+d+e)/4)*up*.8,
+   const steep=1/(1+.9*up*Math.hypot(b-a,e-d)),u=(b-a)*up*steep,w=(e-d)*up*steep,crest=(R[n]-(a+b+d+e)/4)*up*.8,
     sun=(.6*u+.74-.31*w)/Math.sqrt(1+u*u+w*w)/.74-1+crest/(1+1.6*Math.abs(crest));
    if(sun>0){p[4*n]=255;p[4*n+1]=246;p[4*n+2]=190;p[4*n+3]=255*strong*.55*(1-exp(-2.6*sun))}
    else{p[4*n]=18;p[4*n+1]=38;p[4*n+2]=58;p[4*n+3]=255*strong*.58*(1-exp(2.2*sun))}

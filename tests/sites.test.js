@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 globalThis.document??={getElementById:()=>null};
 const {createSites}=await import('../src/sites.js');
 const {createWorksite}=await import('../src/worksite.js');
-const {land,waterLevel}=await import('../src/land.js');
+const {land,waterLevel,shore}=await import('../src/land.js');
 const {channel,bank}=await import('../src/region.js');
 const {NODE}=await import('../src/world-save.js');
 const {live,changeAt}=await import('../src/lay.js');
@@ -142,4 +142,11 @@ test('somebody called back for a dig close by is one person, not two',async()=>{
  const back=seen();assert.equal(back.length,1);
  crew.pickup.enter('a');const now=seen();assert.equal(now.length,1);
  assert(hypot(now[0].x-back[0].x,now[0].z-back[0].z)<2,'starts from where they stood');
+});
+test('after a dig by the river nobody waits in the water',async()=>{
+ for(const x of [26,27,28]){
+  const sites=await open();sites.begin({stations:sites.survey(marks(4,4,-.6),{x,z:300}),options:{tools:'shovels'}});await later(100);
+  await work(sites);assert(!sites.project);for(let i=0;i<300;i++)sites.tick(.1,Infinity);
+  for(const p of sites.crew.site.parts)assert(waterLevel(p.x,p.z)-land(p.x,p.z)<.1||shore(p.x,p.z).d>0,'in the river at '+p.x.toFixed(1)+','+p.z.toFixed(1)+' from '+x);
+ }
 });

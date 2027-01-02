@@ -13,7 +13,7 @@ import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-tru
 import {createWorld,openStorage,nodeAt} from './world-save.js';
 import {bed,createRidgeWater} from './ridge-water.js';
 import {calm,changeAt,groundAt,wading} from './lay.js';
-import {land as natural} from './land.js';
+import {land as natural,shore} from './land.js';
 
 // Iron Ridge belongs to the world. The editor plans and watches the work,
 // but the ground, the piles and the crew carry on without it.
@@ -118,7 +118,9 @@ export function createWorksite(opening=openStorage(),place=null){
   },
   spot(p,self){
    const others=[...!home&&actors.folk?give(folk(actors.folk.soon),.1):[],...give(overhead(movers().filter(s=>s.of!==self)),.2),...scenery(site)];
-   return freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6&&dry(q)&&!wall(q)})??p;
+   const find=fit=>freeSpot(q=>person({...q,lift:0},self??'someone'),p,others,{step:.3,ok:q=>Math.abs(soil.height(q.x,q.z))<.6&&dry(q)&&!wall(q)&&fit(q)});
+   // People may wade to get somewhere, but they wait on the bank if they can.
+   return (home?null:find(q=>shore(x+q.x,z+q.z).d>.2))??find(()=>true)??p;
   },
   path(a,b){
    const solid=walls&&((u,v)=>wall({x:u,z:v})||!dry({x:u,z:v})),by=(k,r)=>[...give(overhead(movers().filter(s=>s.of!==a)),k),...scenery(site).map(s=>s.r?{...s,r:s.r+r}:s)];
