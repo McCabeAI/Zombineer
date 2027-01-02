@@ -55,7 +55,7 @@ export function outline(cells,step){
 export function assignment(kg,haul,tools){
  const options=[{name:'Hands',workers:2,minutes:kg*(.09+haul*.003)}];
  if(tools!=='hands')options.push({name:'Shovels',workers:2,minutes:1+kg*(.011+haul*.0007)});
- if(tools==='all')options.push({name:'Excavator',workers:1,minutes:16+Math.ceil(kg/BUCKET_KG)*(.46+.013*haul)});
+ if(tools==='all'||tools==='digger')options.push({name:'Excavator',workers:1,minutes:16+Math.ceil(kg/BUCKET_KG)*(.46+.013*haul)});
  return options.sort((a,b)=>a.minutes-b.minutes)[0];
 }
 

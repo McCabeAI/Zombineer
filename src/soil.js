@@ -129,6 +129,18 @@ export function createSoil(saved=null,{inner=REACH_MIN,lie=null,beyond=null}={})
  // Relax each unstable column down its steepest face. Transfer the same
  // thickness to its neighbour, leaving the underlying cut untouched.
  // A blade holds soil back, so nothing slides into the nodes it covers.
+ // Level a place for a machine to stand in the middle. What comes off the high
+ // side is trodden down on the low side, so nothing is gained or lost.
+ function pad(r=1.9,edge=.8){
+  if(!lie)return;
+  const n0=Math.ceil((r+edge)/step),want=[];let sum=0,all=0;
+  for(let j=-n0;j<=n0;j++)for(let i=-n0;i<=n0;i++){
+   const w=Math.min(1,(r+edge-Math.hypot(i,j)*step)/edge);if(w<=0)continue;
+   const n=index(i,j),d=(lie[n]-lie[index(0,0)]-fill[n])*w;want.push([n,d,w]);sum+=d;all+=w;
+  }
+  for(const [n,d,w] of want)cut[n]+=d-sum*w/all;
+  revision++;
+ }
  function settle(i0=-half,i1=half,j0=-half,j1=half,held=null){
   if(!looseKg)return;
   for(let pass=0;pass<120;pass++){
@@ -275,7 +287,7 @@ export function createSoil(saved=null,{inner=REACH_MIN,lie=null,beyond=null}={})
   settle();revision++;
   return kg;
  }
- return {size,step,maxDepth,inner,lie,lieAt:(x,z)=>lie?sample(lie,x,z):0,copy:(layers={cut,fill})=>Object.assign(createSoil(layers,{inner,lie,beyond}),shutter),get shut(){return shutter.shut},set shut(f){shutter.shut=f},layers:{cut,fill},quoteCut,cutTo,fillTo,pack,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,inner,lie,lieAt:(x,z)=>lie?sample(lie,x,z):0,copy:(layers={cut,fill})=>Object.assign(createSoil(layers,{inner,lie,beyond}),shutter),get shut(){return shutter.shut},set shut(f){shutter.shut=f},layers:{cut,fill},quoteCut,cutTo,fillTo,pack,pad,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,crumble,squeeze,ahead,
   touch(){revision++},get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

@@ -1,6 +1,6 @@
 import {actors} from './driver.js';
 import {digSite,openSite,x as homeX,z as homeZ} from './dig-site.js';
-import {createSoil} from './soil.js';
+import {createSoil,REACH_MIN} from './soil.js';
 import {startDig} from './earthwork.js';
 import {prepare,startFill,startGraded,startPush} from './raise.js';
 import {createHand,standby} from './crew-walk.js';
@@ -26,17 +26,17 @@ const spot=p=>!!p&&finite(p.x)&&finite(p.z);
 
 export const speeds=[1,4,12,48];
 export function createWorksite(opening=openStorage(),place=null){
- const home=!place,x=home?homeX:place.x,z=home?homeZ:place.z,key=home?'work/iron-ridge':'work/dig@'+nodeAt(x)+','+nodeAt(z);
+ const home=!place,rigged=home||!!place.rig,x=home?homeX:place.x,z=home?homeZ:place.z,key=home?'work/iron-ridge':'work/dig@'+nodeAt(x)+','+nodeAt(z);
  const nature=home?null:groundAt(x,z);
  // The creek bed is part of the original map, so the save never holds it.
  const water=home?createRidgeWater():place.water??calm;
  // Nobody works standing in deep water.
  const walls=place?.walls,wall=p=>{if(!walls)return false;const k=walls.at(x+p.x,z+p.z);return k>=0&&walls.berth[k]<.42||place.open?.(p.x,p.z)===false};
  const dry=p=>home||!(place.wet??wading)(x+p.x,z+p.z,soil.height(p.x,p.z));
- const land=saved=>{if(!home)return Object.assign(createSoil(saved,{inner:0,lie:nature.lie,beyond:(u,v)=>changeAt(world,x+u,z+v)}),{shut:place.shut??null});const soil=createSoil(saved);bed.forEach((d,n)=>{soil.layers.cut[n]+=d});return soil};
+ const land=saved=>{if(!home)return Object.assign(createSoil(saved,{inner:rigged?REACH_MIN:0,lie:nature.lie,beyond:(u,v)=>changeAt(world,x+u,z+v)}),{shut:place.shut??null});const soil=createSoil(saved);bed.forEach((d,n)=>{soil.layers.cut[n]+=d});return soil};
  // Loose wrecks lying here. See wrecks.js.
  let wrecks=null;
- const lay=soil=>Object.assign(home?digSite(soil):openSite(soil,x,z),{water,wrecks});
+ const lay=soil=>Object.assign(home?digSite(soil):openSite(soil,x,z,rigged,nature.datum),{water,wrecks});
  let world=place?.world??createWorld(),soil=land(),site=lay(soil);
  const size=soil.size,x0=nodeAt(x)-(size-1)/2,z0=nodeAt(z)-(size-1)/2;
  // A machine parked here is drawn with the site. See ridge-dozer.js.
@@ -63,7 +63,7 @@ export function createWorksite(opening=openStorage(),place=null){
  function movers(){
   const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
   if(k!==stillKey){stillKey=k;still=armAt(a)}
-  const h=heapAt(heap.kg),list=home?[...still,...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)]:[];
+  const h=heapAt(heap.kg),list=[...rigged&&!site.away?still:[],...home?[...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)]:[]];
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
   if(wrecks)list.push(...wrecks.solids);
   list.push(...yard.solids);
@@ -123,7 +123,9 @@ export function createWorksite(opening=openStorage(),place=null){
   // How many can't leave yet: in a machine, at the wheel, or with a load.
   get tied(){const {job,plan}=ridge,seated=[hand,mate].filter(h=>h?.inside).length;return !job||job.done?+(yard.driver&&!!hauler()):operated(plan)?Math.max(seated,ridge.present):job.packers?.holding??0},
   get minutesLeft(){const {job,plan}=ridge;if(!job||job.done)return 0;return (1-Math.min(1,job.progress??job.moved/plan.kg))*staffing(plan).crew.minutesFor(Math.max(plan.crew.fewest,ridge.present))},
-  job:null,plan:null,speed:1,x,z,home,carried,tick,begin,stop,pause,setSpeed,reset,heap,space,water,rest,get truck(){return hauler()},
+  job:null,plan:null,speed:1,x,z,home,rigged,
+  // Is the excavator out at another dig, or still on its way here?
+  get away(){return !!site.away},set away(v){if(!rigged||!!site.away===!!v)return;site.away=v;paint()},carried,tick,begin,stop,pause,setSpeed,reset,heap,space,water,rest,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
   get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.waited??job.machine.held??0):0,hauler()?.held??0)},
   // For the planner: can the truck do it, and how long is a trip?
@@ -142,11 +144,16 @@ export function createWorksite(opening=openStorage(),place=null){
   get saving(){return !world.failed},
   // Everyone here moves on to other work close by. World metres.
   hand(){
-   const all=[...gang?.people??[]];for(let q;q=yard.take();)all.push(q);
+   const all=[...gang?.people??[],...hand&&!hand.away?[hand.person]:[]];hand=mate=null;for(let q;q=yard.take();)all.push(q);
    gang=null;if(!ridge.job||ridge.job.done)ridge.job=ridge.plan=null;want=undefined;settle();
    return all.map(p=>({x:p.x+x,z:p.z+z,yaw:p.yaw}));
   },
-  get empty(){return !gang?.people.length&&!yard.people.length},
+  // Somebody is here to drive the excavator. They ride in it from now on.
+  get manned(){return !!hand&&!hand.away},
+  // Which way the arm points before it starts.
+  face(yaw){arm={yaw,radius:4.3,height:.9,curl:.4};if(ridge.job&&!ridge.job.done&&ridge.plan){const {plan,job}=ridge;if(!(job.moved>0))ridge.job=Object.assign(work(plan,null,[]),{paused:job.paused,stopped:job.stopped})}},
+  board(){if(hand&&!hand.away)hand.inside=true;paint()},
+  get empty(){return (!hand||hand.away)&&!gang?.people.length&&!yard.people.length},
   // Somebody next door has dug on ground that is ours too.
   reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch()},
   // Save ground a machine has changed, unless a load is in the air.
@@ -166,7 +173,7 @@ export function createWorksite(opening=openStorage(),place=null){
    // Start fresh. Keep the damaged record until the player works here again.
    console.warn('Iron Ridge could not be restored',err);return;
   }
-  if(saved){soil=land(saved);site=lay(soil);water.reset();water.restore(world,x0,z0)}
+  if(saved){const {away}=site;soil=land(saved);site=lay(soil);site.away=away;water.reset();water.restore(world,x0,z0)}
   site.cleared=home&&heap.kg!==HEAP_KG;settle();
   if(record)try{resume(record)}catch(err){
    console.warn('The saved dig could not be resumed',err);ridge.job=ridge.plan=truck=null;settle();
@@ -214,7 +221,8 @@ export function createWorksite(opening=openStorage(),place=null){
  const paint=()=>ridge.job?show():settle();
  // Called only between whole loads, when no soil is in a bucket or the air.
  function save(){
-  if(world.failed)return;
+  // Without storage the ground is still written down for the digs next door.
+  if(world.failed&&home)return;
   const {fill}=soil.layers,cut=home?soil.layers.cut.map((d,n)=>d-bed[n]):soil.layers.cut,{job,plan}=ridge;
   try{world.writeGround(x0,z0,size,cut,fill)}
   catch{world.clearGround(x0,z0,size);world.writeGround(x0,z0,size,cut,fill)}
@@ -387,7 +395,7 @@ export function createWorksite(opening=openStorage(),place=null){
  function setSpeed(n){ridge.speed=n;note()}
  function reset(){
   const show=actors.dig===site;
-  arm={...space.arm};ridge.job=ridge.plan=hand=mate=gang=truck=leaving=null;want=undefined;heap.kg=home?HEAP_KG:0;soil=land();site=lay(soil);water.reset();site.dozer=machine;
+  arm={...space.arm};ridge.job=ridge.plan=hand=mate=gang=truck=leaving=null;want=undefined;heap.kg=home?HEAP_KG:0;{const {away}=site;soil=land();site=lay(soil);site.away=away}water.reset();site.dozer=machine;
   if(show)actors.dig=site;
   if(!world.failed){world.clearGround(x0,z0,size);water.keys(x0,z0).forEach(world.remove);world.remove(key);world.remove(heapKey);world.remove(armKey)}
   settle();
@@ -422,6 +430,8 @@ export function createWorksite(opening=openStorage(),place=null){
  // The same steps run on and off screen, so returning never shows a guess.
  function tick(dt){
   const {job}=ridge;posts();
+  // Nobody starts before the excavator is here.
+  if(rigged&&site.away&&job&&!job.done&&operated(ridge.plan)){if(job.stopped&&!hand?.inside)job.done=true;return false}
   if(trial){const since=performance.now();do if(!job||job.done||trial.advance(1)){trial=null;break}while(performance.now()-since<4)}
   let left=dt*speeds[ridge.speed];
   if(!job)return homeward(left);
