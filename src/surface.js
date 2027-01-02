@@ -3,6 +3,7 @@ import {rng} from './valley.js';
 import {painter} from './terrain.js';
 import {groundSheet} from './ground-mesh.js';
 import {land} from './land.js';
+import {dress} from './ground-look.js';
 
 // Use the same colours, roads, coast and ground texture as the atlas. Once
 // the plane has a margin, small camera moves only update the view matrix.
@@ -11,7 +12,8 @@ function paintedGround(){
   const g=sheet.getContext('2d',{alpha:false});
   const draw=painter(g);
   let extent,ppm;
-  const mat=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true});
+  const mat=new T.MeshBasicMaterial({toneMapped:false});
+  dress(mat);
   // Receive only cast shadows here. A second lighting pass on the base map
   // would tint the grass and water as the view switches renderers.
   const shade=new T.ShadowMaterial({
