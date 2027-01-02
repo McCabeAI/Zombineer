@@ -70,7 +70,9 @@ function build(mesh,tx,tz,h,f,lie){
  a=max(PAD,a-1);b=min(PAD+N,b+1);c=max(PAD,c-1);d=min(PAD+N,d+1);
  const w=b-a+1,q=d-c+1;if(w<2||q<2){mesh.visible=false;return}
  const m=2*w-1,n=2*q-1,count=m*n;
- smooth(h,a,c,w,q,H,rows);smooth(f,a,c,w,q,F,rows);smooth(lie,a,c,w,q,L,rows);smooth(far,a,c,w,q,A,rows);
+ smooth(h,a,c,w,q,H,rows);smooth(f,a,c,w,q,F,rows);smooth(far,a,c,w,q,A,rows);
+ // The lie itself stays as it is, or a sharp bank would poke through.
+ for(let j=0,k=0;j<n;j++)for(let i=0;i<m;i++,k++){const o=a+(i>>1)+(c+(j>>1))*W,e=i&1,t=j&1?W:0;L[k]=(lie[o]+lie[o+e]+lie[o+t]+lie[o+e+t])/4}
  let g=mesh.geometry;
  if(!g.attributes.position||g.attributes.position.count<count){
   g.dispose();g=mesh.geometry=new T.BufferGeometry();const room=min(R,ceil(count*1.4));
@@ -148,7 +150,10 @@ export function dugGround(scene,material,grounds){
    if(!any){if(p){scene.remove(p.mesh);p.mesh.geometry.dispose();patches.delete(id);fresh=true}continue}
    if(p&&p.h.every((v,k)=>v===h[k])&&p.f.every((v,k)=>v===f[k]))continue;
    if(!p){
-    if(!mat){mat=material.clone();mat.onBeforeCompile=material.onBeforeCompile;Object.assign(mat,{side:T.FrontSide,transparent:true,alphaTest:.01,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})}
+    if(!mat){mat=material.clone();
+     // The near lip of a pit is seen from behind, and is lit like its top.
+     mat.onBeforeCompile=(shader,renderer)=>{material.onBeforeCompile(shader,renderer);shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0').replaceAll('normal *= faceDirection;',''))};
+     mat.customProgramCacheKey=()=>'dug';Object.assign(mat,{side:T.DoubleSide,transparent:true,alphaTest:.01,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2500})}
     const mesh=new T.Mesh(new T.BufferGeometry(),mat);mesh.receiveShadow=true;mesh.castShadow=false;mesh.renderOrder=-1;scene.add(mesh);
     patches.set(id,p={mesh,h:new Float32Array(W*W),f:new Float32Array(W*W),tx,tz});
    }
