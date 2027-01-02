@@ -127,7 +127,16 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
   },
   // Somebody has come on foot.
   // Called back before they were out of sight, they just turn round.
-  enter(id){const gone=people.find(p=>p.id===id&&p.phase==='off'),p=gone??walker(id,space.spot(way()),'here');p.phase='here';p.time=0;const b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
+  enter(id,from){const gone=people.find(p=>p.id===id&&p.phase==='off'),p=gone??walker(id,space.spot(from?{x:from.x-site().x,z:from.z-site().z,yaw:from.yaw}:way()),'here');delete p.back;p.phase='here';p.time=0;const b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
+  // Wanted again, for a dig close by, before they were out of sight. They come
+  // back to where they were and wait there until that dig takes them.
+  recall(id,on){
+   const p=people.find(p=>p.id===id&&p.phase==='off');if(!p||!!p.back===on)return;
+   if(on){p.back=true;p.time=0;const b=aside();p.hand.go(b,b.yaw)}else{delete p.back;off(p)}
+   moving=true;
+  },
+  // Where they stand, for the dig that takes them on. They are gone from here.
+  claim(id){const p=people.find(p=>p.id===id&&p.phase==='off');if(!p)return null;people=people.filter(q=>q!==p);moving=true;return world(p.hand.person)},
   // Spots for a job that moves dirt by truck: the driver's door first, then
   // along the heap. Without any, everyone comes back to the side.
   crew(posts,door){
@@ -268,7 +277,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
    const b=aside();p.goal=b;hand.go(b,b.yaw);heard({kind:'here',id:p.id});return;
   }
   const was=hand.walking;hand.advance(dt);if(was)moving=true;
-  if(p.phase==='off'&&(!hand.walking||p.time>40)){people=people.filter(q=>q!==p);moving=true;return}
+  if(p.phase==='off'&&(p.back?p.time>240:!hand.walking||p.time>40)){people=people.filter(q=>q!==p);moving=true;return}
   if(p.phase==='here'&&p.post!==undefined&&!p.there&&!hand.walking){
    if(hypot(me.x-p.goal.x,me.z-p.goal.z)<1.6){p.there=true;if(p.post===0)p.phase='in'}
    else hand.go(p.goal,p.goal.yaw);

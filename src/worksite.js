@@ -130,7 +130,7 @@ export function createWorksite(opening=openStorage(),place=null){
  // How many people the town's list wants here, and whether the work has got to
  // a point where someone can get on or off a machine.
  let want,safe=true,due=false;
- const ridge={rig:null,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id){yard.enter(id);paint()},park:yard.park,scout:yard.scout,release(){const g=yard.release();if(g)paint();return g},accept(g){yard.accept(g);paint()},get reachable(){return yard.reachable},restore(r){yard.restore(r);paint()},advance(dt,heard){const on=yard.advance(dt,heard);if(on||drew)paint();drew=on;return on},
+ const ridge={rig:null,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id,from){yard.enter(id,from);paint()},recall(id,on){yard.recall(id,on);paint()},claim(id){const p=yard.claim(id);if(p)paint();return p},park:yard.park,scout:yard.scout,release(){const g=yard.release();if(g)paint();return g},accept(g){yard.accept(g);paint()},get reachable(){return yard.reachable},restore(r){yard.restore(r);paint()},advance(dt,heard){const on=yard.advance(dt,heard);if(on||drew)paint();drew=on;return on},
    get save(){return yard.save},get here(){return yard.here},get pose(){return yard.pose},get phase(){return yard.phase},get moving(){return yard.moving||drew},get people(){return yard.people}},get people(){return want},
   // How many are here, and how long the rest takes that many.
   get present(){const {job,plan}=ridge;return !job||job.done?0:operated(plan)?short()?0:plan.haul?count():(plan.single||plan.crew.touch)&&job.dozer?Math.min(2,count()):1:job.packers?.count??0},
