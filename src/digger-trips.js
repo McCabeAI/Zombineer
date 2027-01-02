@@ -48,7 +48,8 @@ export function createTrips(home,world){
  // It works away from ground it has dug, so it never has to cross it. Each
  // way round is tried until `fits` is happy with one.
  // A piece at a time, so that a phone never stalls on it.
- function* rounds(marks,seen,fits){
+ // `access` turns a strip into a test of the spots to dig it from.
+ function* rounds(marks,seen,fits,access=null){
   let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
   for(const p of marks){a=min(a,p.x);b=max(b,p.x);c=min(c,p.z);d=max(d,p.z)}
   if(max(b-a,d-c)>40)return null;
@@ -65,16 +66,17 @@ export function createTrips(home,world){
    for(const k of [...bits.keys()].sort((p,q)=>p-q)){
     const own=bits.get(k);let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
     for(const p of own){const [u,v]=at(p);u0=min(u0,u);u1=max(u1,u);v0=min(v0,v);v1=max(v1,v)}
-    let best=null;
+    let best=null;const picks=[];
     for(let v=v1+1.5;v<=v1+6;v+=.5)for(let u=(u0+u1)/2-4.5;u<=(u0+u1)/2+4.5;u+=.5){
      const x=snap(axis?side*v:u),z=snap(axis?u:side*v);let least=Infinity,most=0;
      for(const p of own){const r=hypot(p.x-x,p.z-z);if(r<least)least=r;if(r>most)most=r}
      if(least<REACH_MIN+.1||most>REACH_MAX-.1||dug.some(p=>abs(p.x-x)<3&&abs(p.z-z)<3))continue;
      const t=tip(x,z);if(t===Infinity)continue;
-     const score=abs((least+most)/2-5.2)+t*6+.1*abs(u-(u0+u1)/2);if(best&&score>=best.score)continue;
+     const score=abs((least+most)/2-5.2)+t*6+.1*abs(u-(u0+u1)/2);if(access){picks.push({x,z,score});continue}if(best&&score>=best.score)continue;
      const arc=swing(x,z,own,tall);if(arc)best={x,z,score,arc};
     }
     yield;
+    if(picks.length){const fine=access(own,dug);yield;for(const p of picks.sort((p,q)=>p.score-q.score)){const arc=swing(p.x,p.z,own,tall);if(arc&&fine({...p,marks:own,arc})){best={...p,arc};break}}yield}
     if(!best){good=false;break}
     out.push({x:best.x,z:best.z,marks:own,rig:true,arc:best.arc});dug.push(...own);
    }

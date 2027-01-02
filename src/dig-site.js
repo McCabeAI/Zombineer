@@ -42,9 +42,9 @@ export function digSite(soil){
  const parts=[...machine.parts,...clods,heap,hauler,load],fixed=parts.length;
  const site={x,z,hidden,soil,parts,clods,pose,haul};
  // Where the truck is, what it carries and how big the heap has grown.
- function haul(at,kg,heapKg){
-  const spot=heapAt(heapKg);
-  Object.assign(hauler,location(site,at),{yaw:at.yaw});Object.assign(load,location(site,at),{yaw:at.yaw,scale:kg>2500?1:0,lift:kg>7000?0:-.3});
+ function haul(at,kg,heapKg,out=false){
+  const spot=heapAt(heapKg);hauler.scale=out?0:1;
+  Object.assign(hauler,location(site,at),{yaw:at.yaw});Object.assign(load,location(site,at),{yaw:at.yaw,scale:kg>2500&&!out?1:0,lift:kg>7000?0:-.3});
   Object.assign(heap,location(site,spot),{scale:spot.r});
  }
  function pose(job,workers=[],people=[]){

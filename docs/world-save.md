@@ -57,7 +57,7 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 
 ## Storage
 
-One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
+One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. Where IndexedDB is refused or does not answer, `openStorage` asks the hosting page for `globalThis.zombineerHost.storage`, a promise or a function returning one, of `{read(keys), write(batch)}` or null. Values are plain JSON or `Uint16Array`, `undefined` in a batch deletes the key, and a host must keep each batch whole and in order. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
 
 ## When something goes wrong
 

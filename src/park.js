@@ -210,7 +210,7 @@ function* creep(land,b,field,gates,score,most=LONG){
  return best;
 }
 // The same drive the other way round.
-const undo=runs=>runs.map(({gear,line})=>({gear:-gear,line:[...line].reverse()})).reverse();
+export const undo=runs=>runs.map(({gear,line})=>({gear:-gear,line:[...line].reverse()})).reverse();
 // Take out small wobbles: join two points of a drive with one clean sweep
 // wherever that is clear and no slower.
 function iron(land,b,line){
@@ -342,6 +342,14 @@ export function* seekDrive(land,from,to,{type='pickup',gaps=[.5,GAP,TIGHT],most=
  }
  return null;
 }
+// A drive to whichever of several poses is soonest, each with its own `cost` in
+// seconds. Ends with {runs,pose}.
+export function* seekAny(land,from,poses,{type='pickup',gap=.5,most=3000}={}){
+ const b={...body(type),gap},gates=poses.filter(p=>fits(land,b,p)).map(p=>({...p,yaw:p.yaw+PI,cost:p.cost??0,pose:p}));if(!gates.length||!fits(land,b,from))return null;
+ const field=spread(land,4,gates,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);yield;
+ const way=yield* route(land,b,field,gates,from,false,Infinity,most);
+ return way&&clean(land,b,way.runs)?{runs:way.runs,pose:way.gate.pose}:null;
+}
 // Only the way out from where a vehicle stands now.
 export function* seekWayOut(land,pose,{type='pickup',home={x:0,z:0}}={}){
  const b={...body(type),gap:TIGHT};
@@ -430,4 +438,4 @@ export function timed(land,runs,topKph=130){
   return {x:a.x+(q.x-a.x)*u,z:a.z+(q.z-a.z)*u,yaw:a.yaw+turnBy(q.yaw-a.yaw)*u,gear:q.gear,speed:q.speed??0};
  }};
 }
-export const bodyOf=body,clearOf=fits;
+export const bodyOf=body,clearOf=fits,bend=arc;

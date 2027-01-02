@@ -71,10 +71,10 @@ export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
  if(!kg)return {error:cells.size?'Already at this depth':'Draw between the rings',points,kg};
  const center={x:x/kg,z:z/kg};
  const plan={kg,depth,points,center,graded:points.some(p=>p.grade!==undefined)};
- const away=bank&&Math.hypot(bank.x,bank.z)>8.2&&tools==='all';
+ const drives=tools==='all'||tools==='digger',away=bank&&Math.hypot(bank.x,bank.z)>8.2&&drives;
  if(!away)planBank(soil,plan,bank);
  // No room for the pile, or the player wants it gone: the truck takes it.
- if(truck&&tools==='all'&&(away||plan.error&&!bank)){
+ if(truck&&drives&&(away||plan.error&&!bank)){
   const haul=truck(plan,'out');
   if(haul){
    const trips=haul.trips=Math.ceil(kg/TRUCK_LOAD);

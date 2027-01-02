@@ -201,6 +201,17 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
   at:(u,v)=>{const i=col(u),j=row(v);return i<0||j<0||i>=n||j>=n?-1:j*n+i},point:k=>({x:west+k%n*CELL,z:north+floor(k/n)*CELL})};
 }
 
+// The same place with more in the way of a vehicle: ground about to be dug, a
+// heap, or a machine standing there. Discs {x,z,r}.
+export function without(land,discs){
+ const bar=land.bar.slice(),{n,west,north}=land;
+ for(const p of discs){
+  const i0=max(0,ceil((p.x-p.r-west)/CELL)),i1=min(n-1,floor((p.x+p.r-west)/CELL)),j0=max(0,ceil((p.z-p.r-north)/CELL)),j1=min(n-1,floor((p.z+p.r-north)/CELL));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)if((west+i*CELL-p.x)**2+(north+j*CELL-p.z)**2<=p.r*p.r)bar[j*n+i]=1;
+ }
+ return {...land,bar,room:distance(bar,n)};
+}
+
 // Metres from every cell to the nearest marked one, exact to the cell.
 function distance(grid,n){
  const INF=1e9,f=new Float64Array(n),out=new Float32Array(n*n),v=new Int32Array(n),z=new Float64Array(n+1),cols=new Float32Array(n*n);

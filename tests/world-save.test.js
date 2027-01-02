@@ -79,3 +79,26 @@ test('a wide view asks the save only for squares that are there, and gets every 
  assert.equal(out[keys.indexOf('ground/3,4')],'a');assert.equal(out[keys.indexOf('ground/90,1')],'b');assert.equal(out[0],undefined);
  assert.deepEqual(await read(['ground/3,4','ground/5,5']),['a',undefined]);
 });
+
+test('a hosting page can offer a store when the database is refused or silent',async()=>{
+ const store=memory(),refused={open(){throw Error('blocked')}},silent={open:()=>({})};
+ const failing={open(){const ask={};setTimeout(()=>ask.onerror());return ask}};
+ try{
+  for(const offer of [store,Promise.resolve(store),()=>store,async()=>store]){
+   globalThis.zombineerHost={storage:offer};
+   for(const factory of [refused,failing])assert.equal(await openStorage(factory),store);
+  }
+  assert.equal(await openStorage(silent,20),store);
+  for(const offer of [undefined,null,()=>null,()=>{throw Error('no')},()=>Promise.reject(Error('no'))]){
+   globalThis.zombineerHost={storage:offer};
+   assert.equal(await openStorage(refused),null);
+  }
+ }finally{delete globalThis.zombineerHost}
+});
+
+test('a working database comes before the store a page offers',async()=>{
+ const factory={open(){const ask={};setTimeout(()=>{ask.result={};ask.onsuccess()});return ask}};
+ let asked=0;globalThis.zombineerHost={storage:()=>{asked++;return memory()}};
+ try{assert.equal(typeof (await openStorage(factory)).read,'function');assert.equal(asked,0)}
+ finally{delete globalThis.zombineerHost}
+});

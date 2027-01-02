@@ -114,8 +114,20 @@ export function createWorld(storage=null){
 }
 
 // IndexedDB keeps typed arrays as they are and writes single tiles. Private
-// windows and some previews refuse it, so the game must run without it.
+// windows and some previews refuse it. A page that hosts the game may then
+// offer a store of its own as zombineerHost.storage: a promise, or a function
+// returning one, of {read(keys), write(batch)} or null. Each write must be
+// kept whole and in order. The game must also run with neither.
 export function openStorage(factory,wait=6000){
+ return openDatabase(factory,wait).then(store=>store??hosted());
+}
+async function hosted(){
+ try{
+  const offer=globalThis.zombineerHost?.storage;
+  return await(typeof offer==='function'?offer():offer)??null;
+ }catch{return null}
+}
+function openDatabase(factory,wait){
  return new Promise(resolve=>{
   // Counted in short turns, so a phone that is still busy starting the game
   // doesn't give up on its saves.
