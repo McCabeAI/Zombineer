@@ -38,6 +38,10 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    {...a,radius:Math.min(a.radius+.52,REACH_MAX),height:top(p)+.08,curl:.08});
   return true;
  }
+ function reach(){
+  const {from}=state,a=polar(from);
+  begin('aim',.45+.31*Math.abs(wrap(a.yaw-state.arm.yaw)),{...a,radius:Math.min(a.radius+.52,REACH_MAX),height:top(from)+.08,curl:.08});
+ }
  // Fold the arm up and leave it over the tracks or wherever nobody works.
  function stow(yaw){
   if(Math.abs(wrap(yaw-state.arm.yaw))<.02&&state.arm.radius<3.4)return;
@@ -79,6 +83,7 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
   }else if(state.phase==='lift'){
    if(to)swing();else state.phase='hold';
   }else if(state.phase==='yield')swing();
+  else if(state.phase==='draw')reach();
   else if(state.phase==='swing'){
    ground=top(to);payload=state.bucket;
    begin('tip',.52+Math.sqrt(2*(height-ground)/9.81),{curl:0});
@@ -171,13 +176,17 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
     // try again.
     if(state.phase==='swing'&&state.held>8){state.held=0;begin('yield',2.5,{...polar(state.from),height:Math.max(2.6,top(state.from)+1.6),curl:1})}
     else if(state.phase==='yield'&&state.held>6){state.held=0;swing()}
+    // Empty, with something parked close behind the bucket: draw it in and up,
+    // then reach out again.
+    else if(state.phase==='aim'&&state.from&&state.held>5){state.held=0;begin('draw',1.2,{radius:Math.max(3.3,was.radius-1.4),height:Math.max(3.1,was.height)})}
+    else if(state.phase==='draw'&&state.held>5){state.held=0;reach()}
     return;
    }
    state.held=0;dt-=step;time+=step;
    if(state.phase==='tip'){
     pour();
    }
-   if(time>=duration){released=landed=0;if(state.phase!=='yield')state.waited=0;next()}
+   if(time>=duration){released=landed=0;if(!['yield','draw'].includes(state.phase))state.waited=0;next()}
   }
  }
  return state;

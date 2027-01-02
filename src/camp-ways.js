@@ -50,8 +50,8 @@ export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.ya
 // least walking and driving for the trees around, found by src/park.js as it
 // is anywhere else. tools/park-camp.mjs works it out ahead of time.
 export const stops={camp:yard,...parked};
-// How long the rest of the way to Iron Ridge takes. The seconds are placeholders.
-export const TRIP={walk:30,ride:8};
+// How long the rest of the way to Iron Ridge takes, up to the mine road. The seconds are placeholders.
+export const TRIP={walk:30,ride:4,enter:11};
 // Where the pickup is when parked, or just leaving the map.
 export const spotOf=k=>stops[k]??ends[k];
 export const sites=Object.keys(stops).filter(k=>k!=='camp');

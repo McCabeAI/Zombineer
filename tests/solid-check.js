@@ -8,6 +8,7 @@ export function drawn(site,player=null){
  for(const p of site.parts){
   const q={...p,x:p.x-x,z:p.z-z};
   if(p.type==='driver')list.push(...person(q,'person '+ ++n));
+  if(p.type==='crewPickup'){list.push(...vehicle('pickup',q,'pickup'));for(const r of p.riders)list.push(...person(r,'rider '+ ++n))}
   if(p.type==='dumpTruck'&&p.scale)list.push(...vehicle(p.type,q,'truck'));
   if(p.type==='spoilHeap')list.push(...heapOf(q,p.scale));
  }
@@ -15,11 +16,13 @@ export function drawn(site,player=null){
  if(player)list.push(...person({...player,x:player.x-x,z:player.z-z},'player'));
  return list;
 }
+// In the bed, or climbing over the tailgate.
+const aboard=s=>s.who&&(String(s.of).startsWith('rider')||s.lo>.05);
 const name=s=>s.of.type??s.of;
 // The bulldozer runs on real physics, which lets heavy things press together
 // by a few inches. Everything else gets two.
 export function faults(site,player){
- const found=overlaps(drawn(site,player)).filter(({a,b,depth})=>depth>(a.of==='bulldozer'||b.of==='bulldozer'?.15:.05))
+ const found=overlaps(drawn(site,player)).filter(({a,b,depth})=>!(aboard(a)&&b.of==='pickup'||aboard(b)&&a.of==='pickup')&&depth>(a.of==='bulldozer'||b.of==='bulldozer'?.15:.05))
   .map(({a,b,depth})=>name(a)+' is '+depth.toFixed(2)+' m into '+name(b)+' at '+[a.x,a.z,b.x,b.z].map(v=>v.toFixed(1)));
  // Nobody is under the arm or the bucket at any height, or under falling dirt.
  const all=drawn(site),people=all.filter(s=>s.who&&!String(s.of).startsWith('player')),arm=all.filter(s=>s.of==='excavator'&&s.r);

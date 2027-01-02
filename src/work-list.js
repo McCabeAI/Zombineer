@@ -24,6 +24,9 @@ export function workList({town,about,visit}){
  const close=()=>{panel.hidden=true;document.body.classList.remove('working');open.focus({preventScroll:true})};
  document.getElementById('work-close').onclick=close;
  panel.onkeydown=e=>{if(e.key==='Escape')close();e.stopPropagation()};
+ // Test only, so the pickup can be seen at work without waiting for repairs.
+ const mend=document.getElementById('work-mend');
+ mend.onclick=()=>{town.mend();told='';draw()};
  undo.onclick=()=>{const back=last?.back;if(!back)return;last=null;after(town.undo(back),false)};
 
  const title=id=>about(id).name??town.view().list.find(r=>r.id===id)?.name;
@@ -131,6 +134,7 @@ export function workList({town,about,visit}){
    if(r.back)el.append(button('step','+','Put '+names.get(r.id)+' back on the list',()=>after(town.restore(r.id))));
    return el;
   }));
+  mend.hidden=!!town.state.jobs.fix.done;
   put(free,v.free.length?'Free: '+v.free.map(p=>p.name).join(', '):'Everyone has work');
   put(note,last?.text??'');note.parentNode.hidden=!last?.text;undo.hidden=!last?.back;
  }
