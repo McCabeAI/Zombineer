@@ -435,6 +435,7 @@ export function createSites(home=ridge){
   get trip(){const d=camp(holder());return d<NEAR?max(1,d/WALK):min(30,d/WALK)},
   fetch(id){const s=holder(),p=s.pickup.pose,d=p&&hypot(s.x-EDGE.x,s.z-EDGE.z),k=min(1,24/d),from=p&&waysFor({x:s.x,z:s.z,marks:[{x:s.x+p.x,z:s.z+p.z}]})?.nearest({x:(EDGE.x-s.x)*k,z:(EDGE.z-s.z)*k});s.pickup.enter(id,from?{x:from.x+s.x,z:from.z+s.z,yaw:0}:null)},
   enter(id){const s=at();let from=null;for(const o of everywhere())if(o!==s){const p=o.pickup.claim(id);if(p&&hypot(p.x-s.x,p.z-s.z)<NEAR)from=p}s.pickup.enter(id,from)},
+  drop(id){for(const s of everywhere())s.pickup.drop(id)},
   recall(id,on){for(const s of everywhere())s.pickup.recall(id,on)},park:()=>home.pickup.park(),
   restore(r){const p=r?.at;if(p&&!(ok(p.x)&&ok(p.z)))throw Error('Damaged pickup');const s=p?siteAt({...p,marks:[]},[]):home;s.pickup.restore(r);read(s)},
   advance(dt,heard){bring();let on=false;for(const s of everywhere())if(s.pickup.advance(dt,heard,s.loaded===false||s.lie===false?null:sites.version+'.'+s.soil.revision))on=true;return on}};

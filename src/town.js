@@ -164,6 +164,14 @@ export function createTown(world,camp,ridge,rates=RATES){
   state.stores.food=Math.max(0,state.stores.food-rates.food);
   if(state.clock%rates.woodEvery===0)camp.spend(1);
   const riding=[];
+  // Getting in or out takes a minute or two at most. Whoever is still at it
+  // long after that gives up and walks, so no job ever waits on a ride.
+  for(const p of state.people){
+   if(!p.near){delete p.held;continue}
+   if((p.held=(p.held??0)+1)<240||!ridge.pickup?.drop)continue;
+   console.warn('Gave up on the pickup',p.id,ridge.pickup.phase);ridge.pickup.drop(p.id);delete p.held;
+   Object.assign(p,{near:false,rode:false,trip:trip()});
+  }
   // Whoever drives the excavator over keeps the pace of the dig.
   const driver=p=>ridge.fetching&&p.to==='ridge'&&!p.rode;
   for(const p of state.people)if(p.site==='road'&&!p.near&&(p.trip-=driver(p)?ridge.hurry??1:1,driver(p)&&(ridge.left=Math.max(0,p.trip)),p.trip<=0)){

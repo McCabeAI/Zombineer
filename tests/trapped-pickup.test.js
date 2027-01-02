@@ -101,3 +101,12 @@ test('the same at Iron Ridge, with the game closed in between',async()=>{
  await until(g,()=>allHome(g),300,watch(g));assert.deepEqual(where(g),p);
  g=await close(g);assert(g.sites.crew.pickup.trapped);ring(g,p,0,{on});await freed(g);
 });
+
+test('somebody who never gets away in the pickup walks in the end',async()=>{
+ const g=await open();idle(g);await begin(g,at);await until(g,()=>g.sites.crew.pickup.phase==='parked'&&g.town.state.people.every(q=>q.site==='ridge'),400);
+ // Nothing that stands still lets it leave.
+ const s=g.sites.list.find(s=>s.pickup.phase),advance=s.pickup.advance;s.pickup.advance=(dt,heard)=>advance(dt,heard,null);
+ await until(g,()=>g.town.state.people.every(p=>p.near),400);
+ await until(g,()=>g.town.state.people.filter(p=>p.site==='camp').length>=5,400);
+ s.pickup.advance=advance;await begin(g,{x:330,z:400});await until(g,()=>!g.sites.project,900);
+});

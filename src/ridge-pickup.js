@@ -146,6 +146,14 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
   enter(id,from){const gone=people.find(p=>p.id===id&&p.phase==='off'),p=gone??walker(id,space.spot(from?{x:from.x-site().x,z:from.z-site().z,yaw:from.yaw}:way()),'here');delete p.back;p.phase='here';p.time=0;const b=aside();p.goal=b;p.hand.go(b,b.yaw);moving=true},
   // Wanted again, for a dig close by, before they were out of sight. They come
   // back to where they were and wait there until that dig takes them.
+  // They have been getting in or out for far too long. Whatever it was, they
+  // get down and walk.
+  drop(id){
+   const p=people.find(p=>p.id===id&&p.phase!=='off'),r=truck?.riders.find(r=>r.id===id);if(!p&&!r)return;
+   if(r)truck.riders=truck.riders.filter(o=>o!==r);
+   const spot=p?.hand.person??(truck.spot?entry(truck.spot,r.seat):way());people=people.filter(q=>q!==p);
+   const q=walker(id,space.spot({x:spot.x,z:spot.z,yaw:spot.yaw??0}),'off');off(q);moving=true;
+  },
   recall(id,on){
    const p=people.find(p=>p.id===id&&p.phase==='off');if(!p||!!p.back===on)return;
    if(on){p.back=true;p.time=0;const b=aside();p.hand.go(b,b.yaw)}else{delete p.back;off(p)}
