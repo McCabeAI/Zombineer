@@ -22,9 +22,11 @@ const ball=(of,x,z,r,lo,hi)=>({of,x,z,r,lo,hi});
 // How far two footprints are into each other. Zero or less is clear.
 export function depth(a,b){
  if(a.lo>=b.hi-.04||b.lo>=a.hi-.04)return 0;
- if(a.r&&b.r)return a.r+b.r-hypot(a.x-b.x,a.z-b.z);
+ const dx=b.x-a.x,dz=b.z-a.z,far=(a.r??a.w+a.d)+(b.r??b.w+b.d);
+ // Most things are nowhere near each other.
+ if(dx>far||dx<-far||dz>far||dz<-far)return -1;
+ if(a.r&&b.r)return a.r+b.r-Math.sqrt(dx*dx+dz*dz);
  if(a.r)return depth(b,a);
- const dx=b.x-a.x,dz=b.z-a.z;
  if(b.r){
   const s=sin(a.yaw),c=cos(a.yaw),u=abs(dx*c-dz*s)-a.w,v=abs(dx*s+dz*c)-a.d;
   return b.r-(u>0&&v>0?hypot(u,v):max(u,v));
@@ -129,7 +131,7 @@ export function freeSpot(shape,want,others,{far=14,step=.5,ok=()=>true}={}){
 // A way on foot round everything solid, as straight runs. Null when there is none.
 const CELL=.4;
 export function walkPath(from,to,others){
- const list=others.filter(s=>s.lo<1.7),open=new Map();
+ const list=others.filter(s=>s.lo<1.7&&hypot(s.x-from.x,s.z-from.z)<hypot(to.x-from.x,to.z-from.z)+30),open=new Map();
  const clear=(x,z)=>!list.some(s=>depth({x,z,r:PERSON+.06,lo:0,hi:1.75},s)>0);
  const sight=(a,b)=>{const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.15);for(let i=1;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true};
  if(!clear(to.x,to.z))return null;

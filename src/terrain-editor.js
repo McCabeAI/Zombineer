@@ -21,7 +21,7 @@ const doing=p=>({shaped:'Shaping',lowered:'Lowering',raised:'Raising',levelled:'
 function toolsFor(p){
  const {name,touch}=p.crew,list=[name.toLowerCase().replace('hands','bare hands')];
  if(touch)list.push('excavator');if(p.haul&&p.raise)list.push('shovels');
- if(p.steep&&name==='Shovels')list.push('2 tampers');if(p.finish)list.push('bulldozer');
+ if(p.finish)list.push('bulldozer');
  return list;
 }
 const marksOf=p=>cellsFor([...p.points,...p.cuts??[]].map(q=>({...q,top:q.top??(p.raise?p.level:-(q.grade??p.depth))})),.25);
@@ -111,7 +111,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    const done=phase==='done',pct=Math.min(.99,job.progress??job.moved/plan.kg);
    message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':job.tidying?'Tidying up':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
-    ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
+    ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration(ridge.minutesLeft)+' left'+(ridge.present?'  ·  '+ridge.present+(ridge.present===1?' person':' people'):'');
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;

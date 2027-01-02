@@ -1,8 +1,8 @@
 import {createSoil,BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
-import {assignment,beside,clearBearing,handCrew} from './earthwork.js';
+import {assignment,beside,clearBearing} from './earthwork.js';
+import {createDiggers,SHOVEL,BARE} from './diggers.js';
 import {excavation} from './excavation.js';
 import {landingPoint,planBank} from './bank.js';
-import {createTampers} from './tampers.js';
 import {finishPlan} from './ramp.js';
 import {RAMP,drawn,bowls,firm,missing,spare,widen} from './dozer-plan.js';
 import {createOperator} from './operator.js';
@@ -200,10 +200,10 @@ function staff(plan,total,tools){
  const haul=Math.max(3,gap(plan.to,plan.center));
  plan.options=[assignment(total,haul,tools)];
  if(plan.steep){
-  // The operator presses each load firm with the bucket. Only people with
-  // shovels or bare hands need two more to stamp it down.
+  // The operator presses each load firm with the bucket. People with shovels
+  // or bare hands stamp down what they have just put there.
   const o=plan.options[0],machine=o.name==='Excavator';
-  plan.options[0]={...o,workers:o.workers+(machine?0:2),minutes:o.minutes+(machine?Math.ceil(total/BUCKET_KG)*PRESS:total*(tools==='hands'?.012:.0058))};
+  plan.options[0]={...o,minutes:o.minutes+(machine?Math.ceil(total/BUCKET_KG)*PRESS:total*(o.name==='Hands'?BARE:SHOVEL).firm)};
  }
  plan.crew=plan.options[0];
  // The bulldozer is the first choice. Try it before settling on anything else.
@@ -354,13 +354,12 @@ const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...y
 
 // Hands, shovels or the excavator: dig a load from the source, carry it over
 // and shake it out where the shape is lowest.
-export function startFill(soil,plan,saved=null,truck=null,space=null){
+export function startFill(soil,plan,saved=null,truck=null,space=null,about=null){
  const name=plan.crew.name==='Bulldozer'?'Excavator':plan.crew.name,manual=name!=='Excavator';
- const limit=manual?(name==='Hands'?23:48):BUCKET_KG;
- let time=0,load=0,from,to,last=plan.center??plan.points[0],idle=0,best=Infinity;
- let packers=null;
- const pack=()=>{if(plan.steep&&manual)packers=createTampers(soil,plan,name==='Hands',space,!manual,!!saved)};
- const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get helpers(){return packers?.people??[]},get packers(){return packers},passes:saved?.passes??0,
+ const bare=name==='Hands',limit=manual?(bare?BARE:SHOVEL).load:BUCKET_KG,reach=manual?.7:1.28;
+ let load=0,from,to,last=plan.center??plan.points[0],idle=0,best=Infinity;
+ let diggers=null;
+ const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get packers(){return diggers},passes:saved?.passes??0,
   get moved(){return plan.cuts?got:Math.max(0,plan.kg-missing(soil,plan))}};
  // High ground to take down: it fills the low spots, then goes on the pile.
  const cuts=(plan.cuts??[]).map(p=>({x:p.x,z:p.z,low:p.top,cut:true})),high=()=>cuts.reduce((kg,p)=>kg+spare(soil,p,p.low),0);
@@ -368,9 +367,9 @@ export function startFill(soil,plan,saved=null,truck=null,space=null){
  let spoiling=false,got=Math.max(0,plan.kg-missing(soil,plan)-high());
  const sources=()=>[...cuts,...plan.source.nodes];
  // Where one bucket would clear the most.
- function scoopOf(){
+ function scoopOf(taken=()=>false){
   const left=cuts.map(p=>({p,kg:spare(soil,p,p.low)})).filter(q=>q.kg>.5);let best=null;
-  for(const {p} of left)if(inRing(p)){let kg=0;for(const q of left)if(gap(p,q.p)<1.28)kg+=q.kg;const worth=plan.light?kg>(plan.steep&&!plan.easy?350:900)||soil.height(p.x,p.z)-p.low>(plan.steep&&!plan.easy?.3:.5):kg>50||soil.height(p.x,p.z)-p.low>.12;if(!worth)continue;kg=Math.min(kg,limit)-gap(p,last)*6;if(!best||kg>best.kg)best={p,kg}}
+  for(const {p} of left)if(inRing(p)&&!taken(p)){let kg=0;for(const q of left)if(gap(p,q.p)<reach)kg+=q.kg;const worth=plan.light?kg>(plan.steep&&!plan.easy?350:900)||soil.height(p.x,p.z)-p.low>(plan.steep&&!plan.easy?.3:.5):kg>(manual?15:50)||soil.height(p.x,p.z)-p.low>.12;if(!worth)continue;kg=Math.min(kg,limit)-gap(p,last)*6;if(!best||kg>best.kg)best={p,kg}}
   return best;
  }
  // The deepest part of the pit, for dirt that goes back where it came from.
@@ -382,8 +381,8 @@ export function startFill(soil,plan,saved=null,truck=null,space=null){
  function take(){
   let kg=0;
   // No more than the shape still needs, or the last load leaves a lump.
-  const want=spoiling?limit:Math.min(limit,plan.steep?missing(soil,plan):missing(soil,plan)*1.05+5);
-  for(const p of sources().filter(p=>gap(p,from)<1.28&&!p.cut===!from.cut).sort((a,b)=>soil.height(b.x,b.z)-soil.height(a.x,a.z))){
+  const want=spoiling?limit:Math.min(limit,Math.max(.5,(plan.steep?missing(soil,plan):missing(soil,plan)*1.05+5)-(diggers?.load??0)));
+  for(const p of sources().filter(p=>gap(p,from)<reach&&!p.cut===!from.cut).sort((a,b)=>soil.height(b.x,b.z)-soil.height(a.x,a.z))){
    kg+=soil.cutTo(p.x,p.z,-p.low,want-kg);if(kg>=want-1e-7)break;
   }
   return load=kg;
@@ -391,7 +390,6 @@ export function startFill(soil,plan,saved=null,truck=null,space=null){
  function drop(x,z,kg){
   if(spoiling){soil.dump(x,z,kg);return}
   if(plan.steep){
-   packers?.follow({x,z});
    // Thin layers, lowest first, each one packed before the next goes on.
    for(const r of [1.1,1.7,2.6,20]){
     const near=plan.points.filter(p=>gap(p,{x,z})<r);
@@ -422,60 +420,70 @@ export function startFill(soil,plan,saved=null,truck=null,space=null){
  const machine=state.machine=excavation(soil,take,drop,null,space,!!plan.steep&&!manual&&(()=>!spoiling));
  if(space&&manual)machine.stow(clearBearing(plan,plan.source.pits));
  let started=!space||!manual;
- const end=note=>{packers?.leave();state.done=true;state.note=note??''};
+ const end=note=>{state.done=true;state.note=note??''};
  // What the truck still has to bring.
  if(truck)truck.wanted=()=>missing(soil,plan)*1.05-holds(soil,plan.source)-truck.load;
- function next(){
+ // What the next load is: where from and where to. A person with a shovel
+ // passes `ask`, and leaves alone what the others are at.
+ function next(ask=null){
   state.waiting=false;
-  if(state.stopped)return end();
+  const over=note=>{if(!ask?.carried)end(note);return null},taken=ask?.taken??(()=>false);
+  if(state.stopped)return over();
   const short=missing(soil,plan),extra=high(),left=short+extra,bit=Math.max(25,plan.steep?0:plan.kg*.02);
   got=Math.max(0,plan.kg-left);spoiling=short<bit&&!!plan.cuts;
-  if(short<bit&&extra<25)return end();
-  const scrape=extra<25?null:scoopOf();
-  if(plan.light&&short<Math.max(400,plan.total*(plan.steep&&!plan.easy?.03:.06))&&!scrape)return end();
+  if(short<bit&&extra<25)return over();
+  const scrape=extra<25?null:scoopOf(taken);
+  if(plan.light&&short<Math.max(400,plan.total*(plan.steep&&!plan.easy?.03:.06))&&!scrape)return over();
   // The last dusting isn’t worth another bucketful.
-  if(spoiling&&!scrape)return end();
-  if(left<best-1){best=left;idle=0}else if(++idle>25)return end('The sides keep slipping. This is as high as it goes.');
+  if(spoiling&&!scrape)return over();
+  if(left<best-1){best=left;idle=0}else if(++idle>25+(ask?.crowd??0)*4)return over('The sides keep slipping. This is as high as it goes.');
   let low=0;to=null;
-  if(spoiling){to=landingPoint(soil,{to:plan.backfill?hollow()??plan.to:plan.to,points:[...plan.points,...plan.cuts]});if(!to||plan.even)return end()}
-  else for(const p of plan.points){const d=(plan.steep?p.top-firm(soil,p):(p.top??plan.level)-soil.height(p.x,p.z))-gap(p,last)*.01;if(d>low){low=d;to=p}}
+  if(spoiling){to=landingPoint(soil,{to:plan.backfill?hollow()??plan.to:plan.to,points:[...plan.points,...plan.cuts]});if(!to||plan.even)return over()}
+  else for(const p of plan.points){const d=(plan.steep?p.top-firm(soil,p):(p.top??plan.level)-soil.height(p.x,p.z))-gap(p,ask?.at??last)*.01-(ask?.near(p)?.25:0);if(d>low||!to&&d>-.24){low=d;to=p}}
   // Only a skin is missing. Clear up instead.
   if(!to&&!spoiling&&scrape){spoiling=true;to=landingPoint(soil,{to:plan.backfill?hollow()??plan.to:plan.to,points:[...plan.points,...plan.cuts]})}
-  if(!to)return end();
+  if(!to)return over();
   from=scrape?scrape.p:null;let most=0;
   if(!from)for(const p of sources()){
-   if(spoiling&&!p.cut)continue;
+   if(spoiling&&!p.cut||taken(p))continue;
    const kg=(p.cut?400:0)+spare(soil,p,p.low)*(1+Math.max(0,soil.height(p.x,p.z)))-gap(p,to)*.3;
    if(inRing(p)&&kg>most&&spare(soil,p,p.low)>.5){most=kg;from=p}
   }
   if(!from){
    if(truck&&(!truck.home||truck.wanted()>0&&truck.more())){if(space&&!state.waited)machine.stow(beside(plan.haul.spot));state.waited=state.waiting=true;idle=0;return}
-   if(!widen(plan.source))return end('Out of dirt here. Raise it again from another spot.');
-   return next();
+   // The others are at it all. Wait for one of them.
+   if(ask?.crowd>1)return null;
+   if(!widen(plan.source))return over('Out of dirt here. Raise it again from another spot.');
+   return next(ask);
   }
+  if(ask){const at=ask.stand(from);if(!at){skip.push({...from});if(skip.length>40)skip.shift();return null}state.passes++;return {from,to,at,spoil:spoiling}}
   last=to;load=0;state.passes++;state.waited=false;
-  if(manual){time=0;state.workers=handCrew(soil,from,to,name==='Hands',space);packers?.follow(to,state.workers.path.map(p=>({...p,r:.95})))}
-  else{machine.scoop(from);machine.send(reachable(to))}
+  machine.scoop(from);machine.send(reachable(to));
  }
+ // Spots nobody could find a place to stand at, for now.
+ const skip=[];
+ if(manual)diggers=createDiggers(soil,{hands:bare,steep:!!plan.steep,space,saved:saved?.people??about},{
+  next:(at,taken,stand,near)=>state.done?null:next({at,stand,near,taken:p=>taken(p)||skip.some(q=>gap(p,q)<.3),carried:diggers.load,crowd:diggers.count}),
+  place:()=>spoiling?plan.to:plan.points.reduce((a,p)=>(p.top??plan.level)-soil.height(p.x,p.z)>(a.top??plan.level)-soil.height(a.x,a.z)?p:a,plan.points[0]??plan.to),
+  take(trip){from=trip.from;spoiling=!!trip.spoil;skip.length=0;return take()},
+  drop(trip,kg){spoiling=!!trip.spoil;drop(trip.to.x,trip.to.z,kg)},
+  done(){got=Math.max(0,plan.kg-missing(soil,plan)-high())}});
  const reachable=p=>{const r=Math.hypot(p.x,p.z),k=Math.min(REACH_MAX,Math.max(REACH_MIN,r))/r;return {x:p.x*k,z:p.z*k}};
  function advance(dt){
   if(state.done)return;
-  if(!packers?.leaving)packers?.advance(dt);if(state.held>1)packers?.follow(last,undefined,state.held>4);
-  if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;pack();return next()}
-  if(state.waiting){machine.advance(dt);return machine.phase==='idle'&&next()}
-  if(!manual){machine.advance(dt);if(machine.phase!=='idle')return}
-  else{
-   const was=time,then=was+dt/(name==='Hands'?4:3);
-   if(space&&!space.crew(state.workers,was,Math.min(then,1),load>0)){state.held=(state.held??0)+dt;return}
-   state.held=0;time=then;
-   if(was<.26&&time>=.26)take();
-   if(was<.68&&time>=.68&&load)drop(to.x,to.z,load);
-   for(const w of state.workers)w.pose(Math.min(time,1),load>0);
-   if(time<1)return;
+  if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;if(!manual)return next()}
+  if(manual){
+   diggers.advance(dt);state.held=diggers.held;
+   if(state.stopped&&!diggers.load)end();
+   if(state.done)diggers.leave();
+   return;
   }
+  if(state.waiting){machine.advance(dt);return machine.phase==='idle'&&next()}
+  machine.advance(dt);if(machine.phase!=='idle')return;
   next();
  }
- if(started){pack();next()}return state;
+ if(manual)diggers.staff(saved?.people?saved.people.filter(q=>!q.off).length:plan.crew.workers);else next();
+ return state;
 }
 
 // Build it, then bring in the bulldozer to grade the slope and drive up it.
