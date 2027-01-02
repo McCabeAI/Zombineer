@@ -25,11 +25,13 @@ const shapes=new Map();
 
 // The outline of a model at the height of a truck: cells with something solid
 // in them, and cells with only a roof over them.
-export function outline(type,variant=0,scale=1){
+export function outline(...args){const work=measure(...args);for(;;){const {done,value}=work.next();if(done)return value}}
+// The same, with a rest now and then, because a big building takes a while.
+function* measure(type,variant=0,scale=1){
  const s=max(.3,round(scale*10)/10),id=type+':'+variant+':'+s;
  if(shapes.has(id))return shapes.get(id);
  const kit=createKit();drawn[type](kit,0,variant);
- const geo=kit.finish(),p=geo.attributes.position.array,index=geo.index.array,cells=new Map();
+ yield;const geo=kit.finish(),p=geo.attributes.position.array,index=geo.index.array,cells=new Map();
  const put=(x,z,bit)=>{const k=round(x*s/GRAIN)*4096+round(z*s/GRAIN);cells.set(k,cells.get(k)|bit)};
  // Keep the part of a face between two heights.
  const clip=(face,level,sign)=>{
@@ -41,13 +43,19 @@ export function outline(type,variant=0,scale=1){
   }
   return out;
  };
+ yield;
  for(let i=0;i<index.length;i+=3){
+  if(i%6000===5997)yield;
   const face=[0,1,2].map(k=>{const j=index[i+k]*3;return [p[j],p[j+1],p[j+2]]});
   for(const [lo,hi,bit] of [[KERB/s,HEAD/s,1],[HEAD/s,ROOF/s,2]]){
    if(face.every(q=>q[1]<lo)||face.every(q=>q[1]>hi))continue;
    const part=clip(clip(face,lo,1),hi,-1);
    for(let j=1;j<part.length-1;j++){
     const [a,b,c]=[part[0],part[j],part[j+1]],far=max(hypot(b[0]-a[0],b[2]-a[2]),hypot(c[0]-a[0],c[2]-a[2]),hypot(c[0]-b[0],c[2]-b[2])),n=max(1,ceil(far*s/(GRAIN*.8)));
+    // Seen from above a wall is a line, so its edges are all there is to it.
+    if(abs((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))*s<far*GRAIN*.3){
+     for(const [d,e] of [[a,b],[b,c],[c,a]])for(let u=0;u<=n;u++)put(d[0]+(e[0]-d[0])*u/n,d[2]+(e[2]-d[2])*u/n,bit);continue;
+    }
     for(let u=0;u<=n;u++)for(let v=0;v<=n-u;v++){const w=n-u-v;put((a[0]*w+b[0]*u+c[0]*v)/n,(a[2]*w+b[2]*u+c[2]*v)/n,bit)}
    }
   }
@@ -101,13 +109,15 @@ export function roadsNear(x,z,reach){
 // from anything a vehicle can't go through, and berth the same for people.
 // moved replaces parked vehicles that have gone somewhere else, extra adds
 // solids {x,z,yaw,w,d} or {x,z,r}, gone leaves things out, and ground says where
-// the ground itself is too rough or too wet.
-export const CELL=.25;
+// the ground itself is too rough or too wet. height is the ground's height in
+// metres at any point. Ground steeper than a truck climbs is in its way, and
+// ground too steep to walk up is in everybody's.
+export const CELL=.25,CLIMB=.4,SCRAMBLE=.85;
 const VERGE=3;
 // Measuring a town for the first time takes a moment, so it can be spread over
 // frames: step through survey(), or call surroundings() to have it at once.
 export function surroundings(...args){const work=survey(...args);for(;;){const {done,value}=work.next();if(done)return value}}
-export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground,wade=false}={}){
+export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground,height,wade=false}={}){
  const n=2*ceil(reach/CELL)+1,west=x-(n-1)/2*CELL,north=z-(n-1)/2*CELL;
  const wall=new Uint8Array(n*n),bar=new Uint8Array(n*n),shade=new Uint8Array(n*n);
  const col=v=>round((v-west)/CELL),row=v=>round((v-north)/CELL);
@@ -121,21 +131,21 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
   w+=.06;d+=.06;const c=cos(p.yaw??0),s=sin(p.yaw??0),a=ceil(2*w/.2),b=ceil(2*d/.2);
   for(let i=0;i<=a;i++)for(let j=0;j<=b;j++){const u=-w+2*w*i/a,v=-d+2*d*j/b;mark(p.x+u*c+v*s,p.z-u*s+v*c,bits)}
  };
- const model=p=>{
+ function* model(p){
   // A truck fits under a broad crown. A conifer's skirt reaches the ground.
   if(p.type==='tree'){disc(p,2.3*p.scale,6);disc(p,.48*p.scale,1);return}
   if(WOOD.has(p.type)){disc(p,1.75*p.scale,6);disc(p,1.15*p.scale,1);return}
   // Stones are wider at the foot than where the bumper is.
   if(standing[p.type])disc(p,standing[p.type][0]*p.scale,1);
-  const {list,rad}=outline(p.type,p.visual??p.variant??0,p.scale??1);
+  const {list,rad}=yield* measure(p.type,p.visual??p.variant??0,p.scale??1);
   if(abs(p.x-x)>reach+rad||abs(p.z-z)>reach+rad)return;
   const c=cos(p.yaw??0),s=sin(p.yaw??0);
   for(let i=0;i<list.length;i+=3)mark(p.x+list[i]*c+list[i+1]*s,p.z-list[i]*s+list[i+1]*c,list[i+2]);
- };
+ }
  const i0=floor((x-reach)/TILE),i1=floor((x+reach)/TILE),j0=floor((z-reach)/TILE),j1=floor((z+reach)/TILE);
  for(let i=i0-SPREAD;i<=i1+SPREAD;i++)for(let j=j0-SPREAD;j<=j1+SPREAD;j++){
-  for(const p of still(i,j))if(!gone(p)){const fresh=shapes.size;model(p);if(shapes.size>fresh)yield}
-  if(i>=i0-1&&i<=i1+1&&j>=j0-1&&j<=j1+1)for(const p of regionChunk(i,j))if(!SOFT.has(p.type)&&!gone(p))model(p);
+  for(const p of still(i,j))if(!gone(p))yield* model(p);
+  if(i>=i0-1&&i<=i1+1&&j>=j0-1&&j<=j1+1)for(const p of regionChunk(i,j))if(!SOFT.has(p.type)&&!gone(p))yield* model(p);
   yield;
  }
  yield;
@@ -167,8 +177,23 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
   const wet=!wade&&waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
   if(wet||rough)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&(rough||!pace[k])){bar[k]=1;if(wet)wall[k]=1}}
  }
+ // How high the ground is, every metre, and how steep.
+ const m=(n-1)/4+1,tall=height?new Float32Array(m*m):null,grade=new Float32Array(n*n);
+ if(height){
+  for(let j=0;j<m;j++){if(j%12===11)yield;for(let i=0;i<m;i++)tall[j*m+i]=height(west+i,north+j)}
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const u=min(m-2,i>>2),v=min(m-2,j>>2),p=(i-u*4)/4,q=(j-v*4)/4,h=v*m+u,a=tall[h],b=tall[h+1],c=tall[h+m],d=tall[h+m+1],k=j*n+i;
+   const g=grade[k]=hypot((b-a)*(1-q)+(d-c)*q,(c-a)*(1-p)+(d-b)*p);
+   if(g>CLIMB)bar[k]=1;if(g>SCRAMBLE)wall[k]=1;
+  }
+ }
+ const up=(u,v)=>{
+  if(!tall)return 0;
+  u=max(0,min(m-1.001,u-west));v=max(0,min(m-1.001,v-north));const i=floor(u),j=floor(v),p=u-i,q=v-j,h=j*m+i;
+  return (tall[h]*(1-p)+tall[h+1]*p)*(1-q)+(tall[h+m]*(1-p)+tall[h+m+1]*p)*q;
+ };
  yield;const room=distance(bar,n);yield;const berth=distance(wall,n);
- return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room,berth,
+ return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room,berth,grade,up,
   at:(u,v)=>{const i=col(u),j=row(v);return i<0||j<0||i>=n||j>=n?-1:j*n+i},point:k=>({x:west+k%n*CELL,z:north+floor(k/n)*CELL})};
 }
 

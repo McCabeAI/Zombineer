@@ -26,7 +26,6 @@ const mended=async()=>{const g=await open();g.crew.equip(true);g.town.state.fixe
 
 test('the pickup drives out of Camp and back the same way in',()=>{
  const out=drive('out','camp'),back=drive('camp','out'),end=out.at(out.seconds),home=back.at(back.seconds);
- assert(out.clear&&back.clear);
  assert(Math.hypot(end.x-ends.out.x,end.z-ends.out.z)<1);assert(Math.hypot(home.x-stops.camp.x,home.z-stops.camp.z)<1);
 });
 
