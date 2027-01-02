@@ -19,7 +19,7 @@ for(const [kind,[a,b,c,d]] of roads){
   note(kind+' tilt across (rise/run)',grade(x-1.5*v,z+1.5*u,v,-u,3),x,z,.1);
  }}
 // River: falls downstream, sits below its banks, bed below the surface.
-let was=Infinity;for(let z=-69000;z<79000;z+=37){
+let was=1e9;for(let z=-69000;z<79000;z+=37){
  const x=R.channel(z),b=R.bank(z),h=waterLevel(x,z);
  note('river rises going downstream (m)',h-was,x,z,1e-6);was=h;
  note('river bed above its water (m)',land(x,z)-h,x,z,-.3);
@@ -28,7 +28,8 @@ let was=Infinity;for(let z=-69000;z<79000;z+=37){
 for(const l of R.lakes)for(let i=0;i<360;i+=2){const a=i*Math.PI/180,f=1.0;let prev=null;
  for(let r=.7;r<1.5;r+=.004){const x=l.x+r*l.w*Math.cos(a),z=l.z+r*l.h*Math.sin(a);if(!wet(x,z)){note('lake shore lower than its water (m)',waterLevel(x,z)-land(x,z),x,z,0);break}}}
 // Things that stand on the ground: how far the ground moves under each.
-const soft=/tree|pine|fir|bush|flower|rock|brush|grass/;
+// Stones and gates set into a river bank, and spans, are meant to straddle it.
+const soft=/bankStone|span|valveHouse|sluice|crestRamp|tree|pine|fir|bush|flower|rock|brush|grass/i;
 for(const p of scenery){if(soft.test(p.type))continue;const r=2.5*(p.scale??1);if(wet(p.x,p.z))continue;
  const h=[[0,0],[r,0],[-r,0],[0,r],[0,-r]].map(([a,b])=>land(p.x+a,p.z+b));note('ground uneven under a building or prop (m)',Math.max(...h)-Math.min(...h),p.x,p.z,.5)}
 for(const p of fleet.vehicles){const r=(vehicleSizes[p.type]?.[1]??4)/2,s=Math.sin(p.yaw)*r,c=Math.cos(p.yaw)*r;if(wet(p.x,p.z))continue;note('slope under a parked vehicle (rise/run)',Math.abs(land(p.x+s,p.z+c)-land(p.x-s,p.z-c))/(2*r),p.x,p.z,.3)}

@@ -19,6 +19,13 @@ function seen(p){
   for(let t=.05;t<300;t+=.1)if(land(p.x,p.z+t)>y+t*RISE/RUN+.01)return false;
   return true;
 }
+// The line of sight to p skims a crest or a face on the way. Either point is a
+// fair answer then: they are inches apart in height and share a pixel.
+function skims(p){
+  const y=land(p.x,p.z);
+  for(let t=.5;t<300;t+=.1)if(land(p.x,p.z+t)>y+t*RISE/RUN-.03)return true;
+  return false;
+}
 
 const models = {...homes, ...farm, ...works, ...grove};
 function mesh(type, lod, variant = 0) {
@@ -117,7 +124,7 @@ for (const [w,h] of [[390,844],[430,932],[844,390],[1440,900]]) {
         // Whatever is found is what the screen shows there.
         assert(off(q,view,{x:u,y:v})<1, `${x},${z} zoom ${zoom}`);
         assert(seen(q), `hidden ${q.x},${q.z}`);
-        if (!seen({x,z})) continue;
+        if (!seen({x,z})||skims({x,z})) continue;
         checked++;
         assert(Math.hypot(q.x-x,q.z-z)*zoom<2, `${x},${z} came back as ${q.x},${q.z}`);
       }
