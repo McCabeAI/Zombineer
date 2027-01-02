@@ -1,7 +1,10 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
+import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch} from './soil-render.js';
+import {floodedPatch} from './water-render.js';
+import {ridgeWaterModels} from './ridge-water.js';
 import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
@@ -21,11 +24,14 @@ import {landmarkModels,shadows} from './landmarks.js';
 import {extras,scenery} from './scenery.js';
 import {regionChunk} from './wilds.js';
 import {painter} from './terrain.js';
+import {canopyAhead} from './canopy.js';
+import {reliefCanvas} from './relief.js';
 import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
+import {bladeModel} from './dozer-model.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
-const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const models={driver,...diggerModels,...crewModels,...ridgeWaterModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
 const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
@@ -54,19 +60,77 @@ export function canvasWorld(canvas){
  let cachePixels=0;
  const urbanTypes=new Set(['highrise','townhouse','residence','green','storefront','car','lamp','litter','bench']);
  // A tumbling car needs only its most recent projection. Keep the board cache intact.
- const tilted=new WeakMap();
+ const tilted=new WeakMap(),dozer=bladeModel();
+ // Pictures are made a little in every frame. Until the right one is there,
+ // the same thing in another level of detail stands in, or it comes a moment
+ // later. `missing` is what this view waits for, `soon` what the next one may
+ // need, so that it is there when somebody zooms or moves.
+ const missing=new Map(),soon=[],clock=()=>performance.now();
+ let plan=null,outlook=null,started=false,canopies=[];
+ const spriteId=(type,v,a,small)=>type+':'+v+':'+(small===2?2:small?1:0)+':'+a+':0';
+ function picture(type,v,a,small){
+   const id=spriteId(type,v,a,small);
+   if(cache.has(id))return get(type,v,a,small);
+   missing.set(id,[type,v,a,small]);
+   const other=[2,true,false].find(s=>cache.has(spriteId(type,v,a,s)));
+   return other===undefined?null:get(type,v,a,other);
+ }
+ // Before a view is drawn, make what it has most of and has nothing to show
+ // for, within a limit. A wood is never bare for want of a few trees.
+ function stock(v,ms){
+   const until=clock()+ms,wants=new Map();
+   collect(v,moving,(p,wild,yaw,small)=>{
+     const q=[p.type,p.visual??p.variant,yaw,small],id=spriteId(...q),w=wants.get(id);
+     if(w)w.n++;else wants.set(id,{q,n:1});
+   });
+   const bare=[...wants].filter(([id,{q}])=>!cache.has(id)&&(ms===Infinity||![2,true,false].some(s=>cache.has(spriteId(q[0],q[1],q[2],s)))));
+   for(const [,{q}] of bare.sort((a,b)=>b[1].n-a[1].n)){if(clock()>until)break;get(...q)}
+ }
+ // List what the same place needs at another scale.
+ function look({cam,w,h},zoom){
+   // Never push out what is on the screen now.
+   if(cachePixels>14000000)return;
+   const v=reach({...cam,zoom},w,h),wants=new Map();
+   if(v.far)canopies.push([v.x0,v.x1,v.z0,v.z1,zoom]);
+   if(zoom>=.13)collect(v,false,(p,wild,yaw,small)=>{const q=[p.type,p.visual??p.variant,yaw,small];wants.set(spriteId(...q),q)});
+   for(const [id,q] of wants)if(!cache.has(id)&&soon.length<260)soon.push(q);
+ }
+ // Spend a few milliseconds on it.
+ function tend(ms,resting=false){
+   const until=clock()+ms;
+   while(missing.size&&clock()<until){const [[id,q]]=missing;missing.delete(id);get(...q);if(!missing.size)repaint=true}
+   if(missing.size||repaint&&!resting)return;
+   // Wait until the view has been still for a moment.
+   if(plan&&clock()>plan.after){
+     if(!plan.begun){plan.begun=true;soon.length=0;canopies=[]}
+     look(plan,plan.zooms.shift());if(!plan.zooms.length)plan=null;
+     return;
+   }
+   while(soon.length&&clock()<until)get(...soon.shift());
+   while(!soon.length&&canopies.length&&clock()<until)if(!canopyAhead(...canopies[0]))canopies.shift();
+ }
+ // While the 3D view is up, get ready for zooming out of it. `edge` is the
+ // scale where this view takes over.
+ function ahead(cam,w,h,edge){
+   if(!started){started=true;reliefCanvas();return}
+   if(!outlook||Math.hypot(cam.x-outlook.x,cam.z-outlook.z)*edge>.12*Math.min(w,h)){
+     outlook={x:cam.x,z:cam.z};plan={cam,w:w*1.18,h:h*1.18,zooms:[edge,edge*.72],after:clock()+150};
+   }
+   tend(4,true);
+ }
  function get(type,v,a,small,axis='',frame=0,pose){
    const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
-   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist:'');
+   const idx=key+':'+a+':'+frame+(pose?':'+pose.pitch+':'+pose.roll+':'+pose.pivot+':'+pose.twist+':'+pose.blade:'');
    if(pose&&tilted.get(pose)?.idx===idx)return tilted.get(pose).sprite;
    if(cache.has(idx)){
      const hit=cache.get(idx);cache.delete(idx);cache.set(idx,hit);return hit;
    }
-   if(!modelCache.has(key)){
+   const bladed=pose?.blade!==undefined;
+   if(!bladed&&!modelCache.has(key)){
      const k=createKit();const vent=models[type](k,lod,v);
      modelCache.set(key,{geo:k.finish(),vent});
    }
-   const {geo,vent}=modelCache.get(key);
+   const {geo,vent}=bladed?{geo:dozer(lod,v,pose.blade)}:modelCache.get(key);
    const building=Object.hasOwn(landmarkModels,type);
    const big=['peak','mesa','mine','highrise'].includes(type);
    const ppm=small===2?4:small?12:axis?38:building?21:urbanTypes.has(type)?(big?19:25):big?30:42;
@@ -87,19 +151,16 @@ export function canvasWorld(canvas){
  const gradient=ctx.createRadialGradient(48,48,0,48,48,48);
  gradient.addColorStop(0,'#252512d0');gradient.addColorStop(.58,'#2b27176d');gradient.addColorStop(1,'#23322100');
  ctx.fillStyle=gradient;ctx.fillRect(0,0,96,96);
- function renderBase(){
-  base={cam:dims.cam,w:board.width/dpr,h:board.height/dpr};
-  const {cam,w,h}=base,{zoom:s}=cam;
-  const rise=pitchAt(s);
-  const x0=cam.x-w/(2*s),x1=cam.x+w/(2*s),z0=cam.z-h/(2*s*rise),z1=cam.z+h/(2*s*rise);
-  const far=w/s>510||h/s>394;
-  const local=!far&&(!moving||s>5);
-  const items=[],close=s>=11;
-  g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
-  ground({x0,x1,z0,z1},s,far);dynamic=[];foreground=[];
-  if(s<.13){count=0;return}
+ // The ground a view covers, with the margin it is painted with.
+ function reach(cam,w,h){
+  const {zoom:s}=cam,rise=pitchAt(s);
+  return {s,x0:cam.x-w/(2*s),x1:cam.x+w/(2*s),z0:cam.z-h/(2*s*rise),z1:cam.z+h/(2*s*rise),far:w/s>510||h/s>394};
+ }
+ // Everything that stands in a view, with how it will be drawn.
+ function collect({s,x0,x1,z0,z1,far},moving,use){
+  const local=!far&&(!moving||s>5),close=s>=11;
   function push(p,wild=false){
-    const {x,z,type,variant:v}=p;
+    const {x,z,type}=p;
     if(p.unlisted&&s<groundDetail)return;
     const edge=p.cull??(p.site?26:0);
     if(x<x0-14-edge||x>x1+14+edge||z<z0-11-edge||z>z1+49+edge)return;
@@ -107,12 +168,31 @@ export function canvasWorld(canvas){
     if(wild&&s<7&&['flowers','grass','pebble','reed'].includes(type))return;
     if(wild&&s<3.4&&(type==='bush'||type==='rock'))return;
     if(wild&&s<5&&x<x0-3)return;
-    const size=type==='pebble'?.29*p.scale:p.scale;
     const yaw=wild?(type==='ore'||type==='peak'||type==='mesa'?0:.36+1.62*(Math.floor(p.yaw*2)%2)):p.yaw;
     const simple=s<2.6||moving||p.vehicle&&s<5||(urbanTypes.has(type)&&s<4.3);
-    const sprite=get(type,p.visual??v,yaw,simple?2:!close);
+    use(p,wild,yaw,simple?2:!close);
+  }
+  for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
+  for(const p of actors.standing)push(p);
+  if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
+   for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
+    for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
+ }
+ function renderBase(){
+  base={cam:dims.cam,w:board.width/dpr,h:board.height/dpr};
+  const {cam,w,h}=base,v=reach(cam,w,h),{s,x0,x1,z0,z1,far}=v,rise=pitchAt(s);
+  const items=[],close=s>=11;
+  // The very first picture is complete. There is nothing to show before it.
+  missing.clear();const whole=!started;started=true;
+  g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
+  ground({x0,x1,z0,z1},s,far);dynamic=[];foreground=[];
+  if(s<.13){count=0;return}
+  stock(v,whole?Infinity:30);
+  collect(v,moving,(p,wild,yaw,small)=>{
+    const {x,z,type}=p,size=type==='pebble'?.29*p.scale:p.scale;
+    const sprite=picture(type,p.visual??p.variant,yaw,small);
     if(!sprite)return;
-    const shadowSize=sizes[type]??shadows[type];
+    const shadowSize=sizes[type]??shadows[type]??crewShadow[type];
     if(p.vehicle&&s>1.25){
       const [u,d]=vehicleShadows[type];
       g.save();g.translate(x,z);g.rotate(-yaw);
@@ -128,10 +208,10 @@ export function canvasWorld(canvas){
     // deck even when the last pier segment's center is closer to the camera.
     // Draw the worked soil below both halves of a tractor rig. Draw loads
     // after their carrier even when both have the same anchor.
-    const depth=p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z;
+    const depth=p.order??(p.pad&&type!=='forkLoad'?z-p.cull:p.machine?z+.01:type==='light'?z+7:type==='bridge'?z-1:z);
     // Low vegetation and loose stones are ground detail. Redrawing them
     // over a moving vehicle would put grass on the roof of the cab.
-    items.push({x,y:z*RISE,depth,sprite,size,low:wild&&['grass','flowers','pebble','bush'].includes(type)});
+    items.push({x,y:z*RISE-(p.y||0)*RUN,depth,sprite,size,low:wild&&['grass','flowers','pebble','bush'].includes(type)});
     const offset=([a,b,c])=>[x+(a*Math.cos(yaw)+c*Math.sin(yaw))*size,b*size,z+(c*Math.cos(yaw)-a*Math.sin(yaw))*size];
     if(s>2.5&&(type==='mill'||type==='windmill')){
       const mill=type==='mill';
@@ -139,13 +219,9 @@ export function canvasWorld(canvas){
       dynamic.push({x:X,y:Z*RISE-Y*RUN,mill,yaw,size,small:!close});
     }
     if(s>6&&sprite.vent)dynamic.push({vent:offset(sprite.vent)});
-  }
-  for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
-  if(local)for(let i=Math.floor((x0-12)/TILE);i<=Math.floor((x1+12)/TILE);i++)
-   for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
-    for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
+  });
   items.sort((a,b)=>a.depth-b.depth);
-  if(actors.person||actors.moved.size||actors.dig)foreground=items;
+  foreground=items;
   count=items.length;
   g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
   for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
@@ -155,9 +231,14 @@ export function canvasWorld(canvas){
   }
  }
  const updateSoil=soilPatch();
- let bed;
+ const flood=floodedPatch();
+ let bed,dry,wet=-1,wetAt=0;
  function drawSoil(g,site){
-   const geo=updateSoil(site.soil),ppm=21;
+   let geo=updateSoil(site.soil);const ppm=21,{water}=site;
+   dry=geo??dry;
+   // Drawn in software, so moving water is refreshed a few times a second.
+   if(water&&(geo||wet!==water.version&&performance.now()-wetAt>250)){geo=flood(water,dry);wet=water.version;wetAt=performance.now()}
+   else if(!water&&wet!==-1){geo=dry;wet=-1}
    if(geo){
      const {pixels,width,height,x,y}=raster(geo,0,ppm);
      const c=bed?.c??sheet(width,height);
@@ -180,15 +261,15 @@ export function canvasWorld(canvas){
   });
   visible.sort((a,b)=>a.depth-b.depth);
   for(const {pose,type,variant,footprint,depth} of visible){
-   const {x,z,yaw,lift=0,scale:k=1}=pose,y=z*RISE-lift*RUN;
-   const [u,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
+   const {x,z,yaw,lift=0,scale:k=1,grounded=false,bed=false}=pose,y=z*RISE-lift*RUN;
+   const [u,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
    // Bucket heading before rasterizing so long curves reuse the same art.
    const bins=type==='driver'?24:96;
-   const rotating=footprint||pose.pitch||pose.roll;
+   const rotating=footprint||pose.pitch||pose.roll||pose.blade!==undefined;
    const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
    const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
-   const size=1/(1+.09*lift);
-   g.save();g.translate(x,z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
+   const resting=grounded||bed,size=resting?1:1/(1+.09*lift);
+   g.save();g.translate(x,resting?y:z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
    if(reach)g.translate(0,reach);
    g.drawImage(shadow,-u,-d,u*2,d*2);
    g.drawImage(shadow,-u,-d,u*2,d*2);
@@ -206,9 +287,12 @@ export function canvasWorld(canvas){
   }
  }
  function paint(t){
-  const active=actors.person!==null||actors.moved.size>0||!!actors.dig;
-  if(repaint){renderBase();repaint=false}
-  else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
+  const active=actors.person!==null||actors.moved.size>0||digInView(dims)||actors.crew.length+actors.outing.length>0;
+  if(!repaint)tend(missing.size?10:3);
+  if(repaint){
+   repaint=false;renderBase();const {zoom}=base.cam;
+   if(!moving)plan={cam:base.cam,w:base.w,h:base.h,zooms:[zoom*.72,zoom*1.3],after:clock()+150};
+  }else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
   hadActors=active;
   moved=false;
   const {cam,w,h}=dims,s=cam.zoom;
@@ -220,7 +304,7 @@ export function canvasWorld(canvas){
   g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
   if(active&&s>=.85){
    g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
-   if(actors.dig)drawSoil(g,actors.dig);
+   if(digInView(dims))drawSoil(g,actors.dig);
    drawActors(g,s);
   }
   g.setTransform(dpr,0,0,dpr,0,0);
@@ -244,5 +328,5 @@ export function canvasWorld(canvas){
     }
   }
  }
- return {view,paint,invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
+ return {view,paint,ahead,get busy(){return !!plan||missing.size>0||soon.length>0||canopies.length>0},invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
 }

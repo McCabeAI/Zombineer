@@ -1,3 +1,4 @@
+import {WALK,PATH} from './pace.js';
 import {district,box} from './districts.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {sites} from './region.js';
@@ -6,25 +7,27 @@ import {regionChunk} from './wilds.js';
 
 const {x:cx,z:cz}=sites.city;
 export const driveBounds={west:cx-250,east:cx+350,north:cz-210,south:cz+210};
-const {west,east,north,south}=driveBounds;
 const {min,max,ceil,floor,round,hypot,abs}=Math;
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
 const main=30/3.6;
-const cache=new Map();
 function distanceSquared(p,b){
  const x=p.x-b.x,z=p.z-b.z;
  const u=max(0,abs(x*b.c-z*b.s)-b.w),v=max(0,abs(x*b.s+z*b.c)-b.d);
  return u*u+v*v;
 }
 
+// One area of the map that people and vehicles can find their way around.
+// survey() stamps in its roads and everything that stands in the way.
+export function driveArea({west,east,north,south},survey,{radius:swept=2.68,stroll=WALK,rough:slow=2.1}={}){
+const cache=new Map();
 // Metre grid for cars, half metres on foot. Costs are seconds per metre.
 // Inflate obstacles by the swept radius so even a rotating wagon fits.
 function terrain(walking){
  if(cache.has(walking))return cache.get(walking);
  const step=walking?.5:1,w=1+(east-west)/step,h=1+(south-north)/step;
- const radius=walking?.48:2.68;
- const base=new Float32Array(w*h).fill(1/(walking?1.6:2.1));
+ const radius=walking?.48:swept,rough=1/(walking?stroll:slow);
+ const base=new Float32Array(w*h).fill(rough);
  // Blocking a cell with a wreck changes its travel cost, not its surface.
  const paved=walking?null:new Uint8Array(w*h);
  const obstacles=[];
@@ -38,31 +41,19 @@ function terrain(walking){
   for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
    if(distanceSquared({x:west+i*step,z:north+j*step},b)>pad*pad)continue;
    grid[j*w+i]=min(grid[j*w+i],cost);
-   if(cost)paved[j*w+i]=1;
+   if(cost&&paved)paved[j*w+i]=1;
   }
  }
- const city=district('city');
- if(!walking){
-  for(const b of city.segments){
-   const {r,kind}=b.road;
-   const speed=kind==='main'?main:kind==='avenue'?6.4:4.7;
-   // Keep wheels on the asphalt and blend in the highway at either end.
-   stamp(base,{...b,x:b.x+cx,z:b.z+cz,d:r-.8},0,1/speed);
-  }
-  stamp(base,box(cx,cz,0,360,2.7),0,1/main);
-  // The north/south through road bends inside town. Only its ends
-  // extend in straight lines from the city survey to the test boundary.
-  stamp(base,box(cx,cz-207,0,2,4),0,1/6.4);
-  stamp(base,box(cx,cz+202,0,2,9),0,1/6.4);
- }
- for(const b of city.lots)stamp(base,{...b,x:b.x+cx,z:b.z+cz},radius);
- const block=(x,z,r)=>stamp(base,{...box(x,z,0,0,0),terrain:true},radius+r);
- block(cx+city.common.x,cz+city.common.z,5.3);
- for(const p of city.items)if(['tree','fir','pine'].includes(p.type))block(cx+p.x,cz+p.z,.48*p.scale);
- for(let i=floor((west-5)/TILE);i<=floor((east+5)/TILE);i++)
-  for(let j=floor((north-5)/TILE);j<=floor((south+5)/TILE);j++)
-   for(const p of regionChunk(i,j))if(['tree','fir','pine','rock'].includes(p.type))block(p.x,p.z,(p.type==='rock'?1:.48)*p.scale);
- const map={base,paved,index,point,w,h,step,stamp,radius,obstacles};
+ survey({walking,base,radius,stamp:(b,pad,cost)=>stamp(base,b,pad,cost)});
+ // What each eight metre square has to look out for.
+ const wide=ceil((east-west)/8)+1,squares=Array.from({length:wide*(ceil((south-north)/8)+1)},()=>[]);
+ const each=(x0,x1,z0,z1,f)=>{
+  const clip=(v,n)=>max(0,min(n-1,v)),deep=squares.length/wide;
+  for(let j=clip(floor((z0-north)/8),deep);j<=clip(floor((z1-north)/8),deep);j++)for(let i=clip(floor((x0-west)/8),wide);i<=clip(floor((x1-west)/8),wide);i++)f(squares[j*wide+i]);
+ };
+ for(const b of obstacles){const r=b.rad+b.pad+.9;each(b.x-r,b.x+r,b.z-r,b.z+r,list=>list.push(b))}
+ function around(x,z,dx,dz){const found=new Set();each(x-dx,x+dx,z-dz,z+dz,list=>{for(const b of list)found.add(b)});return [...found]}
+ const map={around,base,paved,rough,index,point,w,h,step,stamp,radius,obstacles};
  cache.set(walking,map);
  return map;
 }
@@ -123,6 +114,8 @@ function search(grid,map,start,goal,fastest,target,snap){
  return nodes.reverse();
 }
 
+const beside=({x,z})=>x>=west-12&&x<=east+12&&z>=north-12&&z<=south+12;
+const parked=fleet.vehicles.filter(beside);
 function inside(p){
  return p&&p.x>=west&&p.x<=east&&p.z>=north&&p.z<=south;
 }
@@ -142,19 +135,21 @@ function clearance(obstacles){
  };
 }
 
-export function planTrip(car,target,moved=new Map(),walking=false){
+function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
  const origin=moved.get(car)??car;
  if(!inside(origin)||!inside(target))return null;
  const map=terrain(walking),{base,index,point,step}=map;
  const grid=base.slice(),obstacles=map.obstacles.slice();
- for(const p of fleet.vehicles){
+ const nearby=new Set([...parked,...moved.keys()]);
+ for(const p of nearby){
   if(p===car)continue;
   const {x,z,yaw}=moved.get(p)??p;
-  if(x<west-12||x>east+12||z<north-12||z>south+12)continue;
+  if(!beside({x,z}))continue;
   const [width,length]=vehicleSizes[p.type];
   map.stamp(grid,{...box(x,z,yaw,width*.5,length*.5),vehicle:true},map.radius,0,obstacles);
  }
- const start=index(origin);
+ for(const b of extra)map.stamp(grid,b,map.radius,0,obstacles);
+ const added=obstacles.slice(map.obstacles.length),start=index(origin);
  if(!grid[start])return null;
  const snap=walking?1.5:10;
  let goal=index(target),end=target;
@@ -170,7 +165,7 @@ export function planTrip(car,target,moved=new Map(),walking=false){
   }
   if(!found)return null;
  }
- const nodes=search(grid,map,start,goal,walking?1.6:main,target,snap);
+ const nodes=search(grid,map,start,goal,walking?PATH:main,target,snap);
  if(!nodes)return null;
  if(index(nodes.at(-1))!==goal)end=nodes.at(-1);
  const points=[{x:origin.x,z:origin.z}];
@@ -186,7 +181,7 @@ export function planTrip(car,target,moved=new Map(),walking=false){
   // Only the final vehicle path needs the extra 0.9 m around each swept
   // footprint. Ordinary buildings and roadside planting do not count.
   const margin=emit&&!walking ? .9 : 0;
-  const near=obstacles.filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
+  const near=[...map.around(x,z,dx,dz),...added].filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
   let time=0,previous,passing,dirt;
   function append(p){
    const segment={x:p.x,z:p.z,speed:1/previous};
@@ -199,7 +194,7 @@ export function planTrip(car,target,moved=new Map(),walking=false){
   for(let i=0;i<samples;i++){
    // The nearest cell centre can be blocked even when this part of
    // the cell is clear. Use the footprint for clearance at its edge.
-   const p=lerp(a,b,(i+.5)/samples),k=index(p),cost=grid[k]||1/(walking?1.6:2.1);
+   const p=lerp(a,b,(i+.5)/samples),k=index(p),cost=grid[k]||map.rough;
    const offroad=emit&&!walking&&!map.paved[k];
    let avoiding=false;
    for(const q of near){
@@ -245,3 +240,50 @@ export function planTrip(car,target,moved=new Map(),walking=false){
  if(!walking)route.clear=clearance(obstacles);
  return route;
 }
+// The open grid point nearest to a place squeezed in beside something, with a
+// clear straight step between the two. Null when the place itself is blocked.
+function doorstep(p,walking=false,extra=[]){
+ if(!inside(p))return null;
+ const {base,index,point,step,around,radius}=terrain(walking),k=index(p),c=point(k);
+ const near=[...around(p.x,p.z,2,2),...extra.map(b=>({...b,pad:radius}))].filter(b=>dist(b,p)<b.rad+b.pad+2);
+ const open=(q)=>near.every(b=>distanceSquared(q,b)>=(b.pad-.06)**2);
+ if(!open(p))return null;
+ if(base[k]&&near.every(b=>distanceSquared(c,b)>=b.pad**2))return p;
+ let best=null,far=1.6;
+ for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
+  const q={x:c.x+i*step,z:c.z+j*step},d=dist(p,q);
+  if(d>=far||!inside(q)||!base[index(q)]||!near.every(b=>distanceSquared(q,b)>=b.pad**2))continue;
+  let clear=true;
+  for(let t=.1;t<1&&clear;t+=.1)clear=open(lerp(p,q,t));
+  if(clear){best=q;far=d}
+ }
+ return best;
+}
+return {planTrip,doorstep};
+}
+
+function surveyCity({walking,radius,stamp}){
+ const {west,east,north,south}=driveBounds;
+ const city=district('city');
+ if(!walking){
+  for(const b of city.segments){
+   const {r,kind}=b.road;
+   const speed=kind==='main'?main:kind==='avenue'?6.4:4.7;
+   // Keep wheels on the asphalt and blend in the highway at either end.
+   stamp({...b,x:b.x+cx,z:b.z+cz,d:r-.8},0,1/speed);
+  }
+  stamp(box(cx,cz,0,360,2.7),0,1/main);
+  // The north/south through road bends inside town. Only its ends
+  // extend in straight lines from the city survey to the test boundary.
+  stamp(box(cx,cz-207,0,2,4),0,1/6.4);
+  stamp(box(cx,cz+202,0,2,9),0,1/6.4);
+ }
+ for(const b of city.lots)stamp({...b,x:b.x+cx,z:b.z+cz},radius);
+ const block=(x,z,r)=>stamp({...box(x,z,0,0,0),terrain:true},radius+r);
+ block(cx+city.common.x,cz+city.common.z,5.3);
+ for(const p of city.items)if(['tree','fir','pine'].includes(p.type))block(cx+p.x,cz+p.z,.48*p.scale);
+ for(let i=floor((west-5)/TILE);i<=floor((east+5)/TILE);i++)
+  for(let j=floor((north-5)/TILE);j<=floor((south+5)/TILE);j++)
+   for(const p of regionChunk(i,j))if(['tree','fir','pine','rock'].includes(p.type))block(p.x,p.z,(p.type==='rock'?1:.48)*p.scale);
+}
+export const {planTrip}=driveArea(driveBounds,surveyCity);

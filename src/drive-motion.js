@@ -1,3 +1,4 @@
+import {STRIDE} from './pace.js';
 // Positions in metres, velocities in m/s. Speed steps use km/h internally.
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
@@ -77,9 +78,9 @@ function samples(points,pose,reverse,walking){
  return path;
 }
 
-export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.random}={}){
+export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.random,reverse:backwards}={}){
  const {points}=route,first=bearing(points[0],points[1]);
- const reverse=!walking&&route.metres<=8&&Math.cos(first-pose.yaw)<-.55;
+ const reverse=backwards??(!walking&&route.metres<=8&&Math.cos(first-pose.yaw)<-.55);
  const path=samples(points,pose,reverse,walking),end=path.at(-1);
  const steps=walking||reverse?[Math.min(topKph,11.52)]:speedSteps(topKph);
  if(!walking&&topKph<=0)throw Error('Cannot drive an unpowered vehicle');
@@ -171,7 +172,7 @@ export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.
    if(slip&&(!route.clear||route.clear(x,z)))Object.assign(pose,{x,z});
    pose.skid=slip;pose.offroad=b.offroad;pose.yaw+=.51*slip;
   }
-  if(walking)pose.step=(a.distance+travel)*4.2;
+  if(walking)pose.step=(a.distance+travel)*STRIDE;
   trip.speed=speed;trip.remaining=end.distance-a.distance-travel;trip.seconds=end.time-seconds;
   describe(b);
   if(trip.crashed){

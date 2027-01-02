@@ -1,10 +1,15 @@
 import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
+import {workBoard} from './work-board.js';
+import {actors,digInView} from './driver.js';
+import {ridge} from './worksite.js';
+import {ridgeDozer} from './ridge-dozer.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
 import {trip} from './region.js';
+import {trouble} from './trouble.js';
 const route=document.querySelector('#route');
 document.querySelector('#travel').textContent=miles(trip.length)+'  ·  '+Math.round(trip.days)+' days on foot  ·  '+Math.round(trip.hours)+' h by truck';
 let canvas=document.querySelector('canvas');
@@ -31,13 +36,14 @@ function start(){
  }
  const region=canvasWorld(layer);
  let detailed=null,map=region;
- let cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
+ let lost=false,failed=0,cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function invalidate(){
    region.invalidate();detailed?.invalidate();dirty=true;
  }
  const markConditions=vehiclePanel(invalidate);
  const trial=drivingTest(()=>dims,()=>cycle,invalidate);
+ ridgeDozer.ready.then(()=>{if(!trial.active){actors.dig=ridge.site;invalidate()}});
  const cycle=controller(canvas,(cam,name,w,h,travel=false)=>{
    dims={cam,name,w,h,travel};dirty=true;
    route.hidden=cam.zoom>.023||travel;
@@ -47,18 +53,42 @@ function start(){
    const bar=scaleBar(cam.zoom,w);
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
- let simulationTime=0;
+ const crew=workBoard({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
+ let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
+   // Ask for the next frame first. Whatever goes wrong in this one, the game
+   // goes on.
+   frame=requestAnimationFrame(loop);
+   try{turn(now);failed=0}
+   catch(err){
+     trouble.note('A frame failed',err,ridgeDozer.brief());
+     simulationTime=previous=now;dirty=true;
+     // The detailed view may be what is broken. Draw the simple one instead.
+     if(++failed>5&&!useFallback){useFallback=true;failed=0}
+   }
+ }
+ const attempt=(what,work)=>{try{return work()}catch(err){trouble.note(what,err,ridgeDozer.brief());return true}};
+ function turn(now){
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
    cycle(now,dt);
-   const moving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000));
+   // Every crew keeps working wherever the camera is, in the tests too.
+   const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
+   // Crews keep real time even when the phone draws slowly.
+   ridge.watched=digInView(dims);
+   const cutting=attempt('The town stopped for a moment',()=>crew.tick(now));
+   const dug=attempt('The crew stopped for a moment',()=>ridge.tick(Math.min(5,passed),6))||!ridge.water.asleep;
+   const worked=attempt('The bulldozer stopped for a moment',()=>ridgeDozer.tick(span))||dug;
+   if(trial.active)trouble.alive(ridgeDozer.brief);
+   // The crew has made room for the truck, so the stones there are gone.
+   if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
+   const moving=trial.active&&trial.tick(span)||cutting||worked&&digInView(dims);
    simulationTime=now;
-   if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
+   if(dirty||moving||map.busy||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
      if(dirty){
        // Regional scale draws the relief atlas, never kilometres of 3D meshes.
-       const near=!useFallback&&!travel&&w/cam.zoom<315&&h/cam.zoom<245;
+       const near=!useFallback&&!lost&&!travel&&w/cam.zoom<315&&h/cam.zoom<245;
        if(near&&!detailed)detailed=world(canvas);
        map=near?detailed:region;
        layer.style.display=near?'none':'block';
@@ -70,11 +100,14 @@ function start(){
      if(map===detailed&&previous>0&&!options.has('gpu')&&!reduced.matches){
        slow=now-previous>210?slow+1:0;
        if(slow>=3){
+         trouble.note('Drawing was too slow, so it is simpler now','',ridgeDozer.brief());
          useFallback=true;layer.style.display='block';map=region;
          map.view(cam,w,h);gl.getExtension('WEBGL_lose_context')?.loseContext();
        }
      }else slow=0;
-     const renderTime=performance.now();map.paint(t);cost+=performance.now()-renderTime;previous=now;dirty=false;
+     const renderTime=performance.now();map.paint(t);
+     if(map===detailed)region.ahead(cam,w,h,.99*Math.max(w/315,h/245));
+     cost+=performance.now()-renderTime;previous=now;dirty=false;
      if(debug){
        frames++;const {calls,triangles,chunks}=map.stats();
        if(now-since>950){
@@ -83,13 +116,22 @@ function start(){
        }
      }
    }
-   frame=requestAnimationFrame(loop);
- }
+  }
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
-   if(!document.hidden){dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
+   crew.pauseClock();
+   if(document.hidden){ridge.rest();trouble.closed()}
+   else{dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
- canvas.addEventListener('webglcontextrestored',()=>{dirty=true});
+ // A phone can take the graphics away at any time. The picture would be gone
+ // while the game ran on, so draw without them until they are back.
+ canvas.addEventListener('webglcontextlost',()=>{
+   if(!useFallback)trouble.note('The phone took the graphics away','',ridgeDozer.brief());
+   lost=dirty=true;
+ });
+ canvas.addEventListener('webglcontextrestored',()=>{lost=false;invalidate()});
+ addEventListener('pagehide',trouble.closed);
+ trouble.began();
  loop(performance.now());status.remove();
 }
 try{start()}catch(err){

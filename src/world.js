@@ -1,27 +1,25 @@
 import {vehicleShadows} from './fleet.js';
-import {actors,driver,eachActor,simulatedWild} from './driver.js';
+import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
+import {crewModels,crewShadow} from './crew-art.js';
 import {soilPatch,groundOpening} from './soil-render.js';
-import {orchard} from './orchard.mjs';
-import {paddock} from './paddock.mjs';
-import {market} from './rural-store.mjs';
-import {fallow} from './rural-field.mjs';
+import {waterPatch,waterMaterial} from './water-render.js';
+import {ridgeWaterModels} from './ridge-water.js';
 import * as T from 'three';
 import {createKit} from './kit.js';
-import * as homes from './homes.js';
-import * as farm from './farm.js';
-import * as works from './waterworks.js';
-import * as grove from './grove.js';
+import {bladeModel} from './dozer-model.js';
 import {materials} from './surface.js';
 import {ChunkCache,TILE,rng} from './valley.js';
 import {channel,bank} from './region.js';
 import {regionChunk} from './wilds.js';
 import {shadows} from './landmarks.js';
-import {scenery,extras} from './scenery.js';
+import {scenery} from './scenery.js';
+import {drawn} from './models.js';
+import {modelStore} from './model-store.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={driver,...diggerModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={...drawn,driver,...diggerModels,...crewModels,...ridgeWaterModels,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
@@ -66,13 +64,24 @@ export function world(canvas){
  ground.add(shade);
  scene.add(ground);
  const opening=groundOpening(m.ground,m.shade),updateSoil=soilPatch();
- let bed;
+ // Water lies on the soil just drawn. See water-render.js.
+ const updateWater=waterPatch(),flowing=new T.Mesh(new T.BufferGeometry(),waterMaterial());
+ let wetBed=null;
+ flowing.visible=false;scene.add(flowing);
+ function drawWater(site,t){
+  flowing.visible=!!site?.water&&!!bed;if(!flowing.visible)return;
+  if(wetBed!==site.soil){wetBed=site.soil;bedMoved=true}
+  const geo=updateWater(site.water,bed.geometry,bedMoved);bedMoved=false;if(geo)flowing.geometry=geo;
+  flowing.position.set(site.x,.01,site.z);flowing.material.uniforms.time.value=t%1000;
+ }
+ let bed,bedMoved=false;
  function drawSoil(site){
    opening(site);
    if(bed)bed.visible=!!site;
    if(!site)return;
    const geo=updateSoil(site.soil);
    if(!geo)return;
+   bedMoved=true;
    if(!bed){
      // Reuse the same light and grain as the machinery. Alpha is confined
      // to the falloff at the edge. Draw it before contact shadows.
@@ -85,7 +94,7 @@ export function world(canvas){
    // Keep the apron between the map and the contact shadows at .016 m.
    bed.position.set(site.x,.008,site.z);
  }
- const chunks=new ChunkCache(500,regionChunk),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
+ const chunks=new ChunkCache(500,regionChunk),batches=new Map(),rotors=[],smoke=[];
  const spot=softSpot();
  const ao=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
    new T.MeshBasicMaterial({map:spot,color:0x19230d,transparent:true,depthWrite:false,opacity:.54}),18432);
@@ -98,13 +107,22 @@ export function world(canvas){
  sparkle.frustumCulled=false;sparkle.renderOrder=2;scene.add(sparkle);
  const rand=rng(380);
  const sparkles=Array.from({length:480},()=>[rand(),rand()*2-1,rand()*17]);
- function model(name,l,v){
-   const key=name+':'+l+':'+v;
-   if(!geos.has(key)){
-    const k=createKit();const chimney=models[name](k,l,v);
-    const geo=k.finish();geos.set(key,{geo,chimney,key});
+ const places=new Map();
+ for(const p of scenery)places.set(p.type+':'+(p.visual??p.variant),[p.type,p.visual??p.variant]);
+ const store=modelStore((name,l,v)=>{const k=createKit(),chimney=models[name](k,l,v);return {geo:k.finish(),chimney}},{all:[...places.values()].filter(([name])=>models[name])});
+ const model=store.get;
+ // Every kind of surface is drawn once, very small, behind the first view.
+ // The graphics chip then prepares it there, not when it first comes up.
+ function warm(){
+   const geo=createKit();geo.box(0,0,0,.01,.01,.01,'#888');const tiny=geo.finish(),group=new T.Group();
+   const glass=m.solid.clone();glass.onBeforeCompile=m.solid.onBeforeCompile;Object.assign(glass,{side:T.FrontSide,transparent:true,alphaTest:.01});
+   for(const mat of [m.solid,glass,ao.material]){
+     const one=new T.Mesh(tiny,mat),many=new T.InstancedMesh(tiny,mat,1);many.setMatrixAt(0,transform(0,0,0,0,1));
+     one.receiveShadow=many.receiveShadow=one.castShadow=many.castShadow=mat===m.solid;if(mat===glass)one.receiveShadow=true;
+     one.frustumCulled=many.frustumCulled=false;group.add(one,many);
    }
-   return geos.get(key);
+   group.position.set(cx,-3,cz);scene.add(group);
+   return ()=>{scene.remove(group);tiny.dispose()};
  }
  function batch(asset,matrix){
    let b=batches.get(asset.key);
@@ -121,19 +139,22 @@ export function world(canvas){
    }
    b.setMatrixAt(b.count++,matrix);
  }
- let zoom=0,cx=0,cz=0,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
+ let zoom=0,cx=0,cz=0,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null,first=true,cold=true;
  function refresh(){
    const pad=Math.max(1.5,viewWidth*.037);
    const x0=cx-viewWidth/2-pad-18,x1=cx+viewWidth/2+pad+18;
    const z0=cz-viewDepth/2-pad-17,z1=cz+viewDepth/2+pad+18+45*RUN/RISE;
    const detail=Math.min(zoom,1350/viewWidth,1220/viewDepth);
    const level=detail>16?0:detail>6.5?1:2;
+   // Vehicles carry finer fittings, which only read from closer in.
+   const fittings=detail>24?0:detail>9?1:2;
    const foliageDetail=Math.min(zoom,1100/viewWidth,850/viewDepth);
    const plants=foliageDetail<8?2:foliageDetail<21?1:0;
    const visibility=[2.65,5,8].filter(v=>foliageDetail>v).length;
-   if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
+   if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&fittings===bounds.fittings&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
    const xMin=x0-pad,xMax=x1+pad,zMin=z0-pad,zMax=z1+pad;
-   bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,zoom,visibility,plants};
+   bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,fittings,zoom,visibility,plants};
+   store.begin(first);first=false;
    for(const b of batches.values())b.count=0;
    for(const {mesh} of rotors)scene.remove(mesh);
    rotors.length=0;smoke.length=0;ao.count=0;
@@ -148,21 +169,21 @@ export function world(canvas){
      if(visibility<1&&(type==='bush'||type==='rock'))return;
     }
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
-    const lod=wild?plants:level;
-    const asset=model(type,lod,p.visual??variant);
-    const t=transform(x,0,z,yaw,s);
+    const lod=wild?plants:p.vehicle?fittings:level;
+    const asset=store.pick(type,lod,p.visual??variant);
+    const t=transform(x,p.y??0,z,yaw,s);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
     if(axes[type]){
      const {part,pivot,rx=0,rz=0}=axes[type];
-     const rotor=model(part,lod,type==='windTurbine'?variant:0);
+     const rotor=store.pick(part,lod,type==='windTurbine'?variant:0);
      const mesh=new T.Mesh(rotor.geo,m.solid);
      mesh.receiveShadow=true;
      mesh.position.set(...pivot).applyMatrix4(t);
      mesh.scale.setScalar(s);
      rotors.push({mesh,rx,rz,yaw});scene.add(mesh);
     }
-    const footprint=vehicleShadows[type]??shadows[type];
+    const footprint=vehicleShadows[type]??shadows[type]??crewShadow[type];
     const span=radius[type]??footprint?.[0];
     if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
       const r=s*span;
@@ -173,6 +194,7 @@ export function world(canvas){
     }
    }
    for(const place of scenery)if(!actors.dig?.hidden?.has(place)&&(!place.vehicle||!actors.moved.has(place)))add(place,false);
+   for(const p of actors.standing)add(p,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))if(!simulatedWild(item))add(item,true);
@@ -207,13 +229,13 @@ export function world(canvas){
  }
  // Movable meshes share the scenery geometry but keep their own transforms.
  // A soft footprint follows them without rebaking the static shadow map.
- const mobile=[];
+ const mobile=[],dozer=bladeModel();
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0},type,variant,footprint)=>{
+   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
      const pad=footprint?12:6;
      if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
-     const geo=model(type,0,variant).geo;
+     const geo=blade===undefined?model(type,0,variant).geo:dozer(0,variant,blade);
      if(!mobile[count]){
        const mesh=new T.Mesh(geo,m.solid),contact=new T.Mesh(ao.geometry,ao.material.clone());
        mesh.receiveShadow=true;
@@ -229,16 +251,20 @@ export function world(canvas){
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
      mesh.position.set(x,pivot*s+lift,z);mesh.translateY(-pivot*s);
-     const [w,d,reach=0]=footprint??vehicleShadows[type]??[.61,.57];
+     const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
-     const size=1/(1+.09*lift);
-     contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.y=yaw;
+     const size=grounded||bed?1:1/(1+.09*lift);
+     contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.set(grounded?pitch:0,yaw,grounded?roll:0,'YXZ');
+     if(grounded||bed)contact.position.y+=lift+.04;
      contact.scale.set(w*s*size,1,d*s*size);contact.material.opacity=ao.material.opacity*size*size;
    });
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }
  function paint(t){
-   drawSoil(actors.dig);
+   const site=digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null;
+   // What the last frames built is ready to take its place.
+   if(store.tend()){bounds=null;refresh()}
+   drawSoil(site);drawWater(site,t);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
     mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');
@@ -266,7 +292,11 @@ export function world(canvas){
     }
    }
    sparkle.instanceMatrix.needsUpdate=true;
+   const cool=cold&&warm();cold=false;
    renderer.render(scene,camera);
+   if(cool)cool();
  }
- return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:geos.size})};
+ return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:store.built.size}),
+  // More to build: keep the frames coming.
+  get busy(){return store.busy}};
 }
