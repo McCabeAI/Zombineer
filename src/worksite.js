@@ -93,7 +93,7 @@ export function createWorksite(opening=openStorage(),place=null){
   free(now,next){
    // Give way to somebody about to come by, but never dither in their path.
    const soon=next[0].who&&!home&&actors.folk?folk(actors.folk.soon):[];
-   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site).filter(s=>Math.hypot(s.x-me.x,s.z-me.z)<(s.r??5)+1)]:all,.15),d=clash(next,others)?.depth??0;
+   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site,62,me)]:all,.15),d=clash(next,others)?.depth??0;
    if(me.who&&wall(me)&&!wall(now[0]))return false;
    return d<=.02||d<=(clash(now,others)?.depth??0)+1e-9;
   },
@@ -109,7 +109,7 @@ export function createWorksite(opening=openStorage(),place=null){
   },
   step(p,q){return space.free(person(p,p),person(q,p))},
   // Would a person fit here, leaving other people out of it?
-  stands:p=>dry(p)&&!wall(p)&&!clash(person({...p,lift:0},'someone'),scenery(site).filter(s=>Math.hypot(s.x-p.x,s.z-p.z)<(s.r??5)+1),.01)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
+  stands:p=>dry(p)&&!wall(p)&&!clash(person({...p,lift:0},'someone'),scenery(site,62,p),.01)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
   crew(people,from,to,loaded){
    const others=give(overhead(movers().filter(s=>!people.includes(s.of))),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    for(const p of people)p.pose(to,loaded);
