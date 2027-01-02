@@ -32,7 +32,8 @@ export function smooth(soil,cells,a,b){
 }
 
 // Loose dirt leans. A drawn edge taller than this has to be packed to stand.
-const LEAN=.35;
+// Up to two feet the sides may slope off by themselves.
+const LEAN=.62;
 function stands(soil,cells){
  for(const [id,p] of cells){
   if(p.top<soil.height(p.x,p.z)+.005)continue;
@@ -58,6 +59,8 @@ export function planShape(soil,cells,{bank=null,tools='all',busy,truck=null,slop
  // Packed if the edges have to stand up, or the top is anything but flat.
  const steep=fills.length>0&&(!flat||cuts.length>0||stands(soil,cells));
  const plan=planRaise(soil,new Map(fills),level/.3048,bank,tools,busy,steep,truck,cuts.length?cuts.map(({x,z,top})=>({x,z,top})):null,ways(slopes));
+ // Smoothed ground may run out in loose slopes at the sides.
+ if(steep&&!flat)plan.easy=true;
  if(plan.error||tools!=='all')return plan;
  const r=slopes.map(s=>climb(soil,cells,s)).find(Boolean);
  if(!r)return plan;

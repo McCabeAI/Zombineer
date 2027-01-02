@@ -123,7 +123,7 @@ export function createWorksite(opening=openStorage()){
  function resume(r){
   const {plan:p}=r;
   const raised=p.raise&&[p.level,p.source?.grown].every(finite)&&Array.isArray(p.source.pits)&&p.source.pits.every(q=>spot(q)&&finite(q.r)&&finite(q.depth)&&(q.side===undefined||finite(q.side)));
-  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||[p.cuts,p.was].some(l=>l&&!(Array.isArray(l)&&l.every(q=>spot(q)&&finite(q.top))))||[p.share,p.trim,p.sec,p.placed,r.spent].some(v=>v!==undefined&&!finite(v))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
+  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||[p.cuts,p.was].some(l=>l&&!(Array.isArray(l)&&l.every(q=>spot(q)&&finite(q.top))))||[p.bite,p.one,p.share,p.trim,p.sec,p.placed,r.spent,r.high].some(v=>v!==undefined&&!finite(v))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
      !spot(p.to)||![p.kg,p.depth,p.radius,p.ft,r.moved,r.passes,p.crew?.minutes].every(finite)||p.haul&&(!spot(p.haul.stop)||!spot(p.haul.spot)||!r.truck||![p.haul.stop.yaw,p.haul.stop.turn,r.truck.time,r.truck.load].every(finite)))throw Error('Damaged job');
   step={plan:p,moved:r.moved,passes:r.passes};
   ridge.plan=p;ridge.speed=speeds[r.speed]?r.speed:1;
@@ -176,11 +176,13 @@ export function createWorksite(opening=openStorage()){
    if(plan.steep)step.plan.steep=true;
    if(plan.cuts)step.plan.cuts=plan.cuts.map(({x,z,top})=>({x,z,top}));
    if(plan.clear)step.plan.clear=plan.clear;
+   if(plan.easy)step.plan.easy=true;
+   if(plan.bite)step.plan.bite=plan.bite;if(plan.one)step.plan.one=plan.one;
    if(plan.even)step.plan.even=true;
    if(plan.finish){step.plan.finish={...plan.finish};step.finishing=!!job.finishing}
    if(plan.ramp)Object.assign(step.plan,{ramp:{...plan.ramp},bite:plan.bite});
    if(plan.share!==undefined)step.plan.share=plan.share;
-   if(plan.sec){step.plan.sec=plan.sec;step.plan.placed=plan.placed;step.spent=job.spent??0}
+   if(plan.sec){step.plan.sec=plan.sec;step.plan.placed=plan.placed;step.spent=job.spent??0;if(job.high)step.high=job.high}
    if(plan.trim!==undefined)step.plan.trim=plan.trim;
    if(plan.was)step.plan.was=plan.was;
    step.touching=!!job.touching;

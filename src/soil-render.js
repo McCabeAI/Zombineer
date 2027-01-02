@@ -114,7 +114,11 @@ export function soilPatch(){
    const run=2*soil.step,len=Math.hypot(nx,run,nz);
    nx/=len;nz/=len;
    let ny=run/len;
-   if(graded){nx=mix(nx,1.9*wx,graded);nz=mix(nz,1.9*wz,graded)}
+   if(graded){
+    nx=mix(nx,1.9*wx,graded);nz=mix(nz,1.9*wz,graded);
+    // Keep it a true direction, or the light on a dug slope burns out white.
+    const l=Math.hypot(nx,ny,nz);nx/=l;ny/=l;nz/=l;
+   }
    // Its steep sides read darker than its top.
    const side=1-.5*clamp((h-fill[k])*9)*clamp(1.6*(1-ny));if(side<1)c.setXYZ(k,red*side,green*side,blue*side);
    // Broken clods catch more light than the compacted apron. Vary only the
