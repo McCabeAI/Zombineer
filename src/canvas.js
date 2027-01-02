@@ -26,6 +26,7 @@ import {regionChunk} from './wilds.js';
 import {painter} from './terrain.js';
 import {canopyAhead} from './canopy.js';
 import {reliefCanvas} from './relief.js';
+import {createHillshade} from './hillshade.js';
 import {annotations,pinAt} from './atlas.js';
 import {RISE,RUN,pitchAt} from './camera.js';
 import {bladeModel} from './dozer-model.js';
@@ -65,8 +66,9 @@ export function canvasWorld(canvas){
  // the same thing in another level of detail stands in, or it comes a moment
  // later. `missing` is what this view waits for, `soon` what the next one may
  // need, so that it is there when somebody zooms or moves.
+ const hills=createHillshade(sheet);
  const missing=new Map(),soon=[],clock=()=>performance.now();
- let plan=null,outlook=null,started=false,canopies=[];
+ let plan=null,outlook=null,started=false,canopies=[],slopes=[];
  const spriteId=(type,v,a,small)=>type+':'+v+':'+(small===2?2:small?1:0)+':'+a+':0';
  function picture(type,v,a,small){
    const id=spriteId(type,v,a,small);
@@ -91,6 +93,7 @@ export function canvasWorld(canvas){
    // Never push out what is on the screen now.
    if(cachePixels>14000000)return;
    const v=reach({...cam,zoom},w,h),wants=new Map();
+   slopes.push(v);
    if(v.far)canopies.push([v.x0,v.x1,v.z0,v.z1,zoom]);
    if(zoom>=.13)collect(v,false,(p,wild,yaw,small)=>{const q=[p.type,p.visual??p.variant,yaw,small];wants.set(spriteId(...q),q)});
    for(const [id,q] of wants)if(!cache.has(id)&&soon.length<260)soon.push(q);
@@ -99,13 +102,15 @@ export function canvasWorld(canvas){
  function tend(ms,resting=false){
    const until=clock()+ms;
    while(missing.size&&clock()<until){const [[id,q]]=missing;missing.delete(id);get(...q);if(!missing.size)repaint=true}
-   if(missing.size||repaint&&!resting)return;
+   if(hills.busy&&hills.tend(until))repaint=true;
+   if(missing.size||hills.busy||repaint&&!resting)return;
    // Wait until the view has been still for a moment.
    if(plan&&clock()>plan.after){
-     if(!plan.begun){plan.begun=true;soon.length=0;canopies=[]}
+     if(!plan.begun){plan.begun=true;soon.length=0;canopies=[];slopes=[]}
      look(plan,plan.zooms.shift());if(!plan.zooms.length)plan=null;
      return;
    }
+   while(slopes.length&&hills.ahead(slopes[0],until))slopes.shift();
    while(soon.length&&clock()<until)get(...soon.shift());
    while(!soon.length&&canopies.length&&clock()<until)if(!canopyAhead(...canopies[0]))canopies.shift();
  }
@@ -185,7 +190,7 @@ export function canvasWorld(canvas){
   // The very first picture is complete. There is nothing to show before it.
   missing.clear();const whole=!started;started=true;
   g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
-  ground({x0,x1,z0,z1},s,far);dynamic=[];foreground=[];
+  ground({x0,x1,z0,z1},s,far);hills.draw(g,v);dynamic=[];foreground=[];
   if(s<.13){count=0;return}
   stock(v,whole?Infinity:30);
   collect(v,moving,(p,wild,yaw,small)=>{
@@ -328,5 +333,5 @@ export function canvasWorld(canvas){
     }
   }
  }
- return {view,paint,ahead,get busy(){return !!plan||missing.size>0||soon.length>0||canopies.length>0},invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
+ return {view,paint,ahead,get busy(){return !!plan||missing.size>0||hills.busy||soon.length>0||canopies.length>0||slopes.length>0},invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
 }
