@@ -23,7 +23,9 @@ import {regionChunk} from './wilds.js';
 import {shadows} from './landmarks.js';
 import {scenery,extras} from './scenery.js';
 import {turbineParts,turbineAxes} from './renewables.js';
-import {RISE,RUN} from './camera.js';
+import {RISE,RUN,upTo} from './camera.js';
+import {land,footing,slopeAt,waterLevel} from './land.js';
+import {openWater} from './ground-mesh.js';
 
 const models={driver,...diggerModels,...crewModels,...ridgeWaterModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
 const axes={
@@ -38,6 +40,16 @@ const pos=new T.Vector3(),scale=new T.Vector3();
 function transform(x,y,z,yaw,s){
  return matrix.compose(pos.set(x,y,z),q.setFromEuler(euler.set(0,yaw,0)),scale.setScalar(s));
 }
+// The height of the ground under something that never moves.
+const heights=new WeakMap();
+function standing(p){
+ let s=heights.get(p);
+ if(!s){const {x,z}=p,g=slopeAt(x,z,1),y=footing(x,z),dry=y===land(x,z);heights.set(p,s={y,x:g.x,z:g.z,level:!dry||Math.abs(g.x)+Math.abs(g.z)<.004})}
+ return s;
+}
+// Lean with the slope: first the tilt of the land, then the way it faces.
+const lean=new T.Quaternion(),up=new T.Vector3(0,1,0),normal=new T.Vector3();
+const leaning=g=>lean.setFromUnitVectors(up,normal.set(-g.x,1,-g.z).normalize());
 function softSpot(){
  const board=document.createElement('canvas');board.width=board.height=64;
  const g=board.getContext('2d'),f=g.createRadialGradient(32,32,0,32,32,32);
@@ -64,7 +76,8 @@ export function world(canvas){
  renderer.shadowMap.autoUpdate=false;
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-20,20,10,-10,1,1600);
  const sun=lighting(scene,soft),m=materials();
- const ground=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),m.ground);
+ const ground=new T.Mesh(m.sheets.geo,m.ground),sea=new T.Mesh(m.sheets.sea,openWater());
+ sea.renderOrder=-.5;scene.add(sea);
  const shade=new T.Mesh(ground.geometry,m.shade);
  shade.receiveShadow=true;
  ground.add(shade);
@@ -78,7 +91,7 @@ export function world(canvas){
   flowing.visible=!!site?.water&&!!bed;if(!flowing.visible)return;
   if(wetBed!==site.soil){wetBed=site.soil;bedMoved=true}
   const geo=updateWater(site.water,bed.geometry,bedMoved);bedMoved=false;if(geo)flowing.geometry=geo;
-  flowing.position.set(site.x,.01,site.z);flowing.material.uniforms.time.value=t%1000;
+  flowing.position.set(site.x,land(site.x,site.z)+.01,site.z);flowing.material.uniforms.time.value=t%1000;
  }
  let bed,bedMoved=false;
  function drawSoil(site){
@@ -98,7 +111,7 @@ export function world(canvas){
      bed.receiveShadow=true;bed.renderOrder=-1;scene.add(bed);
    }
    // Keep the apron between the map and the contact shadows at .016 m.
-   bed.position.set(site.x,.008,site.z);
+   bed.position.set(site.x,land(site.x,site.z)+.008,site.z);
  }
  const chunks=new ChunkCache(500,regionChunk),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
  const spot=softSpot();
@@ -136,11 +149,11 @@ export function world(canvas){
    }
    b.setMatrixAt(b.count++,matrix);
  }
- let zoom=0,cx=0,cz=0,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
+ let zoom=0,cx=0,cz=0,cy=0,need,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
  function refresh(){
    const pad=Math.max(1.5,viewWidth*.037);
    const x0=cx-viewWidth/2-pad-18,x1=cx+viewWidth/2+pad+18;
-   const z0=cz-viewDepth/2-pad-17,z1=cz+viewDepth/2+pad+18+45*RUN/RISE;
+   const z0=need.z0-pad-17,z1=need.z1+pad+18+45*RUN/RISE;
    const detail=Math.min(zoom,1350/viewWidth,1220/viewDepth);
    const level=detail>16?0:detail>6.5?1:2;
    // Vehicles carry finer fittings, which only read from closer in.
@@ -167,7 +180,9 @@ export function world(canvas){
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:p.vehicle?fittings:level;
     const asset=model(type,lod,p.visual??variant);
-    const t=transform(x,p.y??0,z,yaw,s);
+    const g=standing(p),t=transform(x,(p.y??0)+g.y,z,yaw,s);
+    // A parked car sits square on its slope. Trees and buildings stand up.
+    if(p.vehicle&&!g.level)t.compose(pos,q.premultiply(leaning(g)),scale);
     batch(asset,t);
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
     if(axes[type]){
@@ -183,7 +198,8 @@ export function world(canvas){
     const span=radius[type]??footprint?.[0];
     if(span&&(visibility>0||!wild||span>1.6)&&ao.count<ao.instanceMatrix.count){
       const r=s*span;
-      const contact=transform(x+.17*s,.016,z-.07*s,yaw,r);
+      const contact=transform(x+.17*s,g.y+.016,z-.07*s,yaw,r);
+      if(!g.level)contact.compose(pos.setY(g.y+.03+.17*s*g.x-.07*s*g.z),q.premultiply(leaning(g)),scale);
       if(footprint)contact.scale(scale.set(1,1,footprint[1]/span));
       if(type==='garden'||type==='logs'||type==='orchard'||type==='paddock')contact.scale(scale.set(1,1,.68));
       ao.setMatrixAt(ao.count++,contact);
@@ -200,8 +216,8 @@ export function world(canvas){
     if(b.visible)b.instanceMatrix.needsUpdate=true;
    }
    const extent=Math.max(xMax-xMin,zMax-zMin)*.55;
-   sun.position.set(cx-160,260,cz+114);
-   sun.target.position.set(cx,0,cz);
+   sun.position.set(cx-160,cy+260,cz+114);
+   sun.target.position.set(cx,cy,cz);
    const sc=sun.shadow.camera;
    Object.assign(sc,{left:-extent,right:extent,top:extent,bottom:-extent,near:1,far:810});
    sun.shadow.normalBias=Math.min(.24,Math.max(.021,extent*.00145));
@@ -217,10 +233,14 @@ export function world(canvas){
    }
    cx=cam.x;cz=cam.z;zoom=cam.zoom;
    viewWidth=w/zoom;viewDepth=h/(zoom*RISE);
-   camera.position.set(cx,RISE*700,cz+RUN*700);camera.lookAt(cx,0,cz);
+   cy=land(cx,cz);
+   camera.position.set(cx,cy+RISE*700,cz+RUN*700);camera.lookAt(cx,cy,cz);
    camera.left=-viewWidth/2;camera.right=viewWidth/2;camera.top=h/(2*zoom);camera.bottom=-camera.top;
    camera.updateProjectionMatrix();
-   m.paint(ground,cx,cz,viewWidth,viewDepth,zoom,renderer);
+   // The land in sight, with the hills that stand in front of it.
+   need={x0:cx-viewWidth/2,x1:cx+viewWidth/2,z0:1e9,z1:-1e9};
+   for(let i=0;i<=4;i++){const x=need.x0+viewWidth*i/4;need.z0=Math.min(need.z0,upTo(x,cz-viewDepth/2,cy));need.z1=Math.max(need.z1,upTo(x,cz+viewDepth/2,cy))}
+   if(m.paint(ground,sea,need,zoom,renderer))sea.material.uniforms.at.value.set(sea.position.x%4096,sea.position.z%4096);
    refresh();
  }
  // Movable meshes share the scenery geometry but keep their own transforms.
@@ -246,17 +266,18 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
-     mesh.position.set(x,pivot*s+lift,z);mesh.translateY(-pivot*s);
+     const base=footing(x,z);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
      const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
      const size=grounded||bed?1:1/(1+.09*lift);
-     contact.position.set(x+Math.sin(yaw)*reach*s,.016,z+Math.cos(yaw)*reach*s);contact.rotation.set(grounded?pitch:0,yaw,grounded?roll:0,'YXZ');
+     contact.position.set(x+Math.sin(yaw)*reach*s,base+.016,z+Math.cos(yaw)*reach*s);contact.rotation.set(grounded?pitch:0,yaw,grounded?roll:0,'YXZ');
      if(grounded||bed)contact.position.y+=lift+.04;
      contact.scale.set(w*s*size,1,d*s*size);contact.material.opacity=ao.material.opacity*size*size;
    });
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }
  function paint(t){
+   sea.material.uniforms.time.value=t%1000;
    const site=digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null;
    drawSoil(site);drawWater(site,t);
    drawActors();
@@ -280,7 +301,7 @@ export function world(canvas){
        if(y< -70000||y>76000||Math.abs(y-cz)>viewDepth*.5+1)continue;
        const x=channel(y)+b*bank(y)*.94,s=Math.max(0,Math.sin(t*2.8+c));
        if(sparkle.count>=sparkle.instanceMatrix.count||s===0||Math.abs(x-cx)>viewWidth*.5+1)continue;
-       const tr=transform(x,.024,y,.08*Math.sin(c),1).scale(scale.set(.14+s*.65,1,.12*s));
+       const tr=transform(x,waterLevel(x,y)+.02,y,.08*Math.sin(c),1).scale(scale.set(.14+s*.65,1,.12*s));
        sparkle.setMatrixAt(sparkle.count++,tr);
       }
     }

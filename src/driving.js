@@ -1,5 +1,5 @@
 import {mph,speedLabel,feetLeft} from './units.js';
-import {clamp,RISE,RUN,worldAt} from './camera.js';
+import {clamp,RISE,RUN,worldAt,screenAt} from './camera.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
 import {wreckMotion} from './crash.js';
@@ -23,7 +23,7 @@ const labels=vehicleNames;
 const el=id=>document.getElementById(id);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const door=(p,side)=>({x:p.x+side*1.8*Math.cos(p.yaw),z:p.z-side*1.8*Math.sin(p.yaw)});
-const screen=(p,{cam,w,h},height=0)=>[w/2+(p.x-cam.x)*cam.zoom,h/2+((p.z-cam.z)*RISE-height*RUN)*cam.zoom];
+const screen=screenAt;
 const goldRadius=s=>Math.max(12,s*.83);
 const pinOffset=13;
 

@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {rng} from './valley.js';
 import {painter} from './terrain.js';
+import {groundSheet} from './ground-mesh.js';
+import {land} from './land.js';
 
 // Use the same colours, roads, coast and ground texture as the atlas. Once
 // the plane has a margin, small camera moves only update the view matrix.
@@ -9,18 +11,21 @@ function paintedGround(){
   const g=sheet.getContext('2d',{alpha:false});
   const draw=painter(g);
   let extent,ppm;
-  const mat=new T.MeshBasicMaterial({toneMapped:false});
+  const mat=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true});
   // Receive only cast shadows here. A second lighting pass on the base map
   // would tint the grass and water as the view switches renderers.
   const shade=new T.ShadowMaterial({
     color:0x172635,opacity:.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
   });
-  function paint(plane,cx,cz,w,h,scale,renderer) {
-    if(extent && scale>ppm*.68 && scale<ppm*1.46 &&
-      cx-w/2>extent.x0 && cx+w/2<extent.x1 &&
-      cz-h/2>extent.z0 && cz+h/2<extent.z1)return;
-    const sx=w*1.44,sz=h*1.44;
-    const x0=cx-sx*.5,z0=cz-sz*.5;
+  // `need` is the land in sight. Lay a margin round it, so small moves only
+  // change the view. Returns whether the sheet was laid again.
+  const sheets=groundSheet();let stale=false;
+  function paint(plane,sea,need,scale,renderer) {
+    if(!stale && extent && scale>ppm*.68 && scale<ppm*1.46 &&
+      need.x0>extent.x0 && need.x1<extent.x1 && need.z0>extent.z0 && need.z1<extent.z1)return false;
+    stale=false;
+    const sx=(need.x1-need.x0)*1.44,sz=(need.z1-need.z0)*1.36;
+    const x0=(need.x0+need.x1-sx)/2,z0=(need.z0+need.z1-sz)/2;
     extent={x0,z0,x1:x0+sx,z1:z0+sz};
     ppm=scale;
     const cap=Math.min(3072,renderer.capabilities.maxTextureSize);
@@ -30,7 +35,7 @@ function paintedGround(){
       mat.map?.dispose();
       sheet.width=width;sheet.height=height;
       const map=new T.CanvasTexture(sheet);
-      // PlaneGeometry rotated -90 around X has V=1 at its northern edge.
+      // V=1 at the northern edge.
       map.flipY=true;
       map.colorSpace=T.SRGBColorSpace;
       map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -40,10 +45,12 @@ function paintedGround(){
     g.setTransform(width/sx,0,0,height/sz,-x0*width/sx,-z0*height/sz);
     draw(extent,scale,false);
     mat.map.needsUpdate=true;
-    plane.position.set(cx,0,cz);
-    plane.scale.set(sx,1,sz);
+    const datum=land((need.x0+need.x1)/2,(need.z0+need.z1)/2);
+    sea.visible=sheets.lay(extent,datum);
+    plane.position.set(x0,datum,z0);sea.position.copy(plane.position);
+    return true;
   }
-  return {ground:mat,shade,paint};
+  return {ground:mat,shade,paint,sheets,relay:()=>{stale=true}};
 }
 
 function texture(size, paint){

@@ -1,0 +1,105 @@
+// The ground and the open water as you see them: one sheet of each, folded to
+// the lie of the land. Corners always fall on the same world lattice, so
+// nothing shimmers when the sheet is laid again further along. Heights are
+// kept in small tiles and only worked out for ground that is new.
+import * as T from 'three';
+import {land,waterLevel,shore} from './land.js';
+
+const N=32,{floor,ceil,min,max,hypot,log2}=Math;
+const tiles=new Map();
+// Each tile holds height, water level and shore distance for 32 by 32 corners.
+function tile(k,i,j){
+ const id=((k+8)*65536+(i+32768))*65536+j+32768;let t=tiles.get(id);
+ if(t){tiles.delete(id);tiles.set(id,t);return t}
+ const r=2**k,h=new Float32Array(N*N),sea=new Float32Array(N*N).fill(-1e4);
+ for(let b=0;b<N;b++)for(let a=0;a<N;a++){
+  const x=(i*N+a)*r,z=(j*N+b)*r;h[a+b*N]=land(x,z);
+  if(shore(x,z).d<.6+1.5*r)sea[a+b*N]=waterLevel(x,z);
+ }
+ t={h,sea};tiles.set(id,t);
+ if(tiles.size>900)tiles.delete(tiles.keys().next().value);
+ return t;
+}
+// The sun on a slope, against the same colour on level ground.
+const SUN=[-.49,.8,.35],FLAT=SUN[1];
+function light(nx,ny,nz){const l=1/hypot(nx,ny,nz);return (nx*SUN[0]+ny*SUN[1]+nz*SUN[2])*l/FLAT}
+
+export function groundSheet(){
+ const geo=new T.BufferGeometry(),sea=new T.BufferGeometry();
+ geo.boundingSphere=new T.Sphere(new T.Vector3(),1e7);sea.boundingSphere=geo.boundingSphere;
+ let room=0,pos,uv,tint,wetPos,deep,index,wetIndex;
+ function grow(n){
+  if(n<=room)return;room=ceil(n*1.25);
+  pos=new T.BufferAttribute(new Float32Array(room*3),3);uv=new T.BufferAttribute(new Float32Array(room*2),2);
+  tint=new T.BufferAttribute(new Float32Array(room*3),3);wetPos=new T.BufferAttribute(new Float32Array(room*3),3);deep=new T.BufferAttribute(new Float32Array(room),1);
+  index=new T.BufferAttribute(new Uint32Array(room*6),1);wetIndex=new T.BufferAttribute(new Uint32Array(room*6),1);
+  for(const g of [geo,sea])g.dispose();
+  geo.setAttribute('position',pos);geo.setAttribute('uv',uv);geo.setAttribute('color',tint);geo.setIndex(index);
+  sea.setAttribute('position',wetPos);sea.setAttribute('deep',deep);sea.setIndex(wetIndex);
+ }
+ // Heights are stored against `datum`, which the mesh is lifted back by.
+ function lay(box,datum){
+  const w=box.x1-box.x0,d=box.z1-box.z0,k=max(-3,min(3,ceil(log2(Math.sqrt(w*d/26000))))),r=2**k;
+  const i0=floor(box.x0/r),j0=floor(box.z0/r),nx=ceil(box.x1/r)-i0+1,nz=ceil(box.z1/r)-j0+1;
+  grow(nx*nz);
+  const H=heights(nx,nz),S=levels(nx,nz);
+  for(let b=floor(j0/N);b*N<j0+nz;b++)for(let a=floor(i0/N);a*N<i0+nx;a++){
+   const t=tile(k,a,b),x0=max(i0,a*N),x1=min(i0+nx,a*N+N);
+   for(let z=max(j0,b*N);z<min(j0+nz,b*N+N);z++){
+    const from=x0-a*N+(z-b*N)*N,to=x0-i0+(z-j0)*nx;
+    H.set(t.h.subarray(from,from+x1-x0),to);S.set(t.sea.subarray(from,from+x1-x0),to);
+   }
+  }
+  const P=pos.array,U=uv.array,C=tint.array,W=wetPos.array,D=deep.array,I=index.array,J=wetIndex.array;
+  let o=0,q=0;
+  for(let j=0,n=0;j<nz;j++)for(let i=0;i<nx;i++,n++){
+   const x=(i0+i)*r-box.x0,z=(j0+j)*r-box.z0,h=H[n];
+   P[3*n]=x;P[3*n+1]=h-datum;P[3*n+2]=z;U[2*n]=x/w;U[2*n+1]=1-z/d;
+   const a=i?n-1:n,b=i<nx-1?n+1:n,c=j?n-nx:n,e=j<nz-1?n+nx:n;
+   const gx=(H[a]-H[b])/((b-a)*r),gz=(H[c]-H[e])/((e-c)/nx*r),s=light(1.9*gx,1,1.9*gz),bare=max(0,min(1,(hypot(gx,gz)-.3)*3.2)),v=s>1?1+(s-1)*.62:max(.5,1+(s-1)*.86);
+   // Lit slopes go warm and the far sides cool, like the painted relief.
+   C[3*n]=v;C[3*n+1]=v>1?1+(v-1)*.94:v;C[3*n+2]=v>1?1+(v-1)*.7:v+(1-v)*.16;
+   // Grass thins out on a steep bank and the earth shows.
+   if(bare){C[3*n]*=1+.32*bare;C[3*n+1]*=1-.19*bare;C[3*n+2]*=1+.02*bare}
+   W[3*n]=x;W[3*n+1]=S[n]-datum;W[3*n+2]=z;D[n]=S[n]-h;
+   if(i===nx-1||j===nz-1)continue;
+   const m=n+nx;
+   if(Math.abs(H[n]-H[m+1])<Math.abs(H[n+1]-H[m])){I[o++]=n;I[o++]=m;I[o++]=m+1;I[o++]=n;I[o++]=m+1;I[o++]=n+1}
+   else{I[o++]=n;I[o++]=m;I[o++]=n+1;I[o++]=n+1;I[o++]=m;I[o++]=m+1}
+   const l=max(S[n],S[n+1],S[m],S[m+1]);
+   if(l>-1e3&&(D[n]>0||S[n+1]>H[n+1]||S[m]>H[m]||S[m+1]>H[m+1])&&min(S[n],S[n+1],S[m],S[m+1])>-1e3){J[q++]=n;J[q++]=m;J[q++]=n+1;J[q++]=n+1;J[q++]=m;J[q++]=m+1}
+  }
+  geo.setDrawRange(0,o);sea.setDrawRange(0,q);
+  for(const a of [pos,uv,tint,wetPos,deep,index,wetIndex])a.needsUpdate=true;
+  return q>0;
+ }
+ const pool={};
+ const room2=(k,n)=>{if(!pool[k]||pool[k].length<n)pool[k]=new Float32Array(ceil(n*1.3));return pool[k]};
+ const heights=(a,b)=>room2('h',a*b),levels=(a,b)=>room2('s',a*b);
+ return {geo,sea,lay};
+}
+
+// Rivers, lakes and the sea, over the painted bed.
+export function openWater(){
+ return new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0},at:{value:new T.Vector2()}},
+  vertexShader:`attribute float deep;uniform vec2 at;varying vec2 vAt;varying float vDeep;
+   void main(){vDeep=deep;vAt=position.xz+at;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`precision highp float;uniform float time;varying vec2 vAt;varying float vDeep;
+   float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
+   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+   float strokes(vec2 p){vec2 q=p*vec2(1.7,6.5);return noise(q)*.65+noise(q*2.1+7.)*.35;}
+   void main(){
+    if(vDeep<=0.)discard;
+    float px=length(vec2(dFdx(vAt.x),dFdy(vAt.y))),fine=1.-smoothstep(.06,.3,px);
+    float a=fract(time*.3),b=fract(time*.3+.5);
+    float n=mix(strokes(vAt-vec2(.1,1.1)*a+3.1*floor(time*.3)),strokes(vAt-vec2(.1,1.1)*b+5.7*floor(time*.3+.5)),abs(2.*a-1.));
+    n=mix(.5,n,fine);
+    vec3 pale=vec3(.337,.706,.729),body=vec3(.180,.569,.663),dark=vec3(.090,.380,.530);
+    vec3 c=mix(pale,body,smoothstep(.04,.35,vDeep));c=mix(c,dark,smoothstep(.5,3.2,vDeep)*.75);
+    c*=.95+.12*n;c=mix(c,vec3(.604,.902,.886),smoothstep(.66,.74,n)*.5);
+    float grade=length(vec2(dFdx(vDeep),dFdy(vDeep)))/max(1e-5,px),wob=.06*noise(vAt*4.+time*.3);
+    c=mix(c,vec3(.72,.93,.87),(1.-smoothstep(.07+wob,.16+wob,vDeep/max(grade,.03)))*.8);
+    gl_FragColor=vec4(c,mix(.55,.93,smoothstep(.02,.5,vDeep)));
+   }`});
+}
