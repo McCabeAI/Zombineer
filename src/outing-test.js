@@ -70,9 +70,9 @@ export function outingTest({view,camera,invalidate,screen}){
   if(out.thinking){state='Looking for a place to park';detail='Trying every spot the truck fits'}
   else if(error){state=error;detail='Tap somewhere else'}
   else if(phase==='coming'){const back=out.truck.gear<0;state=out.held?'Waiting for people to pass':back?'Backing in':'Driving in';detail='Picked from '+plan.choices.toLocaleString('en-US')+' ways to park'}
-  else if(phase==='getting out'){state='Getting out';detail=''}
+  else if(phase==='getting out'){state='Getting out';detail='Each on the side with room to open a door'}
   else if(phase==='working'){state='Parked';detail=far(plan.walk+plan.job.r)+' from tailgate to the work. Tap to send them on'}
-  else if(phase==='boarding'){state='Getting back in';detail=''}
+  else if(phase==='boarding'){state='Getting back in';detail='Everyone aboard before it moves'}
   else if(phase==='leaving'){state=out.held?'Waiting for people to pass':'Driving out';detail='On to the next job'}
   say('stage','Send a crew  ·  Test');say('state',state);say('detail',detail);
  }
