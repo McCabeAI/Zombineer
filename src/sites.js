@@ -20,7 +20,8 @@ import {EDGE} from './tree-crew.js';
 import {calm,changeAt,groundAt,live,nodeIn} from './lay.js';
 
 const {abs,min,max,hypot,floor,ceil,round}=Math;
-const KEY='work/project',NEAR=150;
+// How much room the parked excavator takes, whichever way it faces.
+const KEY='work/project',NEAR=150,PARKED=2.6;
 const snap=v=>nodeAt(v)*NODE;
 // Close enough to Camp to walk there and back in sight.
 const camp=p=>hypot(p.x-EDGE.x,p.z-EDGE.z);
@@ -36,10 +37,12 @@ export function createSites(home=ridge){
 
  // --- The ground before any work -------------------------------------------
  const walls=new Map();
- // What stands round here. Trees the crew has cut are gone.
- function around(x,z,reach=34){
-  const key=x+','+z+','+reach;let w=walls.get(key);
-  if(!w){w=surroundings({x,z},reach,{wade:true,gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
+ // What stands round here. Trees the crew has cut are gone. The excavator is
+ // in the way of everybody but itself.
+ function around(x,z,reach=34,own=false){
+  const d=digger.at,parked=!own&&d&&!(d.x===x&&d.z===z)&&hypot(d.x-x,d.z-z)<reach*1.5+4;
+  const key=x+','+z+','+reach+(parked?','+d.x+','+d.z:'');let w=walls.get(key);
+  if(!w){w=surroundings({x,z},reach,{wade:true,extra:parked?[{x:d.x,z:d.z,r:PARKED}]:[],gone:p=>!!actors.cut?.(p)});walls.set(key,w);if(walls.size>8)walls.delete(walls.keys().next().value)}
   return w;
  }
  // Nobody digs the ground from under something, or out in deep water.
@@ -84,7 +87,7 @@ export function createSites(home=ridge){
   return order.map(([,marks])=>{const b=box(marks);return {x:b.x,z:b.z,marks}});
  }
  const waysOf=st=>st.marks.length?waysFor(st):null;
- const seen={walls:(x,z)=>around(snap32(x),snap32(z),44),wet:(x,z,up)=>waters.wet(x,z,up),change:(x,z)=>changeAt(world(),x,z)};
+ const seen={walls:(x,z)=>around(snap32(x),snap32(z),44,true),wet:(x,z,up)=>waters.wet(x,z,up),change:(x,z)=>changeAt(world(),x,z)};
  function* rigFor(all,at,{bank,slopes=[]}){
   // Too small to be worth a thought, or at Camp among the houses.
   if(all.length<24||hypot(all[0].x,all[0].z)<45)return null;
@@ -126,7 +129,7 @@ export function createSites(home=ridge){
  // there is no way in at all.
  const ways=new Map();
  function waysFor(st){
-  const key=st.x+','+st.z+','+st.marks.length;let way=ways.get(key);
+  const key=[st.x,st.z,st.marks.length,digger.at?.x,digger.at?.z].join();let way=ways.get(key);
   // Only digging by the river changes where people can stand.
   if(way&&(!way.wet||sites.version-way.version<16))return way;
   const w=around(st.x,st.z),half=66,n=2*half+1,step=.5,wet=shore(st.x,st.z).d<50,area=new Int16Array(n*n),sizes=[0],edge=[false],votes=[0];

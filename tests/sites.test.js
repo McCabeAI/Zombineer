@@ -79,3 +79,13 @@ test('the excavator is driven to a big job, works its way along, and stays there
 test('it does not come for a small one',async()=>{
  const sites=await open();assert(!sites.survey(marks(4,3,-.6),{x:9,z:-104},{tools:'all'})[0].rig);
 });
+
+test('the parked excavator is in the way of the next dig, but not of its own',async()=>{
+ const sites=await open(),spot={x:9,z:-103};
+ const near=sites.sketch(spot).soil;assert(!near.shut(0,0)&&!near.shut(1,1));
+ sites.digger.set(spot);
+ const later=sites.sketch(spot).soil;
+ assert(later.shut(0,0)&&later.shut(1.5,1.5),'nobody digs from under it');assert(!later.shut(5,0));
+ const p=sites.plan([{x:spot.x+4.5,z:spot.z,marks:[{x:spot.x+4.5,z:spot.z,top:-.3},{x:spot.x+4.75,z:spot.z,top:-.3}]}],{tools:'shovels'});
+ assert(p.crew,p.error);assert(Math.hypot(p.to.x+4.5,p.to.z)>2.6+p.radius*.8,'the pile keeps clear of it');
+});
