@@ -7,7 +7,6 @@ import {siteKeys,treeCrew} from '../src/tree-crew.js';
 import {createWorksite} from '../src/worksite.js';
 import {planRaise} from '../src/raise.js';
 import {paint,planDig} from '../src/earthwork.js';
-import {kerb} from '../src/ridge-pickup.js';
 import {faults} from './solid-check.js';
 import {faults as campFaults} from './crew-solid-check.js';
 import {memory} from './memory-store.js';
@@ -37,7 +36,9 @@ test('people ride out, the pickup parks by the dig, and everyone gets out and di
  run(g,()=>ridge.pickup.phase==='in');const far=ridge.pickup.pose;assert(Math.hypot(far.x,far.z)>80,'it comes in from down the road');
  const aboard=town.state.people.filter(p=>p.site==='road').length;assert(aboard>1);
  const model=()=>drawn(g).find(p=>p.type==='crewPickup');assert(model());assert.equal(model().riders.length,Math.max(0,aboard-2),'whoever isn’t in the cab is seen in the bed');
- run(g,()=>ridge.pickup.phase==='parked');assert(Math.hypot(ridge.pickup.pose.x-kerb.x,ridge.pickup.pose.z-kerb.z)<1);
+ run(g,()=>ridge.pickup.phase==='parked');
+ // Close by, outside the machines' room, and not in the middle of the road.
+ const spot=ridge.pickup.pose,away=Math.hypot(spot.x,spot.z),off=Math.abs(-spot.x*.48752+(spot.z-15.52)*.87311);assert(away>13&&away<30,'parked '+away);assert(off>1,'off the road by '+off);
  run(g,()=>town.state.people.filter(p=>p.site==='ridge').length===aboard);run(g,()=>ridge.job.moved>200);
  // Nobody is drawn twice and nobody is missing.
  assert.equal(drawn(g).filter(p=>p.type==='driver').length,aboard);

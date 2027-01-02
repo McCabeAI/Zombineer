@@ -386,6 +386,23 @@ function judge(land,b,feet,job,p,people,loads,reach){
   cost:2*out*min(people,2)+2*walk*max(0,people-2)+loads*walk*3.2+shade*1.1+lane*3.2+slant*(3+verge*2)+crooked*9+nose*60+lean*110+(door.length<2?2:0)};
 }
 
+// A drive as plain numbers for a save or a file, and back. Each run is its gear,
+// then x, z, heading and the speed of the road for every step, 0 off the road.
+export const pack=(land,runs)=>runs.map(({gear,line})=>[gear,...line.flatMap(p=>[p.x,p.z,p.yaw].map(n=>+n.toFixed(3)).concat(+(p.pace??land.pace[land.at(p.x,p.z)]??0).toFixed(1)))]);
+export const unpack=list=>list.map(([gear,...n])=>({gear,line:Array.from({length:n.length/4},(_,i)=>({x:n[i*4],z:n[i*4+1],yaw:n[i*4+2],pace:n[i*4+3]}))}));
+export const packed=list=>Array.isArray(list)&&list.length>0&&list.every(r=>Array.isArray(r)&&r.length>8&&r.length%4===1&&r.every(Number.isFinite));
+// The road a drive comes in by, further back than the map it was planned on.
+export function lead(land,gate,metres){
+ const s=sin(gate.yaw),c=cos(gate.yaw),on=land.roads.filter(l=>{const a=atan2(l.u-l.x,l.v-l.z);return abs(sin(a-gate.yaw))<.02&&abs((gate.x-l.x)*cos(a)-(gate.z-l.z)*sin(a))<l.r});
+ const list=[];
+ for(let d=.4;d<=metres;d+=.4){
+  const p={x:gate.x-s*d,z:gate.z-c*d,yaw:gate.yaw,pace:gate.speed};
+  if(!on.some(l=>{const u=l.u-l.x,v=l.v-l.z,t=((p.x-l.x)*u+(p.z-l.z)*v)/(u*u+v*v);return t>=0&&t<=1}))break;
+  list.unshift(p);
+ }
+ return list;
+}
+
 // A drive as positions over time, at the pace of the original driving. Each
 // stretch in one gear is a journey of its own, with a moment to change gear.
 const TICK=.05;
@@ -395,7 +412,7 @@ export function timed(land,runs,topKph=130){
   if(i)for(let t=0;t<.35;t+=TICK)frames.push({...pose,gear});
   const far=[0];for(let j=1;j<line.length;j++)far.push(far[j-1]+hypot(line[j].x-line[j-1].x,line[j].z-line[j-1].z));
   metres+=far.at(-1);
-  const points=line.map(p=>{const k=land.at(p.x,p.z);return {x:p.x,z:p.z,speed:gear<0?BACK:land.pace[k]||ROUGH,offroad:!land.pace[k],avoiding:false}});
+  const pace=p=>p.pace??land.pace[land.at(p.x,p.z)],points=line.map(p=>({x:p.x,z:p.z,speed:gear<0?BACK:pace(p)||ROUGH,offroad:!pace(p),avoiding:false}));
   const trip=journey({points,metres:1e9},{...pose},false,{topKph,reverse:gear<0}),long=trip.remaining;let j=1;
   for(let done=false;!done&&frames.length<40000;){
    done=trip.advance(TICK);

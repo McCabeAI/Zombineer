@@ -1,84 +1,77 @@
 // The pickup at Iron Ridge. It comes in along the mine road with whoever
-// rides in it, pulls over below the dig, and lets them out. When the last of
+// rides in it, finds its own place to park by the dig, and lets them out. When the last of
 // them is called away it takes everyone home again. It also looks after
 // people on foot who have no work in their hands yet, or are on their way
 // out. Worksite metres, seconds.
-import {journey} from './drive-motion.js';
-import {createHand} from './crew-walk.js';
+import {survey} from './map-solids.js';
+import {seekParking,seekWayOut,lead,pack,packed,timed,unpack} from './park.js';
+import {createHand,standby} from './crew-walk.js';
 import {bench} from './diggers.js';
 import {seats,freeSeats,hemmed} from './seats.js';
-import {clash,depth,person,scenery,vehicle} from './solids.js';
+import {depth,person,vehicle} from './solids.js';
 
-const {sin,cos,atan2,hypot,min,max,floor,ceil,PI}=Math,TICK=.05;
+const {sin,cos,atan2,hypot,min,max,PI}=Math,TICK=.05;
 // The mine road, straight past the dig. Distances run along it towards Camp,
 // and across it to the far side.
 const along={x:.87311,z:.48752},far={x:-along.z,z:along.x};
 const at=(s,o)=>({x:s*along.x+o*far.x,z:15.52+s*along.z+o*far.z});
-const where=p=>{const z=p.z-15.52;return {s:p.x*along.x+z*along.z,o:p.x*far.x+z*far.z}};
-const OUT=atan2(along.x,along.z),IN=OUT+PI,ROAD=30/3.6,EDGE=95,LANE=1.45,SWING=5,RING=9.3;
-// Where it pulls over, best first. The first one is kept free for it.
-const kerbs=[[-5,1.8],[10,1.8],[22,1.8],[34,1.8],[46,1.8]];
-export const kerb={...at(...kerbs[0]),yaw:IN};
+const IN=atan2(along.x,along.z)+PI,RING=9.3,LEAD=36,ROOM=13;
+// Where it stands when nobody saw it arrive.
+export const kerb={...at(-5,1.8),yaw:IN};
 const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
 const places=seats.pickup.places;
+// The ground somebody crosses between standing at the truck and being aboard.
+const steps=(p,i,from)=>{const to=places[i].cab?entry(p,i):ahead(p,seats.pickup.tailgate+.45,places[i].side);return [0,.5,1].map(u=>({x:from.x+(to.x-from.x)*u,z:from.z+(to.z-from.z)*u}))};
 const entry=(p,i)=>places[i].cab?ahead(p,.2,1.8*places[i].side/Math.abs(places[i].side)):ahead(p,seats.pickup.tailgate);
 const gate=i=>places[i].cab?i:'bed',climb=i=>places[i].cab?.6:1.2;
 const body=p=>vehicle('pickup',p,'pickup');
 
-// Record a whole drive once, as one or more runs with a stop between them.
-// Where it is depends only on the time.
-function record(runs,yaw){
- const pose={...runs[0][0],yaw},frames=[{...pose}];
- for(const marks of runs){
-  const points=[{...marks[0],speed:ROAD}];let metres=0;
-  for(let i=1;i<marks.length;i++){
-   const a=marks[i-1],b=marks[i],d=hypot(b.x-a.x,b.z-a.z),n=ceil(d/.5);metres+=d;
-   for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n,speed:ROAD,offroad:false,avoiding:false});
-  }
-  const trip=journey({points,metres},pose,false,{topKph:130});
-  for(let done=false;!done&&frames.length<4000;){done=trip.advance(TICK);frames.push({x:pose.x,z:pose.z,yaw:pose.yaw})}
- }
- return {frames,seconds:(frames.length-1)*TICK,at(t){
-  const n=max(0,min(frames.length-1,t/TICK)),a=frames[floor(n)],b=frames[min(frames.length-1,floor(n)+1)],u=n%1;
-  return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,yaw:a.yaw+atan2(sin(b.yaw-a.yaw),cos(b.yaw-a.yaw))*u};
- }};
-}
-// Ease across the road from one line to another.
-const ease=(s0,o0,s1,o1)=>Array.from({length:13},(_,i)=>{const u=i/12;return at(s0+(s1-s0)*u,o0+(o1-o0)*u*u*(3-2*u))});
-const inLeg=({s,o})=>record([[at(EDGE,-LANE),...ease(s+22,-LANE,s+8,o),at(s,o)]],IN);
-// Turn round in the road: nose out to one side, back up, and head home.
-function outLeg(pose,{run=0,side=-1}={}){
- const {s,o}=where(pose),here={x:pose.x,z:pose.z},home=s=>[...ease(s+3,o,s+17,LANE),at(EDGE,LANE)];
- if(cos(pose.yaw-OUT)>.5)return record([[here,...home(s)]],pose.yaw);
- const u=s-run,quarter=f=>Array.from({length:10},(_,i)=>at(...f(i/9*PI/2)));
- const nose=quarter(a=>[u-SWING*sin(a),o+side*SWING*(1-cos(a))]),back=quarter(a=>[u-SWING*(2-cos(a)),o+side*SWING*(1-sin(a))]);
- return record([[here,...nose],back,[back.at(-1),...home(u-2*SWING)]],pose.yaw);
-}
-
 export function createRidgePickup({space,soil,site,haul=()=>null}){
  let truck=null,people=[],spare=0,tick=0,moving=false;
- // What stands still round here, as far as a plan can know.
- const standing=()=>[...scenery(site()),...space.movers().filter(s=>!s.who&&s.of!=='pickup'&&!(haul()&&s.of==='truck'))];
- const roomy=(p,list)=>[...body(p)].every(b=>!clash([{...b,w:b.w+.2,d:b.d+.2}],list,.01))&&
-  [-2.4,0,2.4].every(f=>[-1,1].every(s=>{const q=ahead(p,f,s);return hypot(q.x,q.z)>RING&&Math.abs(soil().height(q.x,q.z))<.12}));
- const open=(leg,list)=>leg.frames.every((p,i)=>i%6&&i<leg.frames.length-1||roomy(p,list));
- function planIn(){
-  const list=standing(),path=haul()?.path??[];
-  for(const [s,o] of kerbs){
-   const leg=inLeg({s,o}),stop={...at(s,o),yaw:IN},me=body(stop).map(b=>({...b,w:b.w+.3,d:b.d+.3}));
-   if(path.every((p,i)=>i%6||!clash(vehicle('dumpTruck',p,'truck'),me))&&open(leg,list))return {leg,plan:{kind:'in',s,o}};
+ // Machines turn and back up round the dig, so nobody parks within ROOM of its
+ // middle.
+ // The drive being worked out, a little in every step so nothing stutters.
+ let search=null;
+ const SLICE=5;
+ // What is in the way: the dig, the dump truck and its route, and every machine.
+ // People move off, so they only count once they have been in the way a while.
+ function* ground(people){
+  const here=site(),out=p=>({...p,x:p.x+here.x,z:p.z+here.z}),extra=[{x:here.x,z:here.z,r:RING}];
+  for(const s of space.movers()){
+   if(s.of==='pickup'||s.who&&!people||s.lo>2.2)continue;
+   extra.push(out(s.r?{x:s.x,z:s.z,r:s.r+(s.who?.45:.25)}:{x:s.x,z:s.z,yaw:s.yaw,w:s.w+.25,d:s.d+.25}));
   }
-  return null;
+  // Room for everyone waiting their turn.
+  for(const b of [standby,...Array.from({length:8},(_,i)=>bench(i))])extra.push(out({x:b.x,z:b.z,r:.55}));
+  (haul()?.path??[]).forEach((p,i)=>{if(i%8===0)extra.push(out({x:p.x,z:p.z,yaw:p.yaw,w:1.6,d:3.9}))});
+  return yield* survey({x:here.x,z:here.z},64,{extra,gone:p=>!!here.hidden?.has(p),ground:(x,z)=>Math.abs(soil().height(x-here.x,z-here.z))>.12});
  }
- function planOut(pose){
-  const list=standing();
-  if(cos(pose.yaw-OUT)>.5){const leg=outLeg(pose);return open(leg,list)?{leg,plan:{kind:'out',from:pose}}:null}
-  for(let run=2;run<46;run+=2)for(const side of [-1,1]){
-   const leg=outLeg(pose,{run,side});if(open(leg,list))return {leg,plan:{kind:'out',from:pose,run,side}};
+ const world=p=>{const {x,z}=site();return {x:p.x+x,z:p.z+z,yaw:p.yaw}};
+ // home is the way to Camp, along the mine road.
+ const home=()=>world({...at(400,0),yaw:0});
+ const further=(land,add,gate)=>{const more=lead(land,gate,LEAD);if(more.length)add(more)};
+ function* planIn(from=null){
+  const land=yield* ground(!!from),{x,z}=site(),n=truck?.riders.length??2;
+  const found=yield* seekParking(land,{x,z,r:RING+.4},{people:max(1,n),loads:2,home:home(),clear:q=>[[-2.5,-1],[-2.5,1],[2.5,-1],[2.5,1]].every(([f,s])=>{const p=ahead(q,f,s);return hypot(p.x-x,p.z-z)>ROOM}),start:from&&world(from)});
+  if(found.error)return null;
+  if(!from)further(land,more=>{const r=found.into[0];if(r.gear>0)r.line=[...more,...r.line]},found.from);
+  return {kind:'in',runs:pack(land,found.into)};
+ }
+ function* planOut(from,people){
+  const land=yield* ground(people),runs=yield* seekWayOut(land,world(from),{home:home()});if(!runs)return null;
+  const last=runs.at(-1),end=last.line.at(-1);
+  if(last.gear>0)further(land,more=>{last.line=[...last.line,...more.reverse().map(p=>({...p,yaw:end.yaw}))]},{...end,yaw:end.yaw+PI,speed:30/3.6});
+  return {kind:'out',runs:pack(land,runs)};
+ }
+ // The same drive from the saved numbers, in worksite metres.
+ const retrace=p=>{const leg=timed(null,unpack(p.runs));return {seconds:leg.seconds,at(t){const q=leg.at(t),{x,z}=site();return {x:q.x-x,z:q.z-z,yaw:q.yaw}}}};
+ const plan=(work,then)=>{search={work,then}};
+ function think(){
+  for(let i=0;i<SLICE&&search;i++){
+   const now=search,{done,value}=now.work.next();
+   if(done){search=null;now.then(value&&{plan:value,leg:retrace(value)})}
   }
-  return null;
  }
- const retrace=p=>p.kind==='in'?inLeg(p):outLeg(p.from,p);
  const pose=()=>!truck||truck.phase==='due'?null:truck.leg?truck.leg.at(truck.time):truck.spot;
  // Nobody gets out onto somebody.
  const clear=p=>!space.movers().some(s=>s.of!=='pickup'&&s.lo<1.7&&depth({...person({...p,lift:0},'x')[0],r:.45},s)>0);
@@ -93,7 +86,9 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
  const yard={
   get pose(){return pose()},get here(){return !!truck&&truck.phase!=='due'},get phase(){return truck?.phase??null},get moving(){return moving},
   // Everything of ours that is solid. Somebody climbing in or out leans on it.
-  get solids(){const p=pose();return [...p?body(p):[],...people.filter(q=>q.phase!=='in'&&!q.busy&&!(q.seat!==undefined&&q.phase!=='to'&&q.hand.person.lift>.3)).flatMap(q=>person(q.hand.person))]},
+  get solids(){const p=pose();return [...p?body(p):[],...people.filter(q=>q.phase!=='in'&&!q.busy&&!(q.seat!==undefined&&q.phase!=='to'&&q.hand.person.lift>.3)).flatMap(q=>person(q.hand.person)),
+   // Where somebody getting in or out stands, kept free until they are done.
+   ...p?people.filter(q=>q.phase==='up'||q.phase==='down').flatMap(q=>steps(p,q.seat,entry(p,q.seat)).flatMap(a=>person({...q.hand.person,...a,lift:0},q.hand.person))):[]]},
   get people(){return people.map(p=>p.hand.person)},
   // How many have got to the heap, and whether somebody has the dump truck.
   get loading(){return people.filter(p=>p.post>0&&p.there).length},get shovelling(){return people.filter(p=>p.busy).map(p=>p.post-1)},get driver(){return people.some(p=>p.phase==='in')},get idle(){return people.some(p=>p.phase==='here'||p.phase==='in')},
@@ -155,7 +150,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
   },
   restore(r){
    const ok=Number.isFinite,spot=p=>p&&ok(p.x)&&ok(p.z)&&ok(p.yaw),seat=q=>places[q.seat]&&typeof q.id==='string',t=r.truck;
-   if(t&&(!['due','in','parked','out'].includes(t.phase)||!ok(t.time)||!Array.isArray(t.riders)||!t.riders.every(seat)||t.phase==='parked'&&!spot(t.spot)||['in','out'].includes(t.phase)&&(t.phase!==t.plan?.kind||!(t.phase==='in'?ok(t.plan.s)&&ok(t.plan.o):spot(t.plan.from)))))throw Error('Damaged pickup');
+   if(t&&(!['due','in','parked','out'].includes(t.phase)||!ok(t.time)||!Array.isArray(t.riders)||!t.riders.every(seat)||t.phase==='parked'&&!spot(t.spot)||['in','out'].includes(t.phase)&&(t.phase!==t.plan?.kind||!packed(t.plan.runs))))throw Error('Damaged pickup');
    if(!Array.isArray(r.people)||!r.people.every(p=>spot(p)&&typeof p.id==='string'&&(!['to','up','down'].includes(p.phase)||seat(p))))throw Error('Damaged pickup');
    truck=t?{phase:t.phase,time:t.time,wait:0,held:0,spot:t.spot,plan:t.plan,leg:t.plan&&retrace(t.plan),riders:t.riders}:null;
    people=[];
@@ -175,14 +170,17 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
 
  function stop(spot){Object.assign(truck,{phase:'parked',spot:{x:spot.x,z:spot.z,yaw:spot.yaw},leg:null,plan:null,time:0,held:0,wait:0})}
  function step(dt,heard){
-  tick+=dt;
+  tick+=dt;think();
   for(const p of [...people])one(p,dt,heard);
   if(!truck)return;
   const {phase}=truck;truck.wait-=dt;
   if(phase==='due'){
-   moving=true;if(truck.wait>0)return;
-   const found=planIn();if(!found){truck.wait=2;truck.time+=2;if(truck.time>20)stop({...at(60,2.2),yaw:IN});return}
-   return void Object.assign(truck,found,{phase:'in',time:0,held:0});
+   moving=true;if(truck.wait>0||search)return;
+   plan(planIn(),found=>{
+    if(found)return void Object.assign(truck,found,{phase:'in',time:0,held:0});
+    truck.wait=2;truck.time+=6;if(truck.time>20)stop({...at(60,2.2),yaw:IN});
+   });
+   return;
   }
   if(phase==='in'||phase==='out'){
    moving=true;const now=pose(),{leg,time}=truck;
@@ -193,11 +191,12 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
    // It stops short of anything in its way.
    if([dt,.35,.8].every(t=>space.free(body(now),body(leg.at(time+t))))){truck.time+=dt;truck.held=0;return}
    truck.held+=dt;
-   if(phase==='in'){if(truck.held>8)stop(now)}
-   else if(truck.held>6&&!(truck.wait>0)){
-    const found=planOut(now);if(found)Object.assign(truck,found,{time:0});truck.wait=6;
-    if(truck.held>60){stop(now);truck.stuck=true}
+   // Somebody stays in the way, so look for a way round them.
+   if(truck.held>5&&!(truck.wait>0)&&!search){
+    truck.wait=6;
+    plan(phase==='in'?planIn(now):planOut(now,true),found=>{if(found&&truck?.phase===phase&&truck.held>0)Object.assign(truck,found,{time:0,held:0})});
    }
+   if(truck.held>(phase==='in'?25:60)){search=null;stop(now);truck.stuck=phase==='out'}
    return;
   }
   // Parked. Let people out one at a time at each door, and off the tailgate.
@@ -215,10 +214,13 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
    return;
   }
   if(truck.riders.length&&!boarding){
-   moving=true;if(truck.wait>0)return;
-   const found=planOut(truck.spot);
-   if(found){truck.time=0;Object.assign(truck,found,{phase:'out',held:0})}
-   else{truck.wait=3;truck.held+=3;if(truck.held>45)truck.stuck=true}
+   moving=true;if(truck.wait>0||search)return;
+   plan(planOut(truck.spot),found=>{
+    // Somebody may have turned up to ride, or the work begun again, meanwhile.
+    if(truck?.phase!=='parked'||!truck.riders.length||people.some(p=>p.phase==='to'||p.phase==='up'))return;
+    if(found){truck.time=0;Object.assign(truck,found,{phase:'out',held:0})}
+    else{truck.wait=3;truck.held+=6;if(truck.held>45)truck.stuck=true}
+   });
   }
  }
  function one(p,dt,heard){
@@ -253,11 +255,12 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
   const cab=places[p.seat].cab,reach=q=>hypot(q.hand.person.x-back.x,q.hand.person.z-back.z),back=entry(truck.spot,p.seat);
   const queue=people.some(q=>q!==p&&q.phase==='up'&&gate(q.seat)===gate(p.seat)),line=cab?0:queue+people.filter(q=>q!==p&&q.phase==='to'&&!places[q.seat].cab&&(reach(q)<reach(p)||reach(q)===reach(p)&&people.indexOf(q)<people.indexOf(p))).length;
   const gap=reach(p);
-  if(gap<.55&&!queue){
-   // In the bed, whoever is first goes to the front.
-   if(!cab){
-    const seat=freeSeats('pickup',{taken:[...truck.riders.map(r=>r.seat),0,1]})[0].i,other=people.find(q=>q!==p&&q.seat===seat);if(other)other.seat=p.seat;p.seat=seat;
-   }
+  // In the bed, whoever is first goes to the front.
+  const other=cab?p.seat:freeSeats('pickup',{taken:[...truck.riders.map(r=>r.seat),0,1]})[0].i;
+  // Nobody climbs in through whoever is still stepping back.
+  const jam=()=>steps(truck.spot,other,me).some(a=>people.some(q=>q!==p&&q.phase!=='in'&&!q.busy&&q.hand.person.lift<.3&&hypot(a.x-q.hand.person.x,a.z-q.hand.person.z)<.86));
+  if(gap<.55&&!queue&&!jam()){
+   const was=people.find(q=>q!==p&&q.seat===other);if(was)was.seat=p.seat;p.seat=other;
    p.phase='up';p.time=0;p.from={x:me.x,z:me.z};return;
   }
   if(p.time<1)return;

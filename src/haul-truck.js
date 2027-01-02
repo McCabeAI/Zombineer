@@ -3,7 +3,6 @@ import {journey} from './drive-motion.js';
 import {box} from './districts.js';
 import {TRACK_YAW} from './digger.js';
 import {x as sx,z as sz,site as place,truckHome as home} from './dig-site.js';
-import {kerb} from './ridge-pickup.js';
 import {clash,heapAt,scenery,vehicle} from './solids.js';
 
 // The dump truck that carries dirt between Iron Ridge and the spoil heap
@@ -65,12 +64,13 @@ function drive(from,to,moved){
   return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,yaw:a.yaw+atan2(sin(b.yaw-a.yaw),cos(b.yaw-a.yaw))*u};
  }};
 }
+// A stretch of the mine road the truck keeps clear, so others can get past it.
+const lane={x:-5.243086,z:14.653998,yaw:-2.080044};
 const corners=(p,k=1)=>[-3.8,-1.9,0,1.9,3.8].flatMap(f=>[-1.35,1.35].map(s=>ahead(p,f*k,s*k)));
 // The excavator, the crew's bulldozer and the truck's own first parking spot.
 function others(dozer){
  const moved=new Map([[place.rig,{x:sx,z:sz,yaw:TRACK_YAW}],[place.truck,{x:bounds.west-60,z:sz,yaw:0}]]);
- // Where the crew's pickup pulls over.
- moved.set({type:'pickup'},world(kerb));
+ moved.set({type:'pickup'},world(lane));
  if(dozer)moved.set({type:'bulldozer'},world(dozer));
  return moved;
 }
@@ -81,8 +81,7 @@ export function planHaul(soil,plan,mode,dozer=null){
  const r=mode==='in'?11.4:7.9,keep=mode==='in'?plan.keep+2.3:2,moved=others(dozer),found=[];
  // Machines standing round the dig.
  const busy=[{x:-6.4,z:-12},...dozer?[dozer]:[]],free=(soil,plan,p)=>level(soil,plan,p)&&busy.every(b=>gap(b,p)>5.2)&&!clash(vehicle('dumpTruck',p,'truck'),pickup);
- // The pickup is small enough to measure properly, with a little to spare.
- const pickup=vehicle('pickup',kerb,'pickup').map(b=>({...b,w:b.w+.3,d:b.d+.3}));
+ const pickup=vehicle('pickup',lane,'pickup').map(b=>({...b,w:b.w+.3,d:b.d+.3}));
  for(let i=0;i<24;i++){
   const a=i*PI/12,stop={x:r*sin(a),z:r*cos(a),yaw:a},spot={x:(mode==='in'?5.7:r-size.bed)*sin(a),z:(mode==='in'?5.7:r-size.bed)*cos(a)};
   const near=min(...plan.points.map(p=>gap(p,spot)));
@@ -120,6 +119,8 @@ export function createHaul(soil,plan,heap,saved=null,space=null){
   more:()=>heap.kg>1,
   room:kg=>phase==='wait'&&load+kg<=TRUCK_KG+1,
   add(kg){load+=kg},leave(){if(phase==='wait')go('back')},finish(){over=true},advance,
+  // Dirt it stands on, or is about to. Nobody can dig there until it leaves.
+  over(p){if(!['there','wait','tip'].includes(phase))return false;const x=p.x-stop.x,z=p.z-stop.z,f=x*sin(stop.yaw)+z*cos(stop.yaw),o=x*cos(stop.yaw)-z*sin(stop.yaw);return Math.abs(f)<4.7&&Math.abs(o)<2.3},
   // How long something has been standing in its way.
   get held(){return held},get waiting(){return held>0},
   get loading(){return phase==='load'},

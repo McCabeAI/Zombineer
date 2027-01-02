@@ -494,9 +494,6 @@ body:not(.working) main:has(#terrain-hud[data-phase=work]:not([hidden])) #work-o
 #test-crew{left:var(--edge);right:auto;top:calc(max(14px,env(safe-area-inset-top)) + 54px);width:134px}
 #crew-hud .drive-actions button{font-size:13px}
 @media(max-height:540px){#test-crew{top:62px}}
-<<<<<<< HEAD
 
-=======
->>>>>>> origin/claude/project-thread-mymbw3
 #work-mend{display:block;margin:10px auto 2px;padding:9px 14px;border:1px dashed #ffffff59;border-radius:10px;background:none;color:#d9e6e2;font:600 13px/1.2 inherit;font-family:inherit;min-height:40px}
 #work-mend[hidden]{display:none}

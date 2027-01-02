@@ -6,7 +6,7 @@ import {places,campPlaceCount,roads,campRoadCount,river,width,TILE} from './vall
 import {regionChunk} from './wilds.js';
 import {WALK,PATH} from './pace.js';
 import {fleet,vehicleSizes} from './fleet.js';
-import {timed} from './park.js';
+import {timed,unpack} from './park.js';
 import {yard,rack,ends,bulk,BEHIND} from './camp-yard.js';
 import {stops as parked,drives as ways} from './crew-parking.js';
 
@@ -68,9 +68,7 @@ const drives=new Map();
 export function drive(to,start=to==='camp'?'woods':'camp',topKph=130){
  const id=start+' '+to,key=id+topKph;
  if(drives.has(key))return drives.get(key);
- const runs=ways[id].map(([gear,...n])=>({gear,line:Array.from({length:n.length/4},(_,i)=>({x:n[i*4],z:n[i*4+1],yaw:n[i*4+2],pace:n[i*4+3]}))}));
- const pace=new Map();for(const {line} of runs)for(const p of line)pace.set(p.x+','+p.z,p.pace);
- const {frames,...leg}=timed({at:(x,z)=>x+','+z,pace:new Proxy({},{get:(_,k)=>pace.get(k)})},runs,topKph);
+ const {frames,...leg}=timed(null,unpack(ways[id]),topKph);
  const way={...leg,path:frames};
  drives.set(key,way);return way;
 }
