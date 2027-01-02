@@ -3,6 +3,8 @@
 //
 // ground/<tx>,<tz>  one 16 m tile of changed ground (see packed layout below)
 // work/<id>         a job in progress, as plain data, at its last whole step
+import {trouble} from './trouble.js';
+
 export const NODE=.25,TILE_NODES=64;
 const CELLS=TILE_NODES**2;
 // A tenth of a millimetre stores every preset depth exactly and reaches
@@ -46,7 +48,7 @@ export function createWorld(storage=null){
     dirty.clear();
     await storage.write(batch);
    }
-  }).catch(()=>{world.failed=true}).finally(()=>{
+  }).catch(err=>{world.failed=true;trouble.note('Saving stopped',err)}).finally(()=>{
    writing=null;
    // A change can land after the loop ends and before this runs.
    if(dirty.size)queue();

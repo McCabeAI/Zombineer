@@ -110,7 +110,9 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    const q={x:p.x+2.55*side*c-.7*s,z:p.z-2.55*side*s-.7*c,yaw:p.yaw-side*Math.PI/2,step:0};
    q.lift=ground(q);
    // Nobody steps down into a pit or into the parked excavator.
-   if(Math.abs(q.lift-p.lift)<1&&ridge.space.stands({x:q.x-x,z:q.z-z}))return q;
+   // Nor onto its lip, where the bank would cover their legs.
+   const level=[[.35,0],[-.35,0],[0,.35],[0,-.35]].every(([a,b])=>Math.abs(ground({x:q.x+a,z:q.z+b})-q.lift)<.3);
+   if(level&&Math.abs(q.lift-p.lift)<1&&ridge.space.stands({x:q.x-x,z:q.z-z}))return q;
   }
  }
  action.onclick=()=>{
@@ -125,7 +127,7 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
   if(!step)return set('run','Move to level ground to get out');
   actors.person=step;aboard=following=false;set('person');
  };
- back.onclick=()=>{following=true;dozer.backup();set('run')};
+ back.onclick=()=>{following=true;set('run',dozer.backup()?'':'No room to back up. Drive ahead or turn')};
  blade.onclick=()=>{
   dozer.blade=modes[(modes.indexOf(dozer.blade)+1)%3];
   set('run',dozer.crew&&dozer.blade!=='up'?'Blade waits until the crew finishes digging':help[dozer.blade]);
