@@ -487,6 +487,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   state.waiting=false;
   const over=note=>{if(!ask?.carried)end(note);return null},taken=ask?.taken??(p=>!!truck?.over(p));
   if(state.stopped)return over();
+  if(spilt>5)return over('Nobody can reach the last of it.');
   const short=missing(soil,plan),extra=high(),left=short+extra,bit=Math.max(25,plan.steep?0:plan.kg*.02);
   got=Math.max(0,plan.kg-left);spoiling=short<bit&&!!plan.cuts;
   if(short<bit&&extra<25)return over();
@@ -524,13 +525,18 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   machine.scoop(from);machine.send(reachable(to));
  }
  // Spots nobody could find a place to stand at, for now.
- const skip=[];
+ const skip=[];let spilt=0;
  if(manual)diggers=createDiggers(soil,{hands:bare,inner:soil.inner&&3.12,steep:!!plan.steep,space,saved:saved?.people??about},{
   next:(at,taken,stand,near)=>state.done?null:next({at,stand,near,taken:p=>taken(p)||skip.some(q=>gap(p,q)<.3),carried:diggers.load,crowd:diggers.count}),
-  place:()=>spoiling?plan.to:plan.points.reduce((a,p)=>(p.top??plan.level)-soil.height(p.x,p.z)>(a.top??plan.level)-soil.height(a.x,a.z)?p:a,plan.points[0]??plan.to),
+  // `ok` asks for the neediest spot somebody can get at, or nothing.
+  place(at,ok){
+   if(ok){const need=p=>(p.top??plan.level)-soil.height(p.x,p.z),tried=[];for(const p of plan.points.filter(p=>need(p)>.02).sort((a,b)=>need(b)-need(a))){if(tried.some(q=>gap(p,q)<.6))continue;if(ok(p))return p;if(tried.push(p)>20)break}return null}
+   return spoiling?plan.to:plan.points.reduce((a,p)=>(p.top??plan.level)-soil.height(p.x,p.z)>(a.top??plan.level)-soil.height(a.x,a.z)?p:a,plan.points[0]??plan.to);
+  },
+  spill(){spilt++},
   take(trip){from=trip.from;spoiling=!!trip.spoil;skip.length=0;return take()},
   spots:()=>plan.points,
-  drop(trip,kg){spoiling=!!trip.spoil;drop(trip.to.x,trip.to.z,kg)},
+  drop(trip,kg){spoiling=!!trip.spoil;if(!spoiling)spilt=0;drop(trip.to.x,trip.to.z,kg)},
   done(){got=Math.max(0,plan.kg-missing(soil,plan)-high())}});
  const reachable=p=>{const r=Math.hypot(p.x,p.z),k=Math.min(REACH_MAX,Math.max(REACH_MIN,r))/r;return {x:p.x*k,z:p.z*k}};
  function advance(dt){

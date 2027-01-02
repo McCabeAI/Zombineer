@@ -39,6 +39,12 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
  // Back to the side, to stand clear or go to another job.
  function away(c){c.trip=null;go(c,space?space.spot(c.bench,c.person):c.bench,'away')}
  const busy=()=>crew.filter(c=>!c.away);
+ // Nothing to do for now. Step back from the work, out of the others' way.
+ function aside(c){
+  c.clear=true;if(!space||busy().length<2)return;
+  const {person:p}=c,far=Math.hypot(p.x,p.z)||1,r=Math.max(far,7),q=space.spot({x:p.x/far*r,z:p.z/far*r,yaw:Math.atan2(-p.x,-p.z)},p);
+  if(gap(q,p)>.6&&gap(q,p)<9&&(space.path?.(p,q)??null))go(c,q,'clear');
+ }
  function staff(n){
   want=Math.max(0,Math.floor(n));
   // Somebody fresh off the pickup, before anybody else.
@@ -51,13 +57,20 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
  // Find a place to put down what they are carrying.
  function deliver(c){
   let to=c.trip?.to??task.place(c.person);
-  const beside=p=>p&&(stand(p,c,.85,1.55)??stand(p,c,1.9,3.3));let q=beside(to);
-  // No way to get at that spot, and it stays that way. Any other part of the
-  // work will do, and after that the ground right here.
-  if(!q&&c.tries>=4||c.lost>1){q=null;
-   const near=(task.spots?.()??[]).filter((p,i)=>i%5===0).sort((a,b)=>gap(a,c.person)-gap(b,c.person)).slice(0,40);
-   if(c.lost<4)for(const p of near){q=beside(p);if(q){to=p;break}}
-   if(!q){q={x:c.person.x,z:c.person.z,yaw:c.person.yaw};to={x:q.x+1.1*Math.sin(q.yaw??0),z:q.z+1.1*Math.cos(q.yaw??0)}}
+  const by=p=>stand(p,c,.85,1.55)??stand(p,c,1.9,3.3);
+  let q=c.lost>1?null:to&&by(to);
+  // Nobody can get near that spot. Try the others, and after a while put it
+  // down right here rather than stand about with it.
+  if(!q){
+   to=null;
+   if(c.lost>1){const near=(task.spots?.()??[]).filter((p,i)=>i%5===0).sort((a,b)=>gap(a,c.person)-gap(b,c.person)).slice(0,40);if(c.lost<4)to=near.find(p=>(q=by(p)))??null}
+   else to=task.place(c.person,p=>!!(q=by(p)))??null;
+   if(!to)q=null;
+  }
+  if(!q&&(c.tries>=4||c.lost>3)&&task.spill){
+   const {person:p}=c;to={x:p.x+.9*Math.sin(p.yaw),z:p.z+.9*Math.cos(p.yaw)};q={x:p.x,z:p.z,yaw:p.yaw};
+   if(Math.hypot(to.x,to.z)<inner)return false;
+   task.spill();c.trip={...c.trip,to,spoil:true};c.at=q;c.phase='drop';c.time=0;return true;
   }
   if(!q)return false;
   c.trip={...c.trip,to};go(c,q,'carry');return true;
@@ -67,15 +80,15 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
   const taken=others(c).map(o=>o.trip?.from).filter(Boolean);
   const trip=task.next(c.person,p=>taken.some(q=>gap(p,q)<.45),p=>stand(p,c)??stand(p,c,1.5,1.9),p=>others(c).some(o=>o.trip?.to&&gap(o.trip.to,p)<ELBOW));
   if(!trip)return false;
-  c.trip=trip;go(c,trip.at,'go');return true;
+  c.trip=trip;c.clear=false;c.spare=0;go(c,trip.at,'go');return true;
  }
  function step(c,dt){
   const {person:p,walk}=c;c.time+=dt;
-  if(c.phase==='idle'){p.variant=0;if(c.time>c.tries*.3){c.time=0;c.tries=begin(c)===false?Math.min(4,c.tries+1):0}return}
+  if(c.phase==='idle'){p.variant=0;c.spare=(c.spare??0)+dt;if(c.time>c.tries*.3){c.time=0;c.tries=begin(c)===false?Math.min(4,c.tries+1):0;if(c.phase==='idle'&&c.spare>6&&!c.clear)aside(c)}return}
   if(c.phase==='loaded'){p.variant=32;if(c.time>c.tries*.3){c.time=0;c.tries=deliver(c)?0:Math.min(4,c.tries+1)}return}
   if(c.phase==='off'){p.variant=0;return}
-  if(c.phase==='go'||c.phase==='carry'||c.phase==='away'){
-   if(c.away&&c.phase==='go')return away(c);
+  if(c.phase==='go'||c.phase==='carry'||c.phase==='away'||c.phase==='clear'){
+   if(c.away&&(c.phase==='go'||c.phase==='clear'))return away(c);
    const was={x:p.x,z:p.z};walk.advance(dt);if(c.load)p.variant=32+Math.round(p.variant/2);
    if(gap(was,p)>.001)still=0;
    if(walk.walking){
@@ -84,6 +97,7 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
     return;
    }
    if(c.phase==='away'){c.phase='off';return}
+   if(c.phase==='clear'){c.phase='idle';c.time=0;return}
    const aim=c.phase==='go'?c.trip.from:c.trip.to;
    // Nudged aside on the way, and now too far off to reach.
    if(gap(aim,p)>(c.phase==='go'?1.95:3.7)){c.lost=(c.lost??0)+1;c.phase=c.load?'loaded':'idle';c.time=0;c.tries=1;return}

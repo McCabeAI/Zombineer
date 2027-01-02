@@ -136,6 +136,7 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  }
  // People with shovels spread out over the marks, each to the nearest spot
  // nobody else is at.
+ let spilt=0;
  if(manual)diggers=createDiggers(soil,{hands:bare,inner:soil.inner&&3.12,space,saved:saved?.people??about},{
   next(at,taken,stand){
    if(state.stopped||!recheck())return null;
@@ -152,9 +153,11 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
    if(tried.length&&diggers.held>90&&!diggers.load){state.note="Nobody can reach the last of it.";state.done=true}
    return null;
   },
-  place:()=>landingPoint(soil,plan)??plan.to,
+  // `ok` asks for a spot somebody can get at, or nothing.
+  place(at,ok){const to=landingPoint(soil,plan)??plan.to;return !ok||ok(to)?to:null},
+  spill(){if(++spilt>5){state.stopped=true;state.note='Nobody can reach the last of it.'}},
   take(trip,most){from=trip.from;return take(most)},
-  drop(trip,kg){soil.dump(trip.to.x,trip.to.z,kg)},
+  drop(trip,kg){if(!trip.spoil)spilt=0;soil.dump(trip.to.x,trip.to.z,kg)},
   done(kg){moved+=kg}});
  function next(){
   state.waiting=false;

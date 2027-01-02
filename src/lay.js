@@ -23,6 +23,8 @@ const covers=(s,x,z)=>Math.abs(x-s.x)<=HALF*NODE&&Math.abs(z-s.z)<=HALF*NODE;
 const none=[0,0],pair=[0,0];
 export function nodeIn(world,i,j){
  for(const s of live){
+  // Still being read from the save.
+  if(s.site?.loaded===false)continue;
   const u=i-nodeAt(s.x)+HALF,v=j-nodeAt(s.z)+HALF;
   if(u>=0&&v>=0&&u<SIZE&&v<SIZE){const n=u+v*SIZE;pair[0]=s.soil.layers.cut[n];pair[1]=s.soil.layers.fill[n];return pair}
  }

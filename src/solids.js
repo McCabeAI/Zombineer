@@ -98,7 +98,8 @@ export function excavator(parts,site){
 // What the map put there: parked vehicles, rocks, trunks and buildings.
 export const standing={tree:[.48,9],pine:[.48,9],fir:[.48,9],rock:[1,1.2],granite:[1.9,2.5],ore:[2.4,2],peak:[8,9],mine:[9,6]};
 const near=new Map();
-export function scenery(site,reach=62){
+// With `by`, only what could touch somebody standing there.
+export function scenery(site,reach=62,by=null){
  const key=site.x+','+site.z+','+reach;let all=near.get(key);
  if(!all){
   all=[];
@@ -113,7 +114,8 @@ export function scenery(site,reach=62){
    for(const p of regionChunk(i,j))add(p,true);
   near.set(key,all);
  }
- return [...all.filter(s=>!s.wild||!simulatedWild(s.of,site)),...site.water&&!site.open?fixtures:[]];
+ const here=by?s=>hypot(s.x-by.x,s.z-by.z)<(s.r??5)+1:()=>true;
+ return [...all.filter(s=>here(s)&&(!s.wild||!simulatedWild(s.of,site))),...site.water&&!site.open?by?fixtures.filter(here):fixtures:[]];
 }
 
 // Could the excavator put its bucket down here with the arm clear of these?
@@ -145,7 +147,17 @@ export function freeSpot(shape,want,others,{far=14,step=.5,ok=()=>true}={}){
 // `solid` says where anything else stands that was never listed one by one.
 export function walkPath(from,to,others,solid=()=>false,{cell:CELL=.4,pad=.06}={}){
  const list=others.filter(s=>s.lo<1.7&&hypot(s.x-from.x,s.z-from.z)<hypot(to.x-from.x,to.z-from.z)+30),open=new Map();
- const clear=(x,z)=>!solid(x,z)&&!list.some(s=>depth({x,z,r:PERSON+pad,lo:0,hi:1.75},s)>0);
+ // Sorted into squares, so that each step only asks about what is close.
+ const SQ=2,squares=new Map(),sq=v=>floor(v/SQ);
+ for(const s of list){
+  const r=(s.r??hypot(s.w,s.d))+PERSON+pad;
+  for(let i=sq(s.x-r);i<=sq(s.x+r);i++)for(let j=sq(s.z-r);j<=sq(s.z+r);j++){const k=i*8192+j,l=squares.get(k);l?l.push(s):squares.set(k,[s])}
+ }
+ const clear=(x,z)=>{
+  const l=squares.get(sq(x)*8192+sq(z));
+  if(l){const me={x,z,r:PERSON+pad,lo:0,hi:1.75};for(const s of l)if(depth(me,s)>0)return false}
+  return !solid(x,z);
+ };
  const sight=(a,b)=>{const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.15);for(let i=1;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true};
  if(!clear(to.x,to.z))return null;
  if(sight(from,to))return [to];

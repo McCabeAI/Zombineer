@@ -62,7 +62,7 @@ export function createWorksite(opening=openStorage(),place=null){
  // Everything solid here that can move or be moved, at this moment. Rocks,
  // trees and parked vehicles are in scenery().
  function movers(){
-  const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
+  let n=0;const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
   if(k!==stillKey){stillKey=k;still=armAt(a)}
   const h=heapAt(heap.kg),list=[...rigged&&!site.away?still:[],...home?[...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)]:[]];
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
@@ -73,6 +73,8 @@ export function createWorksite(opening=openStorage(),place=null){
   for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   diggers().forEach((p,i)=>list.push(...person(p,'loader'+i)));
   if(!home&&actors.folk)list.push(...folk(actors.folk.now));
+  // Another crew at the next dig, or on its way home from it.
+  if(!home)for(const o of actors.digs)if(o!==site&&Math.hypot(o.x-x,o.z-z)<45)for(const p of o.parts)if(p.type==='driver'&&Math.hypot(p.x-x,p.z-z)<40){const u=p.x-x,v=p.z-z;list.push(...person({x:u,z:v,lift:soil.height(u,v)},'crew '+o.x+','+o.z+(n++)))}
   const p=actors.person;if(p&&actors.dig===site)list.push(...person({x:p.x-x,z:p.z-z,lift:p.lift},'player'));
   return list;
  }
@@ -91,7 +93,7 @@ export function createWorksite(opening=openStorage(),place=null){
   free(now,next){
    // Give way to somebody about to come by, but never dither in their path.
    const soon=next[0].who&&!home&&actors.folk?folk(actors.folk.soon):[];
-   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site).filter(s=>Math.hypot(s.x-me.x,s.z-me.z)<(s.r??5)+1)]:all,.15),d=clash(next,others)?.depth??0;
+   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site,62,me)]:all,.15),d=clash(next,others)?.depth??0;
    if(me.who&&wall(me)&&!wall(now[0]))return false;
    return d<=.02||d<=(clash(now,others)?.depth??0)+1e-9;
   },
@@ -107,7 +109,7 @@ export function createWorksite(opening=openStorage(),place=null){
   },
   step(p,q){return space.free(person(p,p),person(q,p))},
   // Would a person fit here, leaving other people out of it?
-  stands:p=>dry(p)&&!wall(p)&&!clash(person({...p,lift:0},'someone'),scenery(site).filter(s=>Math.hypot(s.x-p.x,s.z-p.z)<(s.r??5)+1),.01)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
+  stands:p=>dry(p)&&!wall(p)&&!clash(person({...p,lift:0},'someone'),scenery(site,62,p),.01)&&!clash(person({...p,lift:0},'someone'),give(overhead(things()),.15),.01),
   crew(people,from,to,loaded){
    const others=give(overhead(movers().filter(s=>!people.includes(s.of))),.15),was=clash(people.flatMap(p=>person(p)),others)?.depth??0;
    for(const p of people)p.pose(to,loaded);
@@ -125,7 +127,7 @@ export function createWorksite(opening=openStorage(),place=null){
   path(a,b){
    const solid=walls&&((u,v)=>wall({x:u,z:v})||!dry({x:u,z:v})),by=(k,r)=>[...give(overhead(movers().filter(s=>s.of!==a)),k),...scenery(site).map(s=>s.r?{...s,r:s.r+r}:s)];
    // With room to spare, or failing that the way a squeeze allows.
-   return walkPath(a,b,by(.17,.15),solid)??(walls?walkPath(a,b,by(.13,-.02),solid,{cell:.2,pad:0}):null);
+   return walkPath(a,b,by(.17,.15),solid)??(walls?walkPath(a,b,by(.155,-.02),solid,{cell:.2,pad:0}):null);
   }};
  const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck,height:natural,...!home&&{gate:()=>place.gate?.()??{x:13,z:13},camp:{x:0,z:0},closed:place.closed}});
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
@@ -171,9 +173,11 @@ export function createWorksite(opening=openStorage(),place=null){
   board(){if(hand&&!hand.away)hand.inside=true;paint()},
   get empty(){return (!hand||hand.away)&&!gang?.people.length&&!yard.people.length&&!yard.phase},
   // Somebody next door has dug on ground that is ours too.
-  reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch()},
+  reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch();written=soil.revision},
   // Save ground a machine has changed, unless a load is in the air.
-  keep(){if(!ridge.job||ridge.job.done)save()},
+  // Not when nothing has moved here: a dig next door may hold dirt it hasn't
+  // written down yet, and would be set back to the last save.
+  keep(){if((!ridge.job||ridge.job.done)&&(soil.revision!==written||world.get(key)))save()},
   settled:()=>world.flush()};
 
  ridge.ready=opening.then(async storage=>{
@@ -247,9 +251,9 @@ export function createWorksite(opening=openStorage(),place=null){
   const left=heap.kg+(leaving?.load??0)+(job?.done&&truck?truck.load:0);
   if(home&&(left!==HEAP_KG||world.get(heapKey)))world.set(heapKey,{kg:left});
   if(job&&home)world.set(armKey,{yaw:arm.yaw,radius:arm.radius,height:arm.height,curl:arm.curl});
-  record(job,plan);ridge.saved?.();
+  record(job,plan);written=soil.revision;ridge.saved?.();
  }
- let step;
+ let step,written=-1;
  function record(job,plan){
   if(!job||job.done){world.remove(key);return}
   const {points,to,kg,depth,radius,graded,crew,ft}=plan;
