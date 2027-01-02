@@ -26,15 +26,27 @@ The speed button cycles through 4×, 12×, 48× and 1× playback. **Pause** hold
 
 The worksite is part of the game. The crew keeps digging while you look around the rest of the map, and the cuts and piles stay after you close and reopen it. They also show on the map at **Region → Mine**. Closing the game pauses the work, and it picks up from the last finished load. **Reset** asks first, then deletes every dig and pile there. Marks you have not started are lost when you leave. Saves live in this browser. Safari can clear them if you don't open the game for about a week.
 
-## Tree crew test
+## Work
 
-Choose **Tree crew**, pick how many logs to bring in, and the card shows how long it will take, how many people and what they will use. Press **Start** and the crew does the rest: they walk to the closest trees they can get a log out of, fell them and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
+Tap **Work** to see everything that needs doing, in the order it matters to you. Drag a job up or down to change its place. New ground work goes on top.
+
+- People without a job take the next job on the list that needs someone. The list decides which jobs get people, and skill decides who goes, so a mechanic ends up on the pickup. Once every job has what it asks for, spare people all help.
+- A job nobody is free for stays on the list and waits. It never pulls anybody off other work.
+- **+** sends one more person and **−** sends one away. If nobody is free, **+** takes somebody from the lowest job that can spare one, and the list shows who left which job. **Undo** puts it back. A job with no one left comes off the list, and can be added again from the bottom.
+- Jobs that keep a store full, like wood, have levels: three people at 20% full, one at 80%. Tap the job to change them. A full store lets everyone go until it drops to the high level.
+- People finish the log or bucket in hand before they switch.
+
+`src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
+
+## Cutting wood
+
+People on the wood job walk to the closest trees they can get a log out of, fell them and bring the logs back to the rack at Camp. A log counts only once it is at Camp.
 
 Nobody sets off until the whole of what they are about to do is clear of everyone else, falling trees, the pickup, trunks and the stacks. They go around, or wait. `tests/crew-solid-check.js` reads what is drawn through whole jobs and fails if any two solid things share a space. The trees they may cut are listed in `src/crew-trees.js`, which a test compares with `choose()` in `src/tree-crew.js`.
 
-The crew always uses the quickest way it has the tools for, travel included (`src/crew-choice.js`). Without a truck they carry each log home. With one, a driver backs the pickup up to the woods, they load up to seven logs, and it drives them in while the others cut the next load. A log weighs about 130 pounds from a middling tree and more from a big one (`CARRY` in `src/pace.js`), so carrying one is slow. Trees near the rack still go home by hand, log by log, and those more than about 50 feet off go by pickup. The pickup follows the Eastport route planner and driving motion at safe cruise. Nobody picks workers or vehicles by hand. The **Test** menu stands in for finding and repairing a truck, which is not built yet, and can be changed mid-job.
+The crew always uses the quickest way it has the tools for, travel included (`src/crew-choice.js`). Without a truck they carry each log home. With one, a driver backs the pickup up to the woods, they load up to seven logs, and it drives them in while the others cut the next load. A log weighs about 130 pounds from a middling tree and more from a big one (`CARRY` in `src/pace.js`), so carrying one is slow. Trees near the rack still go home by hand, log by log, and those more than about 50 feet off go by pickup. The pickup follows the Eastport route planner and driving motion at safe cruise. They use the pickup once somebody has mended it.
 
-Go anywhere else on the map and the work carries on. **See crew** takes you back to the woods as they are now. **×** hides the card without stopping the work. Everything is saved in this browser. Work pauses while the game is closed or in the background. **Pause** holds the crew. **Start over** asks once more, then brings every tree back. Load and work rates are placeholders in `PACE` in `src/tree-crew.js`.
+Go anywhere else on the map and the work carries on. **See it**, inside the job, takes you to the people doing it. Everything is saved in this browser. Work pauses while the game is closed or in the background. Load and work rates are placeholders in `PACE` in `src/tree-crew.js`.
 
 Any number of people from 1 to 12 can do the job, and `crew.staff(ids)` changes who they are at any moment. Newcomers come out of the cottage. Anybody called away finishes the tree or log in hand, walks back and is free. With nobody left, the goal, the logs and the truck stay as they are.
 

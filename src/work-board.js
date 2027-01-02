@@ -34,7 +34,7 @@ export function workBoard({view,visit,invalidate}){
   if(id==='fix'&&row)return {line:Math.round(row.done*100)+'% mended'};
   if(id!=='ground'||!ridge.job)return {};
   const {job,plan}=ridge,left=ridge.minutesLeft,name=shaping(plan),crewOf=plan.crew;
-  return {name,line:row?.people.some(p=>!p.coming)&&left!==undefined?spell(left).replace(/^./,c=>c.toUpperCase())+' left':Math.floor(100*Math.min(1,job.moved/plan.kg))+'% done',
+  return {name,line:row?.people.some(p=>!p.coming)&&left!==undefined?spell(left).replace(/^./,c=>c.toUpperCase())+' left':Math.floor(100*Math.min(.99,job.progress??job.moved/plan.kg))+'% done',
    done:Math.min(1,job.moved/plan.kg),detail:crewOf.tools?.length?['Tools: '+crewOf.tools.join(', ')]:[]};
  }
  function show(id){
