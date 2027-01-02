@@ -100,3 +100,13 @@ test('a second cut under a pile finishes after loose soil slides back into the m
  for(const {x,z} of dig.points)close(soil.depth(x,z),.3048);
  close(soil.looseKg,soil.dugKg);
 });
+test('a crew that cannot reach the last of the marks says so and stops',()=>{
+ for(const [name,make,start] of [['dig',(soil,cells)=>planDig(soil,cells,2,null,'shovels'),startDig]]){
+  const soil=createSoil(undefined,{inner:0}),cells=new Map();paint(cells,{x:0,z:-4},{x:0,z:4},soil.step,false,-.6,undefined,0);
+  const plan=make(soil,cells);assert(plan.crew,plan.error);
+  // Nobody can stand on the far side of this line.
+  const ok=p=>p.z<1,space={stands:ok,spot:p=>p,path:(a,b)=>[b],step:(a,b)=>ok(b)||!ok(a)};
+  const job=start(soil,plan,null,null,space);let t=0;for(;t<4000&&!job.done;t+=.1)job.advance(.1);
+  assert(job.done,name+' never ends');assert.equal(job.note,'The rest is out of reach');assert(soil.depth(0,-3)>.5);assert(soil.depth(0,4)<.2);
+ }
+});

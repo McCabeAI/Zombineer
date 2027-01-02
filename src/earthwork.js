@@ -89,6 +89,8 @@ export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
  return {...plan,to,crew:assignment(kg,haul,tools)};
 }
 
+// Seconds without anyone finding a load before the crew calls it done.
+export const QUIET=75;
 // A crew finishes nearby nodes together. Never teleport a scoop from a
 // disconnected mark or remove soil outside the painted columns.
 export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
@@ -97,7 +99,7 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  // A resumed job skips finished columns. Its last check catches any slides.
  const remaining=new Set(saved?plan.points.filter(p=>soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05):plan.points);
  const bare=plan.crew.name==='Hands',limit=manual?(bare?BARE:SHOVEL).load:BUCKET_KG,reach=manual?.7:1.28;
- let passes=saved?.passes??0;
+ let passes=saved?.passes??0,quiet=0;
  let moved=saved?.moved??0,from,to,load=0,last=plan.points[0];
  const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get packers(){return diggers},get moved(){return moved},get passes(){return passes}};
  let diggers=null;
@@ -181,6 +183,9 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
   if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true}
   if(manual){
    diggers.advance(dt);state.held=diggers.held;
+   // Water or a fresh edge can leave the last of it where nobody can stand.
+   quiet=soil.inner||diggers.load||!diggers.count?0:quiet+dt;
+   if(quiet>QUIET&&!state.stopped){state.note='The rest is out of reach';state.done=true}
    if(state.stopped&&!diggers.load)state.done=true;
    if(state.done)diggers.leave();
    return;

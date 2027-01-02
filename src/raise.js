@@ -1,5 +1,5 @@
 import {BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
-import {assignment,beside,clearBearing} from './earthwork.js';
+import {assignment,beside,clearBearing,QUIET} from './earthwork.js';
 import {createDiggers,SHOVEL,BARE} from './diggers.js';
 import {excavation} from './excavation.js';
 import {landingPoint,planBank} from './bank.js';
@@ -477,7 +477,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
  }
  const machine=state.machine=excavation(soil,take,drop,null,space,!!plan.steep&&!manual&&(()=>!spoiling));
  const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan,plan.source.pits));
- let started=!folds;
+ let started=!folds,quiet=0;
  const end=note=>{state.done=true;state.note=note??''};
  // What the truck still has to bring.
  if(truck)truck.wanted=()=>missing(soil,plan)*1.05-holds(soil,plan.source)-truck.load;
@@ -537,6 +537,8 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;if(!manual)return next()}
   if(manual){
    diggers.advance(dt);state.held=diggers.held;
+   quiet=soil.inner||diggers.load||!diggers.count?0:quiet+dt;
+   if(quiet>QUIET&&!state.stopped&&!state.done)end('The rest is out of reach');
    if(state.stopped&&!diggers.load)end();
    if(state.done)diggers.leave();
    return;
