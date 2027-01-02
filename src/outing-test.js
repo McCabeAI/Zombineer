@@ -91,6 +91,11 @@ export function outingTest({view,camera,invalidate,screen}){
   return active||actors.outing.length>0;
  }
  function tap(u,v){const {cam,w,h}=view();if(cam.zoom<.4)return false;send(worldAt(cam,u,v,w,h));return true}
+ function covered(p){
+  const {land}=out;if(!p||!land)return false;
+  let n=0;for(let d=1;d<12;d+=.5){const k=land.at(p.x,p.z+d);if(k>=0&&(land.wall[k]||land.shade[k]))n++}
+  return n>5;
+ }
  function draw(g,dims,ring,pin){
   const s=dims.cam.zoom,{plan,phase}=out;
   if(plan&&phase!=='idle'&&s>3){
@@ -104,7 +109,8 @@ export function outingTest({view,camera,invalidate,screen}){
    }
   }
   const job=out.thinking||!out.job||out.error?wanted:out.job;
-  if(job&&phase!=='working')pin(job,'#ffcf4c','flag',0);
+  // Behind a building or under trees, mark where they are.
+  if(job&&(phase!=='working'||covered(out.truck)))pin(job,'#ffcf4c','flag',0);
  }
  function bound(cam,w,h){return {x:clamp(cam.x,extent.west,extent.east),z:clamp(cam.z,extent.north,extent.south),zoom:clamp(cam.zoom,min(w/130000,h/100000),max(62,w/11))}}
  return {open,reset:open,clear,tick,tap,draw,bound,bounds,out,detach(){following=false}};

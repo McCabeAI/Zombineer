@@ -17,7 +17,7 @@ export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.ya
 // The tightest turn the truck makes, and how fast it goes off the road and
 // backwards, in metres and metres a second. The same as the tree crew's.
 export const TURN=5,ROUGH=2.1,BACK=2.1;
-const GAP=.16,PERSON=.48,SHIFT=3;
+const GAP=.16,TIGHT=.12,LONG=25000,PERSON=.48,SHIFT=3;
 
 // A vehicle as a row of circles, so one look at the room map checks each.
 function body(type){
@@ -29,6 +29,18 @@ const fits=(land,b,p,gap=b.gap??GAP)=>{
  for(const f of b.spots){const k=land.at(p.x+f*s,p.z+f*c);if(k<0||land.room[k]<b.r+gap+.05)return false}
  return true;
 };
+// In a tight place, the whole drive is looked at again corner by corner.
+const square=(land,b,p)=>{
+ const s=sin(p.yaw),c=cos(p.yaw),w=b.w+.03,d=b.d+.03;
+ for(let i=0;i<=24;i++)for(const [u,v] of [[w,-d+i*d/12],[-w,-d+i*d/12],[-w+i*w/12,d],[-w+i*w/12,-d]]){const k=land.at(p.x+u*c+v*s,p.z-u*s+v*c);if(k<0||land.bar[k])return false}
+ return true;
+};
+const clean=(land,b,runs)=>runs.every(({line})=>line.every((p,i)=>{
+ if(!i)return square(land,b,p);
+ const q=line[i-1],n=ceil(hypot(p.x-q.x,p.z-q.z)/.12);
+ for(let j=1;j<=n;j++)if(!square(land,b,{x:q.x+(p.x-q.x)*j/n,z:q.z+(p.z-q.z)*j/n,yaw:q.yaw+turnBy(p.yaw-q.yaw)*j/n}))return false;
+ return true;
+}));
 
 // Cheapest seconds from some cells to every other. step is in cells of the map.
 function spread(land,step,from,price){
@@ -212,8 +224,10 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
  const ring=[];for(let u=-job.r-1;u<=job.r+1;u+=.5)for(let v=-job.r-1;v<=job.r+1;v+=.5)if(hypot(u,v)<=job.r+1)ring.push({x:job.x+u,z:job.z+v});
  const feet=spread(land,2,ring,k=>land.berth[k]>=PERSON-.06?1/WALK:Infinity);
  const spots=[];yield;
- // By road if there is one, then across country, then squeezing through.
- for(const [roadless,gap] of [[false,GAP],[true,GAP],[false,.02]]){
+ // By road if there is one, then across country, then squeezing through. Only
+ // when all of that fails, think much longer.
+ for(const [roadless,gap,long] of [[false,GAP],[true,GAP],[false,TIGHT],[false,TIGHT,1],[true,TIGHT,1]]){
+  const many=long?200:tries,total=long?LONG:5000,most=long?12000:3000;
   b.gap=gap;
   const gates=gatesOf(land,b,home,roadless);if(!gates.length)continue;
   const doorsIn=start?[{...start,cost:0}]:gates;
@@ -236,15 +250,16 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
   spots.sort((p,q)=>p.cost-q.cost);
   let pick=null,tried=0;const spent={n:0};const near=[];
   for(const s of spots){
-   if(pick&&s.cost>=pick.cost||tried>=tries||spent.n>5000)break;
+   if(pick&&s.cost>=pick.cost||tried>=many||spent.n>total)break;
    if(pick&&s.cost+s.least>=pick.cost)continue;
    // Its neighbours do much the same, so look further apart.
    if(near.some(q=>hypot(q.x-s.x,q.z-s.z)<(pick?2.2:1.2)&&abs(turnBy(q.yaw-s.yaw))<.3))continue;
    near.push(s);tried++;
    yield;
-   const room=(pick?.cost??Infinity)-s.cost,away=yield* route(land,b,wheels,gates,s,false,(room-s.least/2)/1.2,3000,spent);if(!away)continue;
+   const room=(pick?.cost??Infinity)-s.cost,away=yield* route(land,b,wheels,gates,s,false,(room-s.least/2)/1.2,most,spent);if(!away)continue;
    yield;
-   const into=yield* route(land,b,near0,doorsIn,s,true,room-away.seconds*1.2,3000,spent);if(!into)continue;
+   const into=yield* route(land,b,near0,doorsIn,s,true,room-away.seconds*1.2,most,spent);if(!into)continue;
+   if(gap<GAP&&!(clean(land,b,into.runs)&&clean(land,b,away.runs)))continue;
    pick=best([pick,{...s,into,away,cost:s.cost+into.seconds+away.seconds*1.2}]);
   }
   if(pick){
