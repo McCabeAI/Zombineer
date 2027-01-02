@@ -40,7 +40,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  const full=id=>!!jobs[id].store&&entry(id).band===3;
  // Nothing left to cut, or already mended.
  const spent=id=>id==='wood'&&!camp.most&&!camp.held;
- const need=id=>{const j=entry(id);return full(id)||spent(id)?0:jobs[id].store?j.levels.people[j.band]:1};
+ const need=id=>{const j=entry(id);return full(id)||spent(id)?0:jobs[id].store?j.levels.people[j.band]:id==='ground'?clamp((ridge.job?.plan??ridge.plan)?.crew?.fewest??1,1,jobs.ground.room):1};
  const live=()=>state.order.filter(id=>entry(id).on&&need(id)>0);
  const useful=()=>{const c=(ridge.job?.plan??ridge.plan)?.crew;return clamp(c?.most??c?.workers??1,1,jobs.ground.room)};
  const ask=id=>{
@@ -58,7 +58,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  };
  const folk=()=>state.people.map(p=>({...who(p.id),...p,far:Object.fromEntries(Object.keys(jobs).map(id=>[id,far(p,id)]))}));
  // A one-off job close to the end is left to whoever is finishing it.
- const nearly=id=>(id==='fix'?state.fixed/rates.repair:id==='ground'?ridge.job?.progress??(ridge.job?.moved??0)/(ridge.job?.plan?.kg??Infinity):0)>=.8;
+ const nearly=id=>(id==='fix'?state.fixed/rates.repair:id==='ground'?ridge.job?.progress??(ridge.job?.moved??0)/(ridge.plan?.kg??Infinity):0)>=.8;
  const on=id=>state.people.filter(p=>p.job===id);
 
  function sound(s){

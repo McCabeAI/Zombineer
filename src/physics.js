@@ -49,9 +49,15 @@ export function createPhysics(){
   const b=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q)
    .setCcdEnabled(true).setAngularDamping(.12)
    .setAdditionalMassProperties(mass,centre,inertia,{x:0,y:0,z:0,w:1}));
-  for(const {points,above} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
-   .setDensity(0).setFriction(.35).setCollisionGroups(above?ABOVE:SOLID),b);
+  for(const {points,above,slick} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
+   .setDensity(0).setFriction(slick?0:.35).setFrictionCombineRule(slick?R.CoefficientCombineRule.Min:R.CoefficientCombineRule.Average).setCollisionGroups(above?ABOVE:SOLID),b);
   return b;
  }
- return {setGround,box,visit,apron,body,step:()=>world.step(),free:()=>world.free()};
+ // Is the ground itself, and not a wheel or a shoe, against this body?
+ const touching=b=>{
+  let hit=false;
+  for(let i=0;field&&!hit&&i<b.numColliders();i++)world.contactPair(b.collider(i),field,m=>{hit||=m.numContacts()>0});
+  return hit;
+ };
+ return {setGround,box,visit,apron,body,touching,step:()=>world.step(),free:()=>world.free()};
 }

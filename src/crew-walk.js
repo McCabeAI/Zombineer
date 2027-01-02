@@ -29,9 +29,10 @@ export function createHand(soil,from=standby,space=null,who=null){
    if(!to){person.variant=0;return}
    while(path.length>1&&Math.hypot(path[0].x-person.x,path[0].z-person.z)<=Math.max(.12,pace*dt))path.shift();
    const next=path[0],dx=next.x-person.x,dz=next.z-person.z,far=Math.hypot(dx,dz),d=Math.min(far,pace*dt);
-   if(far<=pace*dt&&path.length<2){Object.assign(person,{x:to.x,z:to.z,variant:0});if(after!==undefined)person.yaw=after;to=null}
+   const there=far<=pace*dt&&path.length<2;
+   if(there&&(!space||space.step(person,{...person,x:to.x,z:to.z}))){Object.assign(person,{x:to.x,z:to.z,variant:0});if(after!==undefined)person.yaw=after;to=null}
    else{
-    const yaw=steer(Math.atan2(dx,dz),far);spent+=dt;
+    const yaw=there?Math.atan2(dx,dz):steer(Math.atan2(dx,dz),far);spent+=dt;
     const q={...person,x:person.x+Math.sin(yaw)*d,z:person.z+Math.cos(yaw)*d};
     if(space&&!space.step(person,q)){
      // Something has moved into the way. Wait a moment, then look again.

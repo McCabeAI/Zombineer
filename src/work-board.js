@@ -54,7 +54,8 @@ export function workBoard({view,visit,invalidate}){
   if(!town)return false;
   town.advance(dt);screen.draw();
   // Who is on the way to the worksite, for the terrain editor.
-  ridge.sent=ridge.job&&!ridge.present?town.view().list.find(r=>r.id==='ground')?.people[0]?.name??'':'';
+  const here=ridge.job&&!ridge.present?town.view().list.find(r=>r.id==='ground')?.people??[]:[],short=(ridge.plan?.crew.fewest??1)-here.length,coming=here.find(p=>p.coming);
+  ridge.sent=coming?coming.name+' is on the way':here.length&&short>0?'Waiting for '+short+' more '+(short>1?'people':'person'):'';
   if(seen!==crew.changes){
    seen=crew.changes;actors.standing=standing(crew);
    if(near(1.2,GROUND.reach+60))invalidate();

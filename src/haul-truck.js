@@ -109,7 +109,7 @@ export function createHaul(soil,plan,heap,saved=null,space=null){
  let phase=saved?.phase??'home',time=saved?.time??0,load=saved?.load??0,over=false,turns=0,held=0;
  const seconds={load:14,tip:3.2,drop:3.2};
  const go=p=>{phase=p;time=0;turns++};
- const haul={wanted:()=>0,get phase(){return phase},get load(){return load},get turns(){return turns},
+ const haul={wanted:()=>0,shovels:4,get phase(){return phase},get load(){return load},get turns(){return turns},
   get save(){return {phase,time,load}},get home(){return phase==='home'},
   // Can another bucket go in?
   more:()=>heap.kg>1,
@@ -133,7 +133,7 @@ export function createHaul(soil,plan,heap,saved=null,space=null){
    if(mode==='out')return go('there');
    if(heap.kg>1&&haul.wanted()>0)go('load');
   }else if(phase==='load'){
-   const kg=min(heap.kg,TRUCK_KG-load,dt/seconds.load*TRUCK_KG);heap.kg-=kg;load+=kg;
+   const kg=min(heap.kg,TRUCK_KG-load,dt/seconds.load*TRUCK_KG*haul.shovels/4);heap.kg-=kg;load+=kg;
    if(load>=TRUCK_KG-1||heap.kg<=1||over)go('there');
   }else if(phase==='there'){if(time>=there.seconds)go('wait')}
   else if(phase==='wait'){
@@ -152,10 +152,10 @@ export function createHaul(soil,plan,heap,saved=null,space=null){
  return haul;
 }
 export const parked=()=>home;
-// Two pairs of people with shovels fill the truck from the heap.
-export function loaders(clock,kg=HEAP_KG){
+// Up to four people with shovels fill the truck from the heap.
+export function loaders(clock,kg=HEAP_KG,n=4){
  const pile=heapAt(kg);
- return [[-2.3,1],[2.3,-1],[-2.1,1],[2.1,-1]].map(([s,side],i)=>{
+ return [[-2.3,1],[2.3,-1],[-2.1,1],[2.1,-1]].slice(0,n).map(([s,side],i)=>{
   // At the edge of the heap, clear of the truck.
   const d=i<2?pile.r+.5:0,p=d?{x:pile.x+s,z:pile.z-Math.sqrt(max(0,d*d-s*s))}:{x:pile.x+s,z:home.z+2.4};if(d)p.z=min(p.z,13.4);
   const t=(clock*.8+i*.27)%1;

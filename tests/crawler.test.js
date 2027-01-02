@@ -54,9 +54,19 @@ test('ground dug away beneath a parked machine drops it',()=>{
  assert(Math.abs(c.pose.lift+1)<.1);assert(!c.moving);c.free();
 });
 
-test('hanging one track over a deep drop rolls it over and it stays over',()=>{
- const c=make(x=>x>0&&x<4?-2.1:0,flat,{x:0,z:0,yaw:0});run(c,8);
+const drop=d=>(x,z)=>x>0&&x<4?-d:0,astride=x=>({x,y:.76,z:0,q:{x:0,y:0,z:0,w:1}});
+test('with its middle past the edge of a deep drop it rolls over and stays over',()=>{
+ const c=make(drop(3),flat,astride(.25));run(c,10);
  assert(c.pose.tipped);c.order(ahead);run(c,3);assert(c.pose.tipped&&!c.goal);c.free();
+});
+
+// It used to sit on its belly here with no way to move, whatever was tapped.
+test('with one track over an edge it can still drive on, back up and turn away',()=>{
+ for(const [x,d] of [[-.1,.9],[-.4,1.5],[-.7,2.1]])for(const go of [c=>c.order({x:x-.3,z:7}),c=>c.backup(),c=>c.order({x:-8,z:3})]){
+  const c=make(drop(d),flat,astride(x));run(c,2);assert(c.pose.tilt>.15,'leans '+c.pose.tilt);
+  const from={...c.pose};go(c);run(c,8);
+  const far=Math.hypot(c.pose.x-from.x,c.pose.z-from.z);assert(far>3,x+' moved only '+far);c.free();
+ }
 });
 
 test('the same order gives the same result at 30, 60 and 120 frames',()=>{
