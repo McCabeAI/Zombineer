@@ -528,6 +528,9 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    }
    // They stand by at Camp, where it parks.
    if(!tries&&w.step!=='aside'&&dist(w.at,stops.camp)>14&&go(w,'aside',[...slots.rest].sort((a,b)=>dist(a,stops.camp)-dist(b,stops.camp)),false,false)){w.want='leave';return true}
+   // Out from under the feet of whoever is unloading.
+   const beds=slots.bed.camp,close=p=>beds.some(q=>dist(p,q)<3);
+   if(tries%8===3&&truck.at==='camp'&&truck.load&&close(w.at)&&go(w,'aside',[...slots.rest].filter(p=>!close(p)).sort((a,b)=>dist(a,w.at)-dist(b,w.at)),false,false)){w.want='leave';return true}
    enter(w,'wait',LOOK,{want:'leave',tries:tries+1});return true;
   }
   if(!job.lend&&crew.length&&(lot()||crew.some(o=>o.tree&&o.tree.site!=='camp'))) return false;

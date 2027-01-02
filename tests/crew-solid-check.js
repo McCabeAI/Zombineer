@@ -7,8 +7,9 @@ import {places,campPlaceCount,TILE} from '../src/valley.js';
 import {fleet} from '../src/fleet.js';
 import {regionChunk} from '../src/wilds.js';
 
-// Half sizes of the props near the crew, measured from the models.
-const props={cottage:[2.3,2.3],logs:[1.48,.74],garden:[3.96,2.95],well:[1.2,1.05],cargo:[1.2,.97],tank:[1.64,1.64],mill:[2.41,2.6]};
+// Half sizes of the props near the crew, measured from the models. Log piles and
+// crates on the original plan are placeholders that src/scenery.js never draws.
+const props={cottage:[2.3,2.3],garden:[3.96,2.95],well:[1.2,1.05],tank:[1.64,1.64],mill:[2.41,2.6]};
 const trunks={tree:.48,pine:.48,fir:.48,rock:.9};
 const block=(of,p,[w,d],lo,hi)=>({of,x:p.x,z:p.z,yaw:p.yaw??0,w,d,lo,hi}),fixed=s=>({...s,still:true});
 const land=[];

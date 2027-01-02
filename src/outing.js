@@ -2,7 +2,7 @@
 // place (park.js), everyone gets out where there is room, works, and gets
 // back in when they are sent on. Plain data: nothing here knows the screen.
 import {survey} from './map-solids.js';
-import {seekParking,timed,ahead,bodyOf} from './park.js';
+import {seekParking,seekWayOut,timed,ahead,bodyOf} from './park.js';
 import {seats,hemmed} from './seats.js';
 import {WALK} from './pace.js';
 import {vehicleSizes} from './fleet.js';
@@ -88,9 +88,12 @@ function takeTurns(walks){
 const reasons={
  blocked:p=>waterline(p.x,p.z)<1?'That’s in the water':'Something solid stands right there',
  'cut off':p=>['forest','mountain'].includes(biome(p.x,p.z))?'Too thick for a truck. Somebody has to clear a way first':'No way in for a truck'};
-export function createOuting({people=3,site=()=>({}),busy=()=>false}={}){
+// busy says whether the truck would be too close to anybody at a pose, and
+// others lists who and what that is, as solids to drive around.
+const PATIENCE=5;
+export function createOuting({people=3,site=()=>({}),busy=()=>false,others=()=>[]}={}){
  const who=Array.from({length:people},(_,i)=>i);
- let search=null,left=0;
+ let search=null,detour=null,waited=0;
  const trip={phase:'idle',spot:null,truck:null,job:null,plan:null,error:'',held:false,crew:[],send,tick,recall,parts,get thinking(){return !!search}};
  function* look(job){
   const from=trip.spot&&dist(trip.spot,job)<48?trip.spot:null,extra=site(job);yield;
@@ -102,10 +105,19 @@ export function createOuting({people=3,site=()=>({}),busy=()=>false}={}){
   if(!plan||plan.error)plan=yield* seekParking(land,job,opts);
   if(plan.error)return plan;
   yield;
-  plan.land=land;plan.job=job;plan.route={into:plan.into,away:plan.away};plan.into=timed(land,plan.into);yield;plan.away=timed(land,plan.away);yield;
+  return finish(land,job,plan)??{error:'cut off'};
+ }
+ function finish(land,job,plan){
+  plan.land=land;plan.job=job;plan.route={into:plan.into,away:plan.away};plan.into=timed(land,plan.into);plan.away=timed(land,plan.away);
   const doors=entries(land,plan.spot,who);plan.stands=stands(land,job,plan.spot,doors);plan.doors=doors;
-  if(plan.stands.some(s=>!s)){const s=plan.stands.filter(Boolean);if(!s.length)return {error:'cut off'}}
-  return plan;
+  return plan.stands.some(Boolean)?plan:null;
+ }
+ // Somebody has been in the way for a while, so look for a way round them.
+ function* around(){
+  const from=trip.truck,extra=site(trip.job),land=yield* survey(trip.job,64,{...extra,extra:[...extra.extra??[],...others()]});yield;
+  if(trip.phase==='leaving'){const runs=yield* seekWayOut(land,from);return runs&&{away:timed(land,runs),route:{...trip.plan.route,away:runs}}}
+  const plan=yield* seekParking(land,trip.job,{people,start:from,clear:extra.clear});
+  return plan.error?null:finish(land,trip.job,plan);
  }
  function send(p){trip.error='';trip.aim={r:2,...p};search=look(trip.aim)}
  // Everyone back to the pickup, and away.
@@ -140,12 +152,25 @@ export function createOuting({people=3,site=()=>({}),busy=()=>false}={}){
      break}
    }while(performance.now()<until);
   }
+  if(detour){
+   const until=performance.now()+10;
+   do{
+    const {done,value}=detour.next();
+    if(done){detour=null;waited=value?0:-10;
+     // Only if it still hasn't moved.
+     if(value&&trip.held){
+      if(value.spot){trip.plan=value;trip.spot=value.spot}else trip.plan={...trip.plan,...value};
+      trip.time=0;trip.held=false;
+     }
+     break}
+   }while(performance.now()<until);
+  }
   if(trip.phase==='idle'&&trip.next){start(trip.next);trip.next=null}
   const go=trip.phase==='coming'?trip.plan.into:trip.phase==='leaving'?trip.plan.away:null;
   if(go){
    // Wait for anybody in the way, and never push through.
    const ahead=[.3,.8,1.4,2].map(s=>go.at(trip.time+s));trip.held=ahead.some(busy);
-   if(!trip.held)trip.time+=dt;
+   if(!trip.held){trip.time+=dt;waited=0}else if((waited+=dt)>PATIENCE&&!detour&&!search)detour=around();
    trip.truck=go.at(trip.time);
    if(trip.time>=go.seconds){if(trip.phase==='coming'){trip.truck={...trip.spot};out()}else{trip.phase='idle';trip.truck=trip.spot=null}}
   }else for(const w of trip.crew)if(w.step!=='work')w.time=min(w.total,w.time+dt);else w.time+=dt;
