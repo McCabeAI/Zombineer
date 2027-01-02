@@ -151,7 +151,7 @@ No parking spot is placed by hand. Each spot the pickup fits is priced in second
 
 To check parking from the repository root, run `node tests/parking-check.js 5 1`. The first number is how many places to try of each kind, and the second is the random seed. The check sends a pickup to each place and looks at every moment of every drive. It runs slower than the tests, so run it by hand.
 
-Known limits: the pickup cannot enter woods too thick for a truck. The crew does not plan around other people near Camp, so the truck only waits for them to pass. The tree crew and the trips to Iron Ridge still use their own parking.
+Known limits: the pickup cannot enter woods too thick for a truck or climb the steepest ground, so people walk there. The tree crew and every dig use the same parking. Planning around a second crew and real hill heights are in the whole-map version. Finding a spot has not been timed on a phone.
 
 ## Play offline
 
