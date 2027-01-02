@@ -113,7 +113,9 @@ function start(){
          map.view(cam,w,h);gl.getExtension('WEBGL_lose_context')?.loseContext();
        }
      }else slow=0;
-     const renderTime=performance.now();map.paint(t);cost+=performance.now()-renderTime;previous=now;dirty=false;
+     const renderTime=performance.now();map.paint(t);
+     if(map===detailed)region.ahead(cam,w,h,.99*Math.max(w/315,h/245));
+     cost+=performance.now()-renderTime;previous=now;dirty=false;
      if(debug){
        frames++;const {calls,triangles,chunks}=map.stats();
        if(now-since>950){
