@@ -480,7 +480,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  // A place in the pickup, when it is going and wants one more.
  function rideOffer(w){
   const {truck,pickup}=state.job;
-  if(tripping()||!pickup&&!truck.load&&truck.at==='camp'||truck.at==='camp'&&truck.load||!near(w,truck.at)&&!fetching(w))return null;
+  if(tripping()||claimed()||!pickup&&!truck.load&&truck.at==='camp'||truck.at==='camp'&&truck.load||!near(w,truck.at)&&!fetching(w))return null;
   const out=leaving(w);if(!out)return null;
   const taken=aboard().filter(o=>o!==w).map(o=>o.seat??o.berth),logs=aboardSoon(w),free=freeSeats('pickup',{taken,logs,kg:logs*pace.log})[0];
   return free&&taken.length<going(out)?{seat:free.i,...out,driver:!taken.includes(0)}:null;
@@ -493,14 +493,31 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  // People off to Iron Ridge take the pickup when the wood doesn't need it and
  // it beats walking. The work decides, and then the seconds.
  const tripping=()=>state.job.workers.some(o=>o.task==='out'&&(o.seat!==undefined||o.berth!==undefined));
+ // Seconds until the wood crew has the pickup back at Camp and empty.
+ function due(){
+  const {truck,workers}=state.job,driver=workers.find(o=>o.step==='drive'),each=pace.alone+1;
+  if(driver)return driver.to==='camp'?driver.left+truck.load*each:Infinity;
+  if(truck.at==='camp')return truck.load*each+3;
+  return truck.load>=pace.bed-2?drive('camp',truck.at).seconds+truck.load*each+8:Infinity;
+ }
+ // Somebody bound for Iron Ridge has first call on it.
+ const claimed=()=>state.job.lend&&state.job.truck.at==='camp'&&!state.job.truck.load&&state.job.workers.some(o=>o.task==='out'&&!o.off);
  function hitch(w){
   const {job}=state,{truck}=job,crew=team();
-  if(!job.pickup||job.lent||truck.at!=='camp'||truck.load||job.workers.some(o=>o.step==='drive')||aboard().some(o=>o!==w&&o.task!=='out'))return false;
-  if(crew.length&&(lot()||crew.some(o=>o.tree&&o.tree.site!=='camp'))) return false;
+  if(!job.pickup||job.lent)return false;
+  const busy=truck.at!=='camp'||truck.load||job.workers.some(o=>o.step==='drive')||aboard().some(o=>o!==w&&o.task!=='out');
+  const walking=onFoot(dist(w.at,EDGE)/WALK+TRIP.walk),riding=at=>onFoot(at/WALK)+drive('out','camp').seconds+TRIP.ride+TRIP.enter;
+  // The list puts their job first. So they wait for it when that still beats
+  // walking, and the wood crew leaves it to them.
+  if(busy){
+   const soon=job.lend?due():Infinity;
+   return soon+riding(dist(w.at,stops.camp))<walking&&(wait(w,'leave'),true);
+  }
+  if(!job.lend&&crew.length&&(lot()||crew.some(o=>o.tree&&o.tree.site!=='camp'))) return false;
   const left=job.goal-state.camp-crew.filter(loaded).length;
-  if(crew.length&&left>0&&![null,'camp'].includes(aim(crew,left)))return false;
+  if(!job.lend&&crew.length&&left>0&&![null,'camp'].includes(aim(crew,left)))return false;
   const free=freeSeats('pickup',{taken:aboard().filter(o=>o!==w).map(o=>o.seat??o.berth)})[0];if(!free)return false;
-  const pick=best([{kind:'ride',cost:onFoot(dist(w.at,entry('camp',free.i))/WALK)+drive('out','camp').seconds+TRIP.ride},{kind:'walk',cost:onFoot(dist(w.at,EDGE)/WALK+TRIP.walk)}]);
+  const pick=best([{kind:'ride',cost:riding(dist(w.at,entry('camp',free.i)))},{kind:'walk',cost:walking}]);
   return pick.kind==='ride'&&(climbOn(w,free.i)||(wait(w,'leave'),true));
  }
  // In a seat and bound for Iron Ridge. The driver waits a while for whoever is
@@ -777,7 +794,7 @@ export function treeCrew(world,site=SITE,pace=PACE){
   get people(){return [...state.job.workers.map(w=>({id:w.id,state:w.off?'leaving':w.step==='idle'?'idle':'working'})),...state.job.coming.map(id=>({id,state:'coming'}))]},
   // Seconds until something next changes, for running several jobs in step.
   next(){const {on,workers,coming,look}=state.job;return on?min(Infinity,...workers.filter(w=>w.step!=='idle').map(w=>w.left),...coming.length?[look]:[]):Infinity},
-  has:p=>cut.has(name(p)),giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
+  has:p=>cut.has(name(p)),lend(yes){if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
   // Has somebody begun what they were last asked to do?
   begun:id=>!state.job.workers.find(w=>w.id===id)?.late};
  const at=p=>q=>q?.kind==='logs'&&q.x===p.x&&q.z===p.z;

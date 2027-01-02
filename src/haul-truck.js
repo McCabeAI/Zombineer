@@ -3,6 +3,7 @@ import {journey} from './drive-motion.js';
 import {box} from './districts.js';
 import {TRACK_YAW} from './digger.js';
 import {x as sx,z as sz,site as place,truckHome as home} from './dig-site.js';
+import {kerb} from './ridge-pickup.js';
 import {heapAt,scenery,vehicle} from './solids.js';
 
 // The dump truck that carries dirt between Iron Ridge and the spoil heap
@@ -68,6 +69,8 @@ const corners=(p,k=1)=>[-3.8,-1.9,0,1.9,3.8].flatMap(f=>[-1.35,1.35].map(s=>ahea
 // The excavator, the crew's bulldozer and the truck's own first parking spot.
 function others(dozer){
  const moved=new Map([[place.rig,{x:sx,z:sz,yaw:TRACK_YAW}],[place.truck,{x:bounds.west-60,z:sz,yaw:0}]]);
+ // Where the crew's pickup pulls over.
+ moved.set({type:'pickup'},world(kerb));
  if(dozer)moved.set({type:'bulldozer'},world(dozer));
  return moved;
 }
@@ -77,7 +80,7 @@ function others(dozer){
 export function planHaul(soil,plan,mode,dozer=null){
  const r=mode==='in'?11.4:7.9,keep=mode==='in'?plan.keep+2.3:2,moved=others(dozer),found=[];
  // Machines standing round the dig.
- const busy=[{x:-6.4,z:-12},...dozer?[dozer]:[]],free=(soil,plan,p)=>level(soil,plan,p)&&busy.every(b=>gap(b,p)>5.2);
+ const busy=[{x:-6.4,z:-12},kerb,...dozer?[dozer]:[]],free=(soil,plan,p)=>level(soil,plan,p)&&busy.every(b=>gap(b,p)>(b===kerb?6.4:5.2));
  for(let i=0;i<24;i++){
   const a=i*PI/12,stop={x:r*sin(a),z:r*cos(a),yaw:a},spot={x:(mode==='in'?5.7:r-size.bed)*sin(a),z:(mode==='in'?5.7:r-size.bed)*cos(a)};
   const near=min(...plan.points.map(p=>gap(p,spot)));
@@ -109,7 +112,7 @@ export function createHaul(soil,plan,heap,saved=null,space=null){
  let phase=saved?.phase??'home',time=saved?.time??0,load=saved?.load??0,over=false,turns=0,held=0;
  const seconds={load:14,tip:3.2,drop:3.2};
  const go=p=>{phase=p;time=0;turns++};
- const haul={wanted:()=>0,shovels:4,get phase(){return phase},get load(){return load},get turns(){return turns},
+ const haul={path:[...there.frames,...back.frames],wanted:()=>0,shovels:4,get phase(){return phase},get load(){return load},get turns(){return turns},
   get save(){return {phase,time,load}},get home(){return phase==='home'},
   // Can another bucket go in?
   more:()=>heap.kg>1,

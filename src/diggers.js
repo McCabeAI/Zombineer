@@ -41,6 +41,8 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
  const busy=()=>crew.filter(c=>!c.away);
  function staff(n){
   want=Math.max(0,Math.floor(n));
+  // Somebody fresh off the pickup, before anybody else.
+  for(let q;busy().length<want&&!over&&(q=space?.entry?.());)enter(q);
   for(const c of crew)if(c.away&&busy().length<want&&!over){c.away=false;if(c.phase==='away'||c.phase==='off')c.phase='idle'}
   while(busy().length<want&&!over){const b=bench(crew.length);enter(space?space.spot(b):b)}
   // Whoever has nothing in hand goes first.
@@ -105,6 +107,11 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
   get held(){return still},  get walking(){return crew.some(c=>c.phase==='away')},get leaving(){return over},get gone(){return gone},
   // The work is over. Everyone walks back to the side.
   leave(){over=true;want=0;for(const c of crew){c.away=true;if(!c.load&&c.phase!=='off')away(c)}},
+  // Somebody with nothing in hand leaves for good. Says where they stood.
+  release(any=false){
+   const c=crew.find(c=>(c.away||over)&&!c.load)??(over||any?crew.find(c=>!c.load)??crew[0]:null);if(!c)return null;
+   crew.splice(crew.indexOf(c),1);return c.person;
+  },
   advance(dt){
    clock+=dt;still+=dt;if(over)gone+=dt;
    for(const c of [...crew])step(c,dt);
