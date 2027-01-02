@@ -121,11 +121,19 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined,space):excavation(soil,take,null,null,space);
  const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan));
  let started=!folds;
+ let looked=0,best={left:Infinity,moved:0};
  // The last drop can settle old fill back into a finished column. Recheck
  // the depth and trim it, but never loop on a collapsing slope.
  function recheck(){
-  if(remaining.size&&moved<=plan.kg*1.8+400)return true;
   const busy=diggers?.load>0;
+  // All of it has been moved once, and digging on gets them no further.
+  if(moved>=plan.kg&&!busy&&moved>=looked){
+   looked=moved+300;
+   const left=plan.points.reduce((n,p)=>n+soil.quoteCut(p.x,p.z,p.grade??plan.depth),0);
+   if(left<best.left*.98)best={left,moved};
+   else if(moved-best.moved>Math.max(1500,plan.kg*.06)){state.note='Loose soil slid back into the cut';state.done=true;return false}
+  }
+  if(remaining.size&&moved<=plan.kg*1.8+400)return true;
   // It runs back in as fast as it comes out. Somebody has to call it.
   if(moved>plan.kg*1.8+400){state.note='Loose soil slid back into the cut';state.done=true;return false}
   for(const p of plan.points)if(soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05)remaining.add(p);
