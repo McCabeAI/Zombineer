@@ -39,7 +39,9 @@ export function terrainEditor({view,camera,screen,invalidate}){
  let undo=[],choices=[],seen=false,closing=false;
  const slope=()=>plan?.ramp??(job?.finishing?plan.finish:null);
  // The bulldozer covers a lot of ground, so the camera goes along with it.
- const dozing=()=>phase==='work'&&(!!slope()||!!job?.dozer);
+ // With both machines at work it stays back far enough to show the two.
+ const both=()=>phase==='work'&&!!plan?.single&&!!job?.dozer;
+ const dozing=()=>phase==='work'&&!both()&&(!!slope()||!!job?.dozer);
  // Close enough to watch the blade.
  const near=()=>{const {w,h}=view();return Math.max(10,Math.min(48,w/12.5,(h-(h<=540?175:238))/9))};
  function focus(){
@@ -109,7 +111,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    value('run','Start work');value('clear',cells.size?'Clear':'Reset');
   }else{
    const done=phase==='done',pct=Math.min(.99,job.progress??job.moved/plan.kg);
-   message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':job.tidying?'Tidying up':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
+   message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(both()?'Both machines':job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':job.tidying?'Tidying up':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration(ridge.minutesLeft)+' left'+(ridge.present?'  ·  '+ridge.present+(ridge.present===1?' person':' people'):'');
    bar.value=pct;
@@ -272,27 +274,31 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(phase==='work')ridge.stop();
   else{
    if(!plan.crew||stroke||plan.checking)return;
-   plan.ft??=3;ridge.begin(plan);job=ridge.job;phase='work';effects.reset();if(dozing())focus()
+   plan.ft??=3;ridge.begin(plan,trial);trial=null;job=ridge.job;phase='work';effects.reset();if(dozing())focus()
   }
   dirty=true;update();
  };
  function tick(dt){
   const changed=dirty;dirty=false;
+  // People coming or going can hand the job to another machine.
+  if(phase==='work'&&ridge.job)job=ridge.job;
   // Rehearse the job a little each frame, so the phone never stalls on it.
-  if(phase==='plan'&&plan.checking&&!stroke&&!asking){
+  if(phase==='plan'&&(plan.checking||trial)&&!stroke&&!asking){
+   const showing=!plan.checking;
    trial??=rehearse(site.soil,plan,ridgeDozer.spot??ridge.rig.yard.home,ridge.rig.yard);
    const since=performance.now();
-   while(performance.now()-since<9)if(trial.advance(1)){trial=null;update();break}
+   while(performance.now()-since<(showing?5:9)&&plan.checking===!showing)if(trial.advance(1)){trial=null;break}
+   if(!showing&&!plan.checking)update();
    return true;
   }
   const p=ridgeDozer.pose,marks=!!(plan?.ramp??plan?.finish)&&!!p&&phase!=='plan'&&effects.step(p,dt);
   // The bulldozer is coming in to finish the slope: drift over to watch it.
-  const stage=phase!=='work'?'':dozing()?'bulldozer':job.touching?'excavator':'';
-  if(stage&&stage!==seen&&(stage==='bulldozer'||following))following=closing=true;
+  const stage=phase!=='work'?'':both()?'both':dozing()?'bulldozer':job.touching?'excavator':'';
+  if(stage&&stage!==seen&&(stage!=='excavator'||following))following=closing=true;
   seen=stage;
   if(following&&stage){
    // Close in on the bulldozer, and back out to take in the whole arm.
-   const {cam,w,h}=view(),arm=stage==='excavator',want=arm?Math.max(10,Math.min(48,w/17.4,(h-(h<=540?175:333))/10.4)):near(),q=arm?{x,z}:watch(),short=h<=540,k=1-Math.exp(-dt*1.6),zoom=closing?cam.zoom+(want-cam.zoom)*k:cam.zoom;
+   const {cam,w,h}=view(),arm=stage!=='bulldozer',want=arm?Math.max(10,Math.min(48,w/(stage==='both'?21:17.4),(h-(h<=540?175:333))/10.4)):near(),q=stage==='both'?{x:x+1,z:z+2}:arm?{x,z}:watch(),short=h<=540,k=1-Math.exp(-dt*1.6),zoom=closing?cam.zoom+(want-cam.zoom)*k:cam.zoom;
    if(closing&&Math.abs(want-zoom)<.05)closing=false;
    camera().follow({x:cam.x+(q.x-cam.x)*k,z:cam.z+(q.z+(short?65:42)/(2*cam.zoom*RISE)-cam.z)*k,zoom});
   }

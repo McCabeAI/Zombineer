@@ -38,7 +38,7 @@ export const missing=(soil,plan)=>plan.steep?plan.points.reduce((kg,p)=>kg+Math.
 // Dirt goes up in thin layers, and the machine drives over each one before the
 // next goes on. `plan.lift` is how high the layer being laid comes.
 export const LIFT=.31,layer=top=>top/Math.ceil(top/LIFT-.01);
-const goal=(plan,p)=>Math.min(p.top??plan.level,plan.lift??99);
+export const goal=(plan,p)=>Math.min(p.top??plan.level,plan.lift??99);
 // Loose sides slip, so where they may slope the top is laid a little wide.
 export const drawn=plan=>{
  if(plan.drawn)return plan.drawn;
@@ -155,8 +155,9 @@ export function nextPass(soil,plan,at,site,avoid=[]){
 // A last run over the top with the blade at the finished height takes the high
 // spots off and drops them in the low ones. The blade is level from side to
 // side, so on a slope it only runs straight up or down.
-export function gradePass(soil,plan,at,site,avoid=[]){
- const marks=plan.points.filter(p=>!p.foot).map(p=>({x:p.x,z:p.z,top:p.top??plan.level})),tops=new Map(marks.map(p=>[key(p.x,p.z),p.top])),found=[];
+// With `layer` it spreads what the excavator has just put down instead.
+export function gradePass(soil,plan,at,site,avoid=[],layer=false){
+ const marks=(layer?drawn(plan):plan.points.filter(p=>!p.foot)).map(p=>({x:p.x,z:p.z,top:layer?goal(plan,p):p.top??plan.level})),tops=new Map(marks.map(p=>[key(p.x,p.z),p.top])),found=[];
  const pit=new Map(plan.source.nodes.map(p=>[key(p.x,p.z),p.low]));
  for(let k=0;k<32;k++){
   const yaw=k*Math.PI/16-Math.PI,s=Math.sin(yaw),c=Math.cos(yaw),P=marks.map(p=>({s:p.x*s+p.z*c,l:p.x*c-p.z*s,t:p.top,h:soil.height(p.x,p.z)}));
@@ -164,11 +165,11 @@ export function gradePass(soil,plan,at,site,avoid=[]){
   for(let o=min;o<=max;o+=.4){
    const rows=new Map();let m0=Infinity,last=-Infinity,over=0,tilt=0;
    for(const p of P)if(Math.abs(p.l-o)<1.75){m0=Math.min(m0,p.s);last=Math.max(last,p.s);over+=Math.max(0,p.h-p.t-.05)*area*loose;const r=Math.round(p.s*4),q=rows.get(r);if(q){q[0]=Math.min(q[0],p.t);q[1]=Math.max(q[1],p.t)}else rows.set(r,[p.t,p.t])}
-   if(over<120)continue;
+   if(over<(layer?500:120))continue;
    for(const [a,b] of rows.values())tilt+=b-a;if(tilt/rows.size>.12)continue;
    let foot=0,n=0;for(const p of P)if(Math.abs(p.l-o)<1.75&&p.s<m0+.4){foot+=p.t;n++}
    const begin=m0-.6,end=last+.6,sx=begin*s+o*c-BLADE.face*s,sz=begin*c-o*s-BLADE.face*c;
-   found.push({yaw,o,begin,end,m0,foot:foot/n,have:over,want:over,start:{x:sx,z:sz},length:end-begin,grade:true,score:over/((end-begin)/2+Math.hypot(sx-at.x,sz-at.z)/1.9+6)});
+   found.push({yaw,o,begin,end,m0,foot:foot/n,have:over,want:over,start:{x:sx,z:sz},length:end-begin,[layer?'spread':'grade']:true,score:over/((end-begin)/2+Math.hypot(sx-at.x,sz-at.z)/1.9+6)});
   }
  }
  found.sort((a,b)=>b.score-a.score);
