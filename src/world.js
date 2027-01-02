@@ -143,12 +143,14 @@ export function world(canvas){
    const z0=cz-viewDepth/2-pad-17,z1=cz+viewDepth/2+pad+18+45*RUN/RISE;
    const detail=Math.min(zoom,1350/viewWidth,1220/viewDepth);
    const level=detail>16?0:detail>6.5?1:2;
+   // Vehicles carry finer fittings, which only read from closer in.
+   const fittings=detail>24?0:detail>9?1:2;
    const foliageDetail=Math.min(zoom,1100/viewWidth,850/viewDepth);
    const plants=foliageDetail<8?2:foliageDetail<21?1:0;
    const visibility=[2.65,5,8].filter(v=>foliageDetail>v).length;
-   if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
+   if(bounds&&x0>bounds.x0+1&&x1<bounds.x1-1&&z0>bounds.z0+1&&z1<bounds.z1-1&&level===bounds.level&&fittings===bounds.fittings&&visibility===bounds.visibility&&plants===bounds.plants&&zoom/bounds.zoom<1.23&&zoom/bounds.zoom>.82)return;
    const xMin=x0-pad,xMax=x1+pad,zMin=z0-pad,zMax=z1+pad;
-   bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,zoom,visibility,plants};
+   bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,fittings,zoom,visibility,plants};
    for(const b of batches.values())b.count=0;
    for(const {mesh} of rotors)scene.remove(mesh);
    rotors.length=0;smoke.length=0;ao.count=0;
@@ -163,7 +165,7 @@ export function world(canvas){
      if(visibility<1&&(type==='bush'||type==='rock'))return;
     }
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
-    const lod=wild?plants:level;
+    const lod=wild?plants:p.vehicle?fittings:level;
     const asset=model(type,lod,p.visual??variant);
     const t=transform(x,p.y??0,z,yaw,s);
     batch(asset,t);
