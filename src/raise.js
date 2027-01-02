@@ -383,7 +383,8 @@ export function stowFor(plan){
  const all=[...plan.points,...plan.source.pits],side=all.reduce((s,p)=>s+p.x*Math.sin(TRACK_YAW)+p.z*Math.cos(TRACK_YAW),0);
  return TRACK_YAW+(side>0?Math.PI:0);
 }
-const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,plan.pit?pitBlock(plan.pit):{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3},...(yard.solids?.()??[]).filter(s=>s.r).map(s=>({x:s.x,z:s.z,yaw:0,w:1.8*s.r,d:1.8*s.r,h:s.hi}))]}};
+const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,// The back of the excavator swings round while it digs.
+ ...plan.pit?[pitBlock(plan.pit),{x:0,z:0,yaw:TRACK_YAW,w:4.5,h:3,d:4.5}]:[{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3}],...(yard.solids?.()??[]).filter(s=>s.r||s.still).map(s=>({x:s.x,z:s.z,yaw:s.yaw??0,w:1.8*(s.r??s.w),d:1.8*(s.r??s.d),h:s.hi}))]}};
 
 // Dirt the shape still needs, with the slopes at its sides.
 function lacksOf(soil,plan){
@@ -582,8 +583,8 @@ export function startPush(soil,plan,rig,saved=null,space=null){
  const lackOf=()=>plan.ramp?missing(soil,plan):Math.min(1,gapOf()/high)*plan.kg;
  function touch(){
   // Left lower than the trial run promised? Then the bucket finishes it.
-  const marks=plan.points.filter(p=>!p.foot),low=marks.reduce((v,p)=>v+Math.max(0,(p.top??plan.level)-soil.height(p.x,p.z)),0)/marks.length;
-  if(plan.ramp||state.stopped||share===1&&!(low>.055)){state.done=true;state.note=plan.ramp||missing(soil,plan)>plan.kg*.1?op.note:'';return}
+  const marks=plan.points.filter(p=>!p.foot),low=marks.reduce((v,p)=>v+Math.max(0,(p.top??plan.level)-soil.height(p.x,p.z)),0)/marks.length,worst=Math.max(...marks.map(p=>(p.top??plan.level)-soil.height(p.x,p.z)));
+  if(plan.ramp||state.stopped||share===1&&!(low>.055||worst>.35)){state.done=true;state.note=plan.ramp||missing(soil,plan)>plan.kg*.1?op.note:'';return}
   const trim=trimming(soil,plan);plan.trim??=trim.kg;if(share===1)trim.fine=true;
   fill=startFill(soil,trim,null,null,space);state.dozer=false;state.swap=!!op;
  }

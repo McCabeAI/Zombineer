@@ -11,7 +11,8 @@ import {faults} from './solid-check.js';
 // other shapes it with the bulldozer.
 const open=async(disk=memory())=>{const w=createWorksite(Promise.resolve(disk)),d=createRidgeDozer(w);await w.ready;await d.ready;d.park();return {w,d}};
 const no=()=>false;
-const plan=(w,ft=3)=>{const c=new Map();for(const z of [4.3,5.3,6.3])paint(c,{x:-2,z},{x:2,z},.25);
+const north=[4.3,5.3,6.3].map(z=>[{x:-2,z},{x:2,z}]),east=[4.3,5.3,6.3].map(x=>[{x,z:-2},{x,z:2}]);
+const plan=(w,ft=3,lines=north)=>{const c=new Map();for(const [a,b] of lines)paint(c,a,b,.25);
  const p=planRaise(w.soil,c,ft,null,'all',no,ft>2),r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));p.ft=ft;return p};
 const dirt=w=>w.soil.looseKg-w.soil.dugKg+(w.job?w.job.machine.bucket+w.job.machine.air:0);
 // Nothing overlaps and no dirt goes missing, checked all the way.
@@ -51,4 +52,9 @@ test('both machines pick up where they were after the game closes',async()=>{
  const was=dirt(g.w);run(g,()=>g.w.job.passes>=5);await g.w.settled();
  g=await open(disk);assert(g.w.plan.single&&g.w.plan.pair);assert.equal(g.w.present,2);assert(Math.abs(dirt(g.w)-was)<1,'dirt '+(dirt(g.w)-was));
  run(g,()=>g.w.job.done);assert.equal(g.w.job.note,'');
+});
+
+test('the machines never end up waiting for each other on the near side of the tracks',async()=>{
+ const g=await open(),{w}=g,p=plan(w,3,east);assert(p.pair);w.begin(p);w.setSpeed(2);w.staff(2);
+ run(g,()=>w.job.done,()=>{},12000);assert.equal(w.job.note,'');
 });
