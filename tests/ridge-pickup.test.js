@@ -85,7 +85,7 @@ test('closing the game at any moment of the ride loses nobody',async()=>{
 });
 
 test('changing the list all the time never strands anybody at Iron Ridge',async()=>{
- const g=await open(),{town,ridge,crew}=g;town.mend();let seed=23,rides=0,was=null;const roll=n=>(seed=(seed*16807)%2147483647)%n;
+ const g=await open(),{town,ridge,crew}=g;town.mend();let seed=+(process.env.SEED??23),rides=0,was=null;const roll=n=>(seed=(seed*16807)%2147483647)%n;
  for(let i=0;i<7000;i++){
   if(i%110===0){
    if(!ridge.job||ridge.job.done){if(ridge.job)ridge.reset();const p=dig(ridge,1+roll(3),['shovels','all'][roll(2)]);if(!p.error){ridge.begin(p);ridge.setSpeed(roll(3))}}
