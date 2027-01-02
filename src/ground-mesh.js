@@ -98,16 +98,19 @@ export function groundSheet(){
 
 // Rivers, lakes and the sea, over the painted bed.
 export function openWater(){
- return new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0},at:{value:new T.Vector2()}},
+ return new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0},at:{value:new T.Vector2()},
+  // Where water on the move takes over: middle and half width, in the sheet.
+  away:{value:[0,1,2,3].map(()=>new T.Vector3())}},
   vertexShader:`attribute float deep;uniform vec2 at;varying vec2 vAt;varying float vDeep;
    void main(){vDeep=deep;vAt=position.xz+at;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`precision highp float;uniform float time;varying vec2 vAt;varying float vDeep;
+  fragmentShader:`precision highp float;uniform float time;uniform vec2 at;uniform vec3 away[4];varying vec2 vAt;varying float vDeep;
    float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
    float strokes(vec2 p){vec2 q=p*vec2(1.7,6.5);return noise(q)*.65+noise(q*2.1+7.)*.35;}
    void main(){
     if(vDeep<=0.)discard;
+    for(int k=0;k<4;k++)if(all(lessThan(abs(vAt-at-away[k].xy),vec2(away[k].z))))discard;
     float px=length(vec2(dFdx(vAt.x),dFdy(vAt.y))),fine=1.-smoothstep(.06,.3,px);
     float a=fract(time*.3),b=fract(time*.3+.5);
     float n=mix(strokes(vAt-vec2(.1,1.1)*a+3.1*floor(time*.3)),strokes(vAt-vec2(.1,1.1)*b+5.7*floor(time*.3+.5)),abs(2.*a-1.));

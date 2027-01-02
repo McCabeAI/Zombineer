@@ -45,9 +45,11 @@ export function waterPatch(fine=0){
   }
   // The soil is drawn in the middle of a wider piece of level map, at twice
   // the water's grid. A site with real relief keeps the shape of the land.
-  const drawn=soilGeo.attributes.position.array,sm=Math.round(Math.sqrt(drawn.length/3)),off=(2*n-1-sm)/2;
+  const drawn=soilGeo?.attributes.position.array,sm=drawn?Math.round(Math.sqrt(drawn.length/3)):0,off=(2*n-1-sm)/2;
   const {lie,rest,relief}=water,lift=relief?flat:lie;
-  const dirt=(i,j)=>i<off||j<off||i>=off+sm||j>=off+sm?0:drawn[3*(i-off+(j-off)*sm)+1];
+  // Without one, the ground the water runs on is rounded off the same way.
+  const {ground}=water,dent=q=>ground[q]-lie[q],round=q=>q<n||q>=n*n-n||q%n===0||q%n===n-1?dent(q):(16*dent(q)+4*(dent(q-1)+dent(q+1)+dent(q-n)+dent(q+n))+dent(q-n-1)+dent(q-n+1)+dent(q+n-1)+dent(q+n+1))/36;
+  const dirt=(i,j)=>!drawn?round((i>>1)+(j>>1)*n):i<off||j<off||i>=off+sm||j>=off+sm?0:drawn[3*(i-off+(j-off)*sm)+1];
   // Height of the drawn ground at a point of the fine grid.
   const soil=(i,j)=>{
    if(!relief)return dirt(i,j);

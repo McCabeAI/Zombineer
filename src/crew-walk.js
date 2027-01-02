@@ -10,12 +10,14 @@ export function createHand(soil,from=standby,space=null,who=null){
  let to=null,after=null,stride=0,spent=0,bias=0,path=null,wait=0;
  // The nearest heading to straight there that stays on easy ground. Keeps to
  // the side it started round, and after a while just climbs through.
- function steer(yaw,far){
+ function steer(yaw,far,pass){
   if(spent>20)return yaw;
   const h=Math.abs(soil().height(person.x,person.z));
   for(const t of turns){
    if(bias*t<0)continue;
    const a=yaw+t;let ok=true;
+   // The step itself counts too, not only what lies beyond it.
+   if(space&&!space.step(person,{...person,x:person.x+Math.sin(a)*pass,z:person.z+Math.cos(a)*pass}))continue;
    for(const r of [.35,.7,1.1])if(r<far&&Math.abs(soil().height(person.x+Math.sin(a)*r,person.z+Math.cos(a)*r))>Math.max(.2,h-.02)||space&&r<far&&!space.step(person,{...person,x:person.x+Math.sin(a)*r,z:person.z+Math.cos(a)*r}))ok=false;
    if(ok){if(Math.abs(t)>.5)bias=Math.sign(t);return a}
   }
@@ -32,7 +34,7 @@ export function createHand(soil,from=standby,space=null,who=null){
    const there=far<=pace*dt&&path.length<2;
    if(there&&(!space||space.step(person,{...person,x:to.x,z:to.z}))){Object.assign(person,{x:to.x,z:to.z,variant:0});if(after!==undefined)person.yaw=after;to=null}
    else{
-    const yaw=there?Math.atan2(dx,dz):steer(Math.atan2(dx,dz),far);spent+=dt;
+    const yaw=there?Math.atan2(dx,dz):steer(Math.atan2(dx,dz),far,d);spent+=dt;
     const q={...person,x:person.x+Math.sin(yaw)*d,z:person.z+Math.cos(yaw)*d};
     if(space&&!space.step(person,q)){
      // Something has moved into the way. Wait a moment, then look again.

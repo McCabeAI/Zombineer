@@ -92,6 +92,22 @@ export function world(canvas){
   const geo=updateWater(site.water,bed.geometry,bedMoved);bedMoved=false;if(geo)flowing.geometry=geo;
   flowing.position.set(site.x,land(site.x,site.z)+.01,site.z);flowing.material.uniforms.time.value=t%1000;
  }
+ // The same wherever a dig has set the map's own water moving.
+ const running=new Map();
+ function drawWaters(t){
+  const {list}=sites.waters;
+  for(const [b,r] of running)if(!list.includes(b)){scene.remove(r.mesh);r.mesh.geometry.dispose();running.delete(b)}
+  const away=sea.material.uniforms.away.value;let n=0;
+  for(const b of list){
+   const seen=b.water.touched&&n<4&&Math.abs(b.x-cx)<b.half+viewWidth/2&&Math.abs(b.z-cz)<b.half+viewDepth/2+8;
+   let r=running.get(b);if(r)r.mesh.visible=seen;if(!seen)continue;
+   if(!r){r={mesh:new T.Mesh(new T.BufferGeometry(),flowing.material),patch:waterPatch()};r.mesh.renderOrder=-.4;r.mesh.frustumCulled=false;scene.add(r.mesh);running.set(b,r)}
+   const geo=r.patch(b.water,null);if(geo)r.mesh.geometry=geo;
+   r.mesh.position.set(b.x,b.water.datum+.01,b.z);flowing.material.uniforms.time.value=t%1000;
+   away[n++].set(b.x-sea.position.x,b.z-sea.position.z,b.half);
+  }
+  for(;n<4;n++)away[n].set(0,0,0);
+ }
  let bed,bedMoved=false;
  function drawSoil(site){
    opening(site);
@@ -294,7 +310,7 @@ export function world(canvas){
    sites.visit({x:cx,z:cz});if(need&&dug.update(sites.home.world,need,sites.version,sites.home))bounds=null;
    // What the last frames built is ready to take its place.
    if(store.tend()){bounds=null;refresh()}
-   drawSoil(site);drawWater(site,t);
+   drawSoil(site);drawWater(site,t);drawWaters(t);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
     mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');
