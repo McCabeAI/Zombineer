@@ -10,14 +10,12 @@ export function createHand(soil,from=standby,space=null,who=null){
  let to=null,after=null,stride=0,spent=0,bias=0,path=null,wait=0;
  // The nearest heading to straight there that stays on easy ground. Keeps to
  // the side it started round, and after a while just climbs through.
- function steer(yaw,far,pass){
+ function steer(yaw,far){
   if(spent>20)return yaw;
   const h=Math.abs(soil().height(person.x,person.z));
   for(const t of turns){
    if(bias*t<0)continue;
    const a=yaw+t;let ok=true;
-   // The step itself counts too, not only what lies beyond it.
-   if(space&&!space.step(person,{...person,x:person.x+Math.sin(a)*pass,z:person.z+Math.cos(a)*pass}))continue;
    for(const r of [.35,.7,1.1])if(r<far&&Math.abs(soil().height(person.x+Math.sin(a)*r,person.z+Math.cos(a)*r))>Math.max(.2,h-.02)||space&&r<far&&!space.step(person,{...person,x:person.x+Math.sin(a)*r,z:person.z+Math.cos(a)*r}))ok=false;
    if(ok){if(Math.abs(t)>.5)bias=Math.sign(t);return a}
   }
@@ -34,13 +32,15 @@ export function createHand(soil,from=standby,space=null,who=null){
    const there=far<=pace*dt&&path.length<2;
    if(there&&(!space||space.step(person,{...person,x:to.x,z:to.z}))){Object.assign(person,{x:to.x,z:to.z,variant:0});if(after!==undefined)person.yaw=after;to=null}
    else{
-    const yaw=there?Math.atan2(dx,dz):steer(Math.atan2(dx,dz),far,d);spent+=dt;
-    const q={...person,x:person.x+Math.sin(yaw)*d,z:person.z+Math.cos(yaw)*d};
+    const yaw=there?Math.atan2(dx,dz):steer(Math.atan2(dx,dz),far);spent+=dt;
+    let q={...person,x:person.x+Math.sin(yaw)*d,z:person.z+Math.cos(yaw)*d};
+    // The easy way round a hole can end at a bush. Then it's through the hole.
+    if(space&&d>0&&yaw!==Math.atan2(dx,dz)&&!space.step(person,q)){const on={...person,x:person.x+dx/far*d,z:person.z+dz/far*d};if(space.step(person,on))q=on}
     if(space&&!space.step(person,q)){
      // Something has moved into the way. Wait a moment, then look again.
      person.variant=0;if((wait+=dt)>1){wait=0;to=space.spot(to,person);path=space.path(person,to)??[to]}return;
     }
-    person.x=q.x;person.z=q.z;person.yaw=yaw;
+    person.yaw=Math.atan2(q.x-person.x,q.z-person.z);person.x=q.x;person.z=q.z;
     stride+=dt*pace*STRIDE;person.variant=Math.round(4*Math.sin(stride));
    }
    person.lift=soil().height(person.x,person.z);
