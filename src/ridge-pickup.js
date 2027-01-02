@@ -148,8 +148,10 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
   // Somebody is going home from where they stand.
   leave(id,from,ride){
    if(ride&&truck&&truck.phase==='parked'){
-    const taken=[...truck.riders.map(r=>r.seat),...people.flatMap(p=>p.seat??[])],seat=freeSeats('pickup',{taken})[0];
-    if(seat){const p=walker(id,from,'to');p.seat=seat.i;p.hand.go(entry(truck.spot,seat.i));return true}
+    const taken=[...truck.riders.map(r=>r.seat),...people.flatMap(p=>p.seat??[])],seat=freeSeats('pickup',{taken})[0]?.i??places.findIndex((_,i)=>!taken.includes(i));
+    // Any place nobody has claimed will do. In the bed they sort it out by who
+    // gets there first.
+    if(seat>=0){const p=walker(id,from,'to');p.seat=seat;p.hand.go(entry(truck.spot,seat));return true}
    }
    off(walker(id,from,'off'));return false;
   },
@@ -277,7 +279,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
   // In the bed, whoever is first goes to the front.
   const other=cab?p.seat:freeSeats('pickup',{taken:[...truck.riders.map(r=>r.seat),0,1]})[0].i;
   // Nobody climbs in through whoever is still stepping back.
-  const jam=()=>steps(truck.spot,other,me).some(a=>people.some(q=>q!==p&&q.phase!=='in'&&!q.busy&&q.hand.person.lift<.3&&hypot(a.x-q.hand.person.x,a.z-q.hand.person.z)<.86));
+  const jam=()=>steps(truck.spot,other,me).some(a=>people.some(q=>q!==p&&q.phase!=='in'&&!q.busy&&q.hand.person.lift<.3&&hypot(a.x-q.hand.person.x,a.z-q.hand.person.z)<min(.86,hypot(me.x-q.hand.person.x,me.z-q.hand.person.z)-.01)));
   if(gap<.55&&!queue&&!jam()){
    const was=people.find(q=>q!==p&&q.seat===other);if(was)was.seat=p.seat;p.seat=other;
    p.phase='up';p.time=0;p.from={x:me.x,z:me.z};return;
@@ -285,7 +287,9 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
   if(p.time<1)return;
   p.time=0;const want=cab?back:ahead(truck.spot,seats.pickup.tailgate-1.15*line);
   if(!hand.walking&&!line)p.tries=(p.tries??0)+1;
-  if(!p.goal||hypot(p.goal.x-want.x,p.goal.z-want.z)>.3||!hand.walking&&hypot(me.x-want.x,me.z-want.z)>.5){p.goal=want;hand.go(want,cab?undefined:truck.spot.yaw)}
+  // Held up for a whole second. Look for another way to the place in line.
+  const held=hypot(me.x-want.x,me.z-want.z)>.3&&p.was&&hypot(p.was.x-me.x,p.was.z-me.z)<.05;p.was={x:me.x,z:me.z};
+  if(held||!p.goal||hypot(p.goal.x-want.x,p.goal.z-want.z)>.3||!hand.walking&&hypot(me.x-want.x,me.z-want.z)>.5){p.goal=want;hand.go(want,cab?undefined:truck.spot.yaw)}
   if(p.tries>10){delete p.seat;off(p);heard({kind:'on foot',id:p.id})}
  }
  return yard;
