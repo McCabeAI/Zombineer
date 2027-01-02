@@ -7,7 +7,7 @@ import {createHand,standby} from './crew-walk.js';
 import {staffing} from './staffing.js';
 import {pairUp,partWays} from './teamwork.js';
 import {bench} from './diggers.js';
-import {CLIMB,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
+import {CLIMB,guests,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createRidgePickup} from './ridge-pickup.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
@@ -68,6 +68,7 @@ export function createWorksite(opening=openStorage(),place=null){
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
   if(wrecks)list.push(...wrecks.solids);
   list.push(...yard.solids);
+  if(actors.outing.length)list.push(...guests(actors.outing,{x,z}));
   for(const h of [hand,mate])if(h&&!h.inside&&!h.away)list.push(...person(h.person));
   for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   diggers().forEach((p,i)=>list.push(...person(p,'loader'+i)));

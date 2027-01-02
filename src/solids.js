@@ -58,6 +58,10 @@ export function overlaps(list,slack=.05){
 }
 
 export const person=(p,of=p)=>[{...ball(of,p.x,p.z,PERSON,p.lift||0,(p.lift||0)+1.75),who:true}];
+// A crew that is not from here, with its truck, as `site` sees them.
+export const guests=(list,{x,z},reach=100)=>list.filter(p=>Math.hypot(p.x-x,p.z-z)<reach&&!(p.type==='driver'&&p.lift>.3)).flatMap(p=>{
+ const q={x:p.x-x,z:p.z-z,yaw:p.yaw};return (p.type==='crewPickup'?vehicle('pickup',q,'another crew'):person(q,p)).map(s=>({...s,guest:true}));
+});
 // How far a bulldozer can rise on fresh dirt while something hangs over it.
 export const CLIMB=.9;
 // Nobody stands under a boom or a loaded bucket, however high it is. Counting
