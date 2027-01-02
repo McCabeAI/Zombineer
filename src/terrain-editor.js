@@ -141,6 +141,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(working&&crew.people!==undefined&&!crew.present&&!job.stopped)info=crew.sent||'Waiting for someone to be free. Open Work to send someone.';
   if(working&&crew.fetching&&!job.stopped&&!job.paused)info=(crew.sent?crew.sent.split(' ')[0]+' is driving':'Waiting for someone to drive')+' the excavator over'+(crew.sent&&crew.driveLeft?'  ·  '+duration(crew.driveLeft)+' away':'');
   if(working&&job.paused){message='Paused';value('clear','Resume')}
+  if(!planning&&crew.pickup.trapped&&crew.pickup.ours)info='The pickup can’t get out  ·  '+info;
   if(!crew.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
   value('place',!crew.saving?'PREVIEW · NOT SAVED':!wide?'IRON RIDGE':Math.hypot(site.x,site.z)<150?'CAMP':'OPEN GROUND');
   // Water goes on filling and draining after the work, so time can still be sped up.
