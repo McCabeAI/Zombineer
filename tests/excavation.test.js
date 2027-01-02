@@ -13,7 +13,7 @@ function conserved(j){
 }
 function cycle(j,step=.029){
  let airborne=false;
- for(let n=0;n<100/step;n++){
+ for(let n=0;n<600/step;n++){
   j.advance(step);
   conserved(j);
   if(j.air>0){
