@@ -106,7 +106,7 @@ export function digTest({view,camera,invalidate,target,place,screen,survivorBox}
  }
  function reset(){
   clear();hud.hidden=false;walk=0;
-  job=excavation();
+  job=excavation();job.pace=1; // worked by hand, a tap at a time
   site=actors.dig=digSite(job.soil);
   site.job=job;
   actors.person={x:x+3.6,z:z+3.2,yaw:-1.9,step:0};
