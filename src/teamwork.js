@@ -6,6 +6,7 @@ import {bowls,drawn,goal,spare} from './dozer-plan.js';
 // excavator. The other spreads, shapes and packs it with the bulldozer, and
 // brings more from the far side. They take turns where the arm swings over.
 const SPREAD=3000; // kg heaped on the shape before the next load waits its turn
+const SPARE=.1; // what has spilled beside the shape makes up the last of it
 const area=.0625,{sin,cos,hypot,abs,atan2,PI,max,min}=Math;
 const gap=(a,b)=>hypot(a.x-b.x,a.z-b.z),wrap=a=>atan2(sin(a),cos(a)),bearing=p=>atan2(p.x,p.z);
 const inRing=p=>{const r=hypot(p.x,p.z);return r>=REACH_MIN&&r<=REACH_MAX};
@@ -42,9 +43,12 @@ function swath(pit,to){
 // The person in the excavator. `lacks` says how much the shape still needs.
 export function createFeeder(soil,plan,{lacks,space=null}){
  const {pit}=plan,nodes=bowls({pits:[pit],ok:p=>hypot(p.x,p.z)>=REACH_MIN-.2&&hypot(p.x,p.z)<8.1}),home=bearing(pit);
- const spots=drawn({...plan,drawn:undefined}).filter(inRing),zones=new Map();
+ const all=drawn({...plan,drawn:undefined}),on=new Set(all.map(p=>p.x+','+p.z));
+ // Near the edge half a load would run off the side. The bulldozer brings it there.
+ const edge=p=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(!on.has((p.x+i/4)+','+(p.z+j/4)))return true;return false};
+ const spots=all.filter(inRing),inner=new Set(spots.filter(p=>!edge(p))),zones=new Map();
  let sim=null,gate=null,wait=null,to=null,zone=null,from=null,since=9,ending=false,dry=false,loads=0;
- const arm=excavation(soil,take,null,null,space);
+ const arm=excavation(soil,take,drop,null,space);
  // Until it lies over the pit, the bulldozer keeps clear of its way there.
  zone=swath(pit,{x:5*sin(arm.arm.yaw),z:5*cos(arm.arm.yaw)});
  arm.stow(home);
@@ -52,6 +56,17 @@ export function createFeeder(soil,plan,{lacks,space=null}){
   let kg=0;const want=min(BUCKET_KG,max(.5,lacks()*1.05+150));
   for(const p of nodes.filter(p=>gap(p,from)<1.28).sort((a,b)=>soil.height(b.x,b.z)-soil.height(a.x,a.z))){kg+=soil.cutTo(p.x,p.z,-p.low,want-kg);if(kg>=want-1e-7)break}
   return kg;
+ }
+ // Shaken out in thin layers, lowest spots first, a little above the layer the
+ // bulldozer is on.
+ function drop(x,z,kg){
+  for(const r of [1.1,1.7,2.4]){
+   const near=all.filter(p=>gap(p,{x,z})<r).sort((a,b)=>soil.height(a.x,a.z)-soil.height(b.x,b.z));
+   for(let n=0;n<10&&kg>1e-6;n++)for(const p of near){
+    const h=soil.height(p.x,p.z),top=min(h+.1,goal(plan,p)+.1);if(top>h)kg-=soil.fillTo(p.x,p.z,top,kg);if(kg<=1e-6)break;
+   }
+  }
+  if(kg>1e-6)soil.dump(x,z,kg);else soil.settle();
  }
  // Dirt standing above the layer the bulldozer is on. It spreads that first.
  const proud=()=>spots.reduce((kg,p)=>kg+max(0,soil.height(p.x,p.z)-goal(plan,p)-.05),0)*area*LOOSE_DENSITY;
@@ -62,7 +77,7 @@ export function createFeeder(soil,plan,{lacks,space=null}){
  function choose(){
   const low=[];
   for(const p of spots){
-   if(p.x%.5||p.z%.5)continue;
+   if(p.x%.5||p.z%.5||inner.size&&!inner.has(p))continue;
    let v=0,n=0;for(const q of spots)if(gap(p,q)<.8){v+=(q.top??plan.level)-soil.height(q.x,q.z);n++}
    if(n>12||spots.length<60)low.push({p,v:v/n*min(1,n/25+.4)});
   }
@@ -84,7 +99,7 @@ export function createFeeder(soil,plan,{lacks,space=null}){
    }};
  }
  function next(){
-  if(ending||lacks()<80){if(!inside()||arm.arm.radius>3.5)arm.stow(home);return}
+  if(ending||lacks()<max(80,plan.total*SPARE)){ending=true;if(!inside()||arm.arm.radius>3.5)arm.stow(home);return}
   let most=40;from=null;
   for(const p of nodes)if(inRing(p)&&spare(soil,p,p.low)>.5){let all=0;for(const q of nodes)if(gap(p,q)<1.28)all+=spare(soil,q,q.low);all=min(all,BUCKET_KG)-gap(p,plan.center)*8;if(all>most){most=all;from=p}}
   if(!from){dry=ending=true;return next()}
