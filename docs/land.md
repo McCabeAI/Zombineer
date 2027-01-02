@@ -20,12 +20,12 @@
 ## Clearing trees
 
 - A dig drawn over wild trees starts with a clearing station, `{clear:{trees,by,stacks,rig,minutes,adds}}`, ahead of the digging ones. `src/sites.js` (`withClearing`) works out which trees are in the way of the hole, the piles, the machines and the way in, and only those come down.
-- With the bulldozer able to come, it pushes the trees over (`by:'dozer'`) and the excavator comes in afterwards. Without it, people chop them and dig the stumps out (`by:'axes'`).
-- `src/clearing.js` runs the job: push or chop, trim, carry, stack. Every tree becomes one log in a stack outside the dig. `src/wood.js` keeps which trees are gone and where the logs are.
+- With the bulldozer able to come, it pushes the trees over (`by:'dozer'`) and the excavator comes in afterwards. Without it, the excavator comes first and pushes them over with its arm (`by:'arm'`, see `src/rover.js`), then starts to dig. Where no machine is coming, people chop them (`by:'axes'`).
+- `src/clearing.js` runs the job: push or chop, carry, stack. A tree is one thing to deal with: once down it is one log, with no stump or hole left, and the log goes on a stack outside the dig. `src/wood.js` keeps which trees are gone and where the logs are.
 - `src/dozer-trips.js` is the bulldozer away from Iron Ridge: where it is and how long its drive takes. While it is away, Iron Ridge has none (`home.lent`).
 - Planning can ask "what if these trees were gone" with `suppose()` in `src/wood.js`. Nothing is taken down by looking.
 - The times (`TIME` in `src/clearing.js`) and the 4 mph drive are stand-ins. Rocks are not cleared, and trees at Camp stay with the tree crew.
-- `checks/clear.mjs` runs random digs in the woods: `SEED=3 N=2 node checks/clear.mjs`, with `DOZER=0` for axes and `RELOAD=300` to close the game partway.
+- `checks/clear.mjs` runs random digs in the woods: `SEED=3 N=2 node checks/clear.mjs`, with `DOZER=0` for the excavator's arm, `TOOLS=shovels` for axes and `RELOAD=300` to close the game partway.
 
 ## Drawing
 

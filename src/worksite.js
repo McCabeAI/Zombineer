@@ -71,6 +71,7 @@ export function createWorksite(opening=openStorage(),place=null){
   if(machine?.pose&&!ridge.lent){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
   // The bulldozer, when it is out at one of the digs.
   const out=home?null:actors.dozer;if(out&&Math.hypot(out.x-x,out.z-z)<70)list.push(...vehicle('bulldozer',{...out,x:out.x-x,z:out.z-z,lift:soil.height(out.x-x,out.z-z)},'bulldozer'));
+  const rover=home?null:actors.rover,ra=rover?.at;if(ra&&Math.hypot(ra.x-x,ra.z-z)<70)list.push(...rover.shape({x:ra.x-x,z:ra.z-z,yaw:ra.yaw}));
   if(job?.solids&&!job.done)list.push(...job.solids());
   if(wrecks)list.push(...wrecks.solids);
   list.push(...yard.solids);

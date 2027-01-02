@@ -15,6 +15,8 @@ export const actors={person:null,moved:new Map(),rolling:null,scenery:null,dig:n
  // The bulldozer while it is out, stacks of logs in the woods, and trees taken
  // down there. See wood.js.
  dozer:null,stacks:[],gone:null,
+ // The excavator while it pushes trees over. See rover.js.
+ rover:null,
  // A crew sent out with the pickup. See outing.js.
  outing:[]};
 
@@ -57,7 +59,7 @@ export function eachActor(draw){
  if(actors.dig)for(const part of actors.dig.parts){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
- for(const s of actors.digs)for(const part of s.parts)draw(part,part.type,part.variant,part.footprint);
+ for(const s of actors.rover?[...actors.digs,actors.rover.site]:actors.digs)for(const part of s.parts)draw(part,part.type,part.variant,part.footprint);
  if(actors.dig?.water)for(const p of walls)draw({...p,x:p.x+actors.dig.x,z:p.z+actors.dig.z},'headwall',0,[.85,.4,0]);
  for(const part of actors.crew)draw(part,part.type,part.variant,part.footprint);
  for(const part of actors.outing)draw(part,part.type,part.variant,part.footprint);

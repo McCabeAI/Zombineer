@@ -4,7 +4,7 @@ globalThis.document??={getElementById:()=>null};
 const {createSites}=await import('../src/sites.js');
 const {createWorksite}=await import('../src/worksite.js');
 const {treesNear}=await import('../src/wood.js');
-const {simulatedWild}=await import('../src/driver.js');
+const {simulatedWild,eachActor}=await import('../src/driver.js');
 const {live}=await import('../src/lay.js');
 const {memory}=await import('./memory-store.js');
 const {scenery,clash}=await import('../src/solids.js');
@@ -49,10 +49,25 @@ test('the bulldozer clears the trees, every one becomes a log outside the dig, a
  assert(moved>0&&again.digger.at,'the excavator came in and dug');
 });
 
-test('without a bulldozer people chop the trees and dig out the stumps',async()=>{
- const sites=await open();sites.dozer.able=false;const at={x:-738,z:1848},stations=rig(sites,marks(7,2,-.9),at),[{clear:c}]=stations;
- assert.equal(c.by,'axes');sites.begin({stations,options:{tools:'digger'}});await later(30);assert(!sites.crew.fetching);
- await clear(sites,4);assert.equal(sites.project.index,1);assert.equal(wood(sites),c.trees.length);assert(!sites.dozer.at);
+test('without a bulldozer the excavator pushes the trees over with its arm, then digs',async()=>{
+ const disk=memory();let sites=await open(disk);sites.dozer.able=false;const at={x:-738,z:1848},stations=rig(sites,marks(7,2,-.9),at),[{clear:c}]=stations;
+ assert.equal(c.by,'arm');sites.begin({stations,options:{tools:'digger'}});await later(30);
+ assert(sites.crew.fetching);assert.equal(sites.crew.coming,'excavator');
+ await clear(sites,2,()=>sites.crew.job?.clearing?.down>=3);assert(sites.rover.at);assert(!sites.dozer.at);
+ let drawn=0;eachActor(p=>{if(p.type==='digCab'&&Math.hypot(p.x-sites.rover.at.x,p.z-sites.rover.at.z)<2)drawn++});assert.equal(drawn,1,'it can be seen');
+ const was={...sites.rover.at};sites.rest();await sites.home.settled();sites=await open(disk);sites.dozer.able=false;await later(30);
+ assert(Math.hypot(sites.rover.at.x-was.x,sites.rover.at.z-was.z)<2.5,'it is where it was');
+ await clear(sites);assert.equal(sites.project.index,1);assert.equal(wood(sites),c.trees.length);
+ let moved=0;for(let t=0;t<600&&!moved;t+=.1){sites.crew.staff(2);sites.tick(.1,Infinity);if(!sites.crew.worksite.away)moved=sites.crew.job?.moved??0;if(Math.round(t*10)%300===0)await later(0)}
+ assert(moved>0);assert(!sites.rover.at,'the same machine is digging now');
+});
+
+test('where no machine is coming people chop the trees, and nothing but logs is left',async()=>{
+ const sites=await open(),at={x:313,z:379},stations=sites.survey(marks(4,3,-.9),at,{tools:'shovels'}),[{clear:c}]=stations;
+ assert.equal(c.by,'axes');sites.begin({stations,options:{tools:'shovels'}});await later(30);assert(!sites.crew.fetching);
+ const seen=new Set();await clear(sites,4,()=>{for(const p of sites.crew.job?.clearing?.parts()??[])seen.add(p.type);return false});
+ assert([...seen].every(k=>['tree','pine','fir','log'].includes(k)),[...seen].join());
+ assert.equal(sites.project.index,1);assert.equal(wood(sites),c.trees.length);assert(!sites.dozer.at&&!sites.rover.at);
 });
 
 test('a dig drawn over trees takes down only those in its way, and one in the open takes none',async()=>{

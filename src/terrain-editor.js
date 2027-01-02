@@ -110,7 +110,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    if(plan.haul&&crew)info='Tools: dump truck ('+plan.haul.trips+(plan.haul.trips===1?' load':' loads')+'), '+names.join(', ')+'  ·  '+crew.workers+' people';
    if(crew&&plan.travel)info='Tools: excavator, '+duration(plan.travel)+' to drive over  ·  1 person';
    // What stands in the way, who deals with it and what that costs.
-   if(crew&&plan.clearing){const {trees,by,minutes}=plan.clearing,one=trees.length===1;info=trees.length+(one?' tree':' trees')+' in the way. '+(by==='dozer'?'The bulldozer clears '+(one?'it':'them'):'People cut '+(one?'it':'them')+' down')+' first, which adds '+duration(minutes)+(plan.travel?'  ·  Excavator '+duration(plan.travel)+' away':'')}
+   if(crew&&plan.clearing){const {trees,by,minutes}=plan.clearing,one=trees.length===1;info=trees.length+(one?' tree':' trees')+' in the way. '+(by==='dozer'?'The bulldozer clears '+(one?'it':'them'):by==='arm'?'The excavator pushes '+(one?'it':'them')+' over':'People cut '+(one?'it':'them')+' down')+' first, which adds '+duration(minutes)+(plan.travel?'  ·  Excavator '+duration(plan.travel)+' away':'')}
    if(plan.error&&plan.to)info='Drag the red marker to another spot.';
    if(blocked&&crew)info='A wreck is in the excavator’s way. '+info;
    if(mode==='erase'&&cells.size&&!notice)info='Drag over the marks to erase them.';
@@ -134,7 +134,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     crew.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration(crew.minutesLeft)+' left'+(crew.present?'  ·  '+crew.present+(crew.present===1?' person':' people'):'');
    const felling=!done&&job.clearing;
-   if(felling){message=job.stopped?'Finishing this tree':(crew.coming==='bulldozer'||felling.wheel!=='none'?'Bulldozer':'Axes')+'  ·  Clearing trees  ·  '+felling.cleared+' of '+felling.total;info=duration(crew.minutesLeft)+' left, digging included'+(crew.present?'  ·  '+crew.present+(crew.present===1?' person':' people'):'')}
+   if(felling){message=job.stopped?'Finishing this tree':(felling.by==='arm'?'Excavator':crew.coming==='bulldozer'||felling.wheel!=='none'?'Bulldozer':'Axes')+'  ·  Clearing trees  ·  '+felling.cleared+' of '+felling.total;info=duration(crew.minutesLeft)+' left, digging included'+(crew.present?'  ·  '+crew.present+(crew.present===1?' person':' people'):'')}
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;

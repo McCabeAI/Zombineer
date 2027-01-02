@@ -49,6 +49,7 @@ export function around(job){
  // Stacks of logs, and the bulldozer where somebody left it.
  for(const p of digs.wood?.piles??[])if(hypot(job.x-p.x,job.z-p.z)<100)extra.push({x:p.x,z:p.z,yaw:p.yaw,...PILE});
  const d=actors.dozer;if(d&&hypot(job.x-d.x,job.z-d.z)<100)extra.push({x:d.x,z:d.z,r:2.9});
+ const e=actors.rover?.at;if(e&&hypot(job.x-e.x,job.z-e.z)<100)extra.push({x:e.x,z:e.z,r:4.2});
  // And the ground they have still to dig, with the way from spot to spot.
  const todo=digs.project?.stations??[];
  todo.forEach((o,i)=>{

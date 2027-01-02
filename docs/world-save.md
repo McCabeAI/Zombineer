@@ -55,6 +55,7 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `work/digger` is where the excavator stands when it is away: `{x, z}`. No key means it is at Iron Ridge.
 - A station with `clear` takes trees down first: `{trees, by, stacks, rig, minutes, adds}`, with `marks` empty. `fetch` on a station means somebody has gone for the excavator. `minutes` is its share of the estimate.
 - `work/dozer` is where the bulldozer stands when it is away. No key means it is at Iron Ridge.
+- `work/rover` is the excavator while it pushes trees over: `{x, z, yaw}`, at the same place as `work/digger`. It goes once the digging starts.
 - `felled/<tx>,<tz>` lists the wild trees taken down on a 16 m ground tile: `[{type, x, z, scale}]`. `logs/<tx>,<tz>` lists the log stacks there: `[{x, z, yaw, count}]`.
 - `work/waters` lists the windows of moving water as `[x, z, nodes]`, with a fourth number, the spacing in metres, for a wide one. Each keeps its totals in `thing/site-water@<node x>,<node z>` and its water in `water/<tx>,<tz>@<node x>,<node z>`. A wide one has `x1` at the end of both.
 
