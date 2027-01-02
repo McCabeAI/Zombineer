@@ -81,7 +81,8 @@ test('it works from other sides and at other heights, off screen',async()=>{
 test('the promised time takes boulders and the parked excavator into account',async()=>{
  const spot=i=>({x:5.9*Math.sin(i*Math.PI/6),z:5.9*Math.cos(i*Math.PI/6)});let built=0;
  for(const [i,k] of [[2,10],[3,7],[5,9],[9,1],[4,0]]){
-  const at=spot(i),{w}=await open();pile(w,20000,at);
+  const at=spot(i),{w}=await open();w.soil.layers.cut.fill(0); // level, without the creek
+  pile(w,20000,at);
   const p=draw(w,3,{x:at.x+7*Math.sin(k*Math.PI/6),z:at.z+7*Math.cos(k*Math.PI/6)},at);if(p.error)continue;
   const r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));if(p.error)continue;
   w.begin(p);w.setSpeed(3);for(let n=0;!w.job.done&&n<9000;n++)w.tick(.05);

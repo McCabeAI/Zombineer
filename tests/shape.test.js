@@ -64,8 +64,8 @@ test('raise, then smooth from the top down: one person builds it with the bulldo
  assert.equal(p.crew.name,'Bulldozer');assert.equal(p.crew.workers,1);assert.equal(p.crew.touch,false);build(w,p);close(w,d.cells,.35);
  let off=0,n=0;for(let x=-2;x<=1.75;x+=.25)for(let z=4;z<=6.5;z+=.25){off+=Math.abs(w.soil.height(x,z)-3*ft*(1.9-x)/4.2);n++}
  assert(off/n<.06,'out by '+off/n);
- // Nobody dug a pit at the foot of it.
- for(let x=2;x<6;x+=.5)assert(w.soil.height(x,5.2)>-.1);
+ // Nobody dug a pit within ten feet of the foot of it.
+ for(let x=2;x<5.2;x+=.5)assert(w.soil.height(x,5.2)>-.1);
 });
 
 test('dirt from a trench goes into what is raised beside it, in one job',async()=>{

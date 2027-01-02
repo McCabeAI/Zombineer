@@ -117,7 +117,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;
-   value('speed',speeds[ridge.speed]+'×');value('run',done?'New job':'Stop');value('clear',done?'Reset':'Pause');
+   value('run',done?'New job':'Stop');value('clear',done?'Reset':'Pause');
   }
   if(working&&plan.haul&&job.waiting&&!ridge.boarding&&!job.paused&&!job.stopped)info='Waiting for the truck  ·  '+info;
   if(working&&ridge.held>20&&!job.paused&&!job.stopped)info=ridgeDozer.here?'Something is in the way. Try moving the bulldozer.':'Waiting for room to work  ·  '+info;
@@ -125,10 +125,12 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(working&&job.paused){message='Paused';value('clear','Resume')}
   if(!ridge.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
   value('place',ridge.saving?'IRON RIDGE':'PREVIEW · NOT SAVED');
-  bar.hidden=el('speed').hidden=!working;
+  // Water goes on filling and draining after the work, so time can still be sped up.
+  bar.hidden=!working;el('speed').hidden=!working&&!flowing();value('speed',speeds[ridge.speed]+'×');
   value('message',message);value('info',info);
  }
  const truck=(p,way)=>ridge.haulFor(p,way,ridgeDozer.spot);
+ const flowing=()=>!ridge.water.asleep&&site.soil.revision>0&&(phase==='done'||phase==='plan'&&!cells.size);
  function refresh(note=''){
   dirty=true;notice=note;asking=false;
   edges=outline(cells,site.soil.step);
@@ -302,6 +304,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    if(closing&&Math.abs(want-zoom)<.05)closing=false;
    camera().follow({x:cam.x+(q.x-cam.x)*k,z:cam.z+(q.z+(short?65:42)/(2*cam.zoom*RISE)-cam.z)*k,zoom});
   }
+  if(phase!=='work'&&!asking&&el('speed').hidden===flowing())update();
   if(phase!=='work'||job.paused)return changed||marks;
   if(job.done){phase='done';if((plan.ramp??plan.finish)&&following)showSlope()}
   update();return true;
