@@ -22,9 +22,9 @@ const batter=3; // packed earth stands this steep, about 72 degrees
 // makers' tables, and no operator keeps going all hour, so a load comes to
 // about half a minute with placing it. Pressing it firm is our estimate.
 const START=16,SWITCH=8,PRESS=.35,PACE=.8;
-// On screen a bulldozer job can come out a fifth longer than its trial, so two
-// people are only offered where the trial says they win by more than that.
-const CLEAR=.8;
+// On screen two people came out up to a tenth slower than their trial, so they
+// are only offered where the trial says they win by more than that.
+const CLEAR=.88;
 const perLoad=plan=>.46+.013*Math.max(3,gap(plan.to,plan.center))+(plan.steep?PRESS:0);
 const area=.0625,lean=.7; // loose dirt stands no steeper than this
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -297,6 +297,7 @@ function alone(soil,plan,start,yard){
  const was=piles(soil,plan);if(was.length)plan.was=was;
  const ways=plan.steep&&!plan.easy?[{bite:2200},{bite:2800,one:.4}]:[{bite:2200},{bite:3000}];
  let push=plan.push,bulk=!plan.haul&&!plan.deep&&plan.points.length>0,run=null,last=null,alone=null,best=null,way=0,dug=0;
+ const blade=()=>{plan.options.unshift(best.crew);Object.assign(plan,best);prepare(plan,plan.busy);delete plan.finish};
  return {advance(seconds){
   if(push){
    run??=tryOut(soil,push,start,yard);if(!run.advance(seconds))return false;
@@ -317,13 +318,15 @@ function alone(soil,plan,start,yard){
    if(run.found&&!(best?.crew.minutes<=run.found.crew.minutes))best=run.found;(plan.tries??=[]).push(run.tried);
    run=null;if(++way<ways.length)return false;
    bulk=false;plan.checking=false;
-   if(best&&best.crew.minutes<=plan.crew.minutes+1){plan.options.unshift(best.crew);Object.assign(plan,best);prepare(plan,plan.busy);delete plan.finish;return true}
+   if(best?.crew.minutes<=plan.crew.minutes+1){blade();return true}
    return !plan.finish;
   }
   last??=finishPlan(plan.finish);run??=tryOut(finished(soil,plan),last,start,yard);
   if(!run.advance(seconds))return false;
   plan.checking=false;
   if(last.error)delete plan.finish;
+  // Counting the bulldozer's run at the end, was it the quicker way after all?
+  else if(best?.crew.minutes<=plan.crew.minutes+last.crew.minutes+1)blade();
   else plan.crew={...plan.crew,workers:plan.crew.workers+1,minutes:plan.crew.minutes+last.crew.minutes};
   return true;
  }};
