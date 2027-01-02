@@ -131,8 +131,9 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH,held=nul
   if(h<=DRY)return 0;
   const mean=.8*q+.1*(before+after);
   let v=(mean-G*h*dt*(yb-ya)/step)/(1+dt*(q<0?-q:q)*friction(h));
+  if(v*v<=G*h*h*h)return v;
   const top=h*Math.sqrt(G*h);
-  return v>top?top:v<-top?-top:v;
+  return v>0?top:-top;
  }
  function tick(dt){
   if(ticks++%8===0)wake();
