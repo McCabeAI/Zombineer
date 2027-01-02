@@ -33,7 +33,7 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const ground=roughGround(()=>ridge.world,()=>sites.version);
 const rise=(x,z)=>changeAt(ridge.world,x,z);
 // Crews and their machines, in map metres. Dirt is ground, not a thing.
-const standing=p=>live.flatMap(({x,z,site})=>!site||Math.abs(x-p.x)>45||Math.abs(z-p.z)>45?[]:site.space.movers().filter(s=>s.of!=='heap'&&!s.over&&s.hi>.2).map(s=>({...s,x:s.x+x,z:s.z+z,lo:-9,hi:9})));
+const standing=p=>live.flatMap(({x,z,site})=>!site||Math.abs(x-p.x)>45||Math.abs(z-p.z)>45?[]:site.space.movers().filter(s=>s.of!=='heap'&&!s.over&&s.hi>.2).map(s=>({...s,x:s.x+x,z:s.z+z,lo:-9,hi:9}))).concat(sites.crew.rover&&Math.hypot(sites.crew.rover.x-p.x,sites.crew.rover.z-p.z)<45?[{...sites.crew.rover,of:'excavator',lo:-9,hi:9}]:[]);
 const shape=(car,p)=>vehicle(car.type,{x:p.x,z:p.z,yaw:p.yaw},'car').map(s=>({...s,lo:-9,hi:9}));
 const door=(p,side)=>({x:p.x+side*1.8*Math.cos(p.yaw),z:p.z-side*1.8*Math.sin(p.yaw)});
 const screen=screenAt;

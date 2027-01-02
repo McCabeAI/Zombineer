@@ -7,7 +7,7 @@ import {createHand,standby} from './crew-walk.js';
 import {staffing} from './staffing.js';
 import {pairUp,partWays} from './teamwork.js';
 import {bench} from './diggers.js';
-import {CLIMB,guests,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
+import {CLIMB,guests,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,leftAt,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createRidgePickup} from './ridge-pickup.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
@@ -93,7 +93,7 @@ export function createWorksite(opening=openStorage(),place=null){
   free(now,next){
    // Give way to somebody about to come by, but never dither in their path.
    const soon=next[0].who&&!home&&actors.folk?folk(actors.folk.soon):[];
-   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site,62,me)]:all,.15);
+   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site,62,me)]:[...all,...leftAt(x,z,70)],.15);
    if(me.who){
     if(wall(me)&&!wall(now[0]))return false;
     // Thing by thing. Close to one of them is no leave to walk into another.

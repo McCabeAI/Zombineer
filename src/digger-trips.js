@@ -94,16 +94,22 @@ export function createTrips(home,world){
   };
   place();
   return {site,pos,get yaw(){return yaw},
+   // True when something is in front of it and it has stopped.
+   held:false,
+   // Another way from where it is now.
+   take(next){runs=next;i=0},
    // True once it is there.
-   advance(dt){
-    let left=dt*1.4;
+   advance(dt,clear=()=>true){
+    let left=dt*1.4;this.held=false;
     while(left>1e-6&&i<runs.length){
      const to=runs[i],dx=to.x-pos.x,dz=to.z-pos.z,d=hypot(dx,dz);
      if(d<1e-6){i++;continue}
      // It turns on the spot before it goes on.
      const turn=Math.atan2(Math.sin(Math.atan2(dx,dz)-yaw),Math.cos(Math.atan2(dx,dz)-yaw)),most=left*.6;
      if(abs(turn)>.02){yaw+=max(-most,min(most,turn));left-=min(left,abs(turn)/.6);if(abs(turn)>most)break}
-     yaw=Math.atan2(dx,dz);const go=min(d,left);pos.x+=dx/d*go;pos.z+=dz/d*go;left-=go;if(go===d)i++;
+     yaw=Math.atan2(dx,dz);const go=min(d,left),near=min(d,.4);
+     if(!clear(pos,{x:pos.x+dx/d*max(go,near),z:pos.z+dz/d*max(go,near)})){this.held=true;break}
+     pos.x+=dx/d*go;pos.z+=dz/d*go;left-=go;if(go===d)i++;
     }
     place();return i>=runs.length;
    }};

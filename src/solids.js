@@ -100,6 +100,8 @@ export const standing={tree:[.48,9],pine:[.48,9],fir:[.48,9],rock:[1,1.2],granit
 const near=new Map();
 // Cars somebody drove here and left. One still on the move looks out for itself.
 export const left=(x,z,reach)=>actors.moved.size?[...actors.moved].filter(([car,p])=>car!==actors.rolling&&hypot(p.x-x,p.z-z)<reach):[];
+// The same as solids about a place.
+export const leftAt=(x,z,reach)=>left(x,z,reach).flatMap(([car,p])=>vehicle(car.type,{x:p.x-x,z:p.z-z,yaw:p.yaw},car).map(s=>({...s,still:true})));
 // With `by`, only what could touch somebody standing there.
 export function scenery(site,reach=62,by=null){
  const key=site.x+','+site.z+','+reach;let all=near.get(key);
@@ -117,7 +119,7 @@ export function scenery(site,reach=62,by=null){
   near.set(key,all);
  }
  const here=by?s=>hypot(s.x-by.x,s.z-by.z)<(s.r??5)+1:()=>true;
- const cars=left(site.x,site.z,reach).flatMap(([car,p])=>vehicle(car.type,{x:p.x-site.x,z:p.z-site.z,yaw:p.yaw},car).map(s=>({...s,still:true})));
+ const cars=leftAt(site.x,site.z,reach);
  return [...cars,...all.filter(s=>here(s)&&(!s.wild||!simulatedWild(s.of,site))),...site.water&&!site.open?by?fixtures.filter(here):fixtures:[]];
 }
 

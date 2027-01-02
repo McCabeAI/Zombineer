@@ -8,7 +8,7 @@ import {seekParking,seekWayOut,lead,pack,packed,timed,unpack} from './park.js';
 import {createHand,standby} from './crew-walk.js';
 import {bench} from './diggers.js';
 import {seats,freeSeats,hemmed} from './seats.js';
-import {depth,person,vehicle} from './solids.js';
+import {clash,depth,leftAt,person,scenery,vehicle} from './solids.js';
 
 const {sin,cos,atan2,hypot,min,max,PI}=Math,TICK=.05;
 // The mine road, straight past the dig. Distances run along it towards Camp,
@@ -46,15 +46,21 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
    if(s.of==='pickup'||s.who&&!people||s.lo>2.2)continue;
    extra.push(out(s.r?{x:s.x,z:s.z,r:s.r+(s.who?.45:.25)}:{x:s.x,z:s.z,yaw:s.yaw,w:s.w+.25,d:s.d+.25}));
   }
+  for(const s of leftAt(here.x,here.z,110))extra.push(out({x:s.x,z:s.z,yaw:s.yaw,w:s.w,d:s.d}));
   // Room for everyone waiting their turn.
   for(const b of [standby,...Array.from({length:8},(_,i)=>bench(i))])extra.push(out({x:b.x,z:b.z,r:.55}));
   (haul()?.path??[]).forEach((p,i)=>{if(i%8===0)extra.push(out({x:p.x,z:p.z,yaw:p.yaw,w:1.6,d:3.9}))});
   return yield* survey(round??{x:here.x,z:here.z},64,{extra,height,gone:p=>!!here.hidden?.has(p),ground:(x,z)=>Math.abs(change(x,z))>.12});
  }
+ const parkedOn=p=>{const {x,z}=site(),q=leftAt(x,z,110);return q.length>0&&!!clash(body(p),q,.02)};
  const world=p=>{const {x,z}=site();return {x:p.x+x,z:p.z+z,yaw:p.yaw}};
  // home is the way to Camp, along the mine road.
  const home=()=>camp??world({...at(400,0),yaw:0});
- const further=(land,add,gate)=>{const more=lead(land,gate,LEAD);if(more.length)add(more)};
+ // The road goes on past the ground that was looked at, as far as it is clear.
+ const further=(land,add,gate)=>{
+  const {x,z}=site(),solid=scenery({...site(),hidden:site().hidden},LEAD+75),all=lead(land,gate,LEAD),shut=all.findLastIndex(p=>clash(body({x:p.x-x,z:p.z-z,yaw:p.yaw}),solid,.02)),more=all.slice(shut+1);
+  if(more.length)add(more);
+ };
  function* planIn(from=null){
   const land=yield* ground(!!from),{x,z}=site(),n=truck?.riders.length??2;
   const found=yield* seekParking(land,{x,z,r:RING+.4},{people:max(1,n),loads:2,home:home(),clear:q=>[[-2.5,-1],[-2.5,1],[2.5,-1],[2.5,1]].every(([f,s])=>{const p=ahead(q,f,s);return hypot(p.x-x,p.z-z)>ROOM}),start:from&&world(from)});
@@ -235,8 +241,9 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
     const ids=truck.riders.map(r=>r.id);truck=null;heard({kind:'set off',ids});return;
    }
    // It stops short of anything in its way, and of ground that has been dug
-   // since it set off.
-   if([dt,.35,.8].every(t=>space.free(body(here),body(leg.at(time+t))))&&!rough(world(leg.at(time+.8)))){truck.time+=dt;truck.held=0;return}
+   // since it set off. A car somebody has left won't move off, so it keeps room
+   // to back away from that.
+   if([dt,.35,.8].every(t=>space.free(body(here),body(leg.at(time+t))))&&!rough(world(leg.at(time+.8)))&&[1.3,1.8,2.4].every(t=>!parkedOn(leg.at(time+t)))){truck.time+=dt;truck.held=0;return}
    truck.held+=dt;
    // Somebody stays in the way, so look for a way round them.
    if(truck.held>5&&!(truck.wait>0)&&!search){

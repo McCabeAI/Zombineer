@@ -15,7 +15,7 @@ import {createWaters} from './waters.js';
 import {createTrips} from './digger-trips.js';
 import {land,shore} from './land.js';
 import {actors} from './driver.js';
-import {left} from './solids.js';
+import {depth,left,vehicle} from './solids.js';
 import {vehicleSizes} from './fleet.js';
 import {WALK} from './pace.js';
 import {EDGE} from './tree-crew.js';
@@ -33,7 +33,7 @@ export function createSites(home=ridge){
  const queue=[],list=[],world=()=>home.world;
  const waters=createWaters(()=>home.world),digger=createTrips(home,()=>home.world);
  // Seconds until the excavator is back at Iron Ridge, once it is wanted there.
- let due=0,crawl=null;
+ let due=0,crawl=null,stood=0;
  const sites={home,list,queue,change:(x,z)=>changeAt(home.world,x,z),waters,digger,begin,cancel,goHome,flatten,survey,surveying,machine,plan,quoting,sketch,tick,rest,near,show,ready:null,crew:null,
   get project(){return project},get busy(){return !!project||!!home.job&&!home.job.done}};
 
@@ -366,7 +366,10 @@ export function createSites(home=ridge){
   let moving=home.tick(dt,budget)||due>0;
   if(now?.rigged&&now.away){
    if(!crawl&&now.manned)setOff(now);
-   if(crawl&&now.manned&&!now.job?.paused){moving=true;if(crawl.advance(dt*(speeds[now.speed]??1))){now.site.heading=crawl.yaw;crawl=null;arrive(now)}show()}
+   if(crawl&&now.manned&&!now.job?.paused){moving=true;if(crawl.advance(dt*(speeds[now.speed]??1),past)){now.site.heading=crawl.yaw;crawl=null;arrive(now)}else if(!crawl.held)stood=0;else if((stood+=dt)>2){
+    // It stays there, so look for a way round.
+    stood=0;const way=digger.way(crawl.pos,{x:now.x,z:now.z},seen);if(way)crawl.take(way);
+   }show()}
   }else if(crawl){crawl=null;show()}
   for(const s of list){if(view)s.watched=abs(s.x-view.cam.x)<view.w/view.cam.zoom&&abs(s.z-view.cam.z)<1.6*view.h/view.cam.zoom;if(s.tick(dt,budget))moving=true}
   if(waters.tick(dt,budget,b=>now&&abs(now.x-b.x)<=b.half&&abs(now.z-b.z)<=b.half?speeds[now.speed]??1:1))moving=true;
@@ -380,6 +383,11 @@ export function createSites(home=ridge){
   return moving;
  }
  const needs=p=>p?.crew&&!['Shovels','Hands'].includes(p.crew.name);
+ // Somebody's car is in front of the excavator on its way over. It may always
+ // back off from one it is already close to.
+ const past=(a,b)=>[...actors.moved].every(([car,p])=>{
+  const body=vehicle(car.type,{x:p.x,z:p.z,yaw:p.yaw},car),by=q=>Math.max(...body.map(s=>depth({x:q.x,z:q.z,r:2.15,lo:0,hi:3},s)));const d=by(b);return d<=0||d<by(a)-1e-9;
+ });
  // The excavator leaves the dig where it stood.
  function depart(){
   const s=digger.at&&list.find(s=>s.rigged&&s.x===digger.at.x&&s.z===digger.at.z);digger.set(null);
@@ -472,6 +480,8 @@ export function createSites(home=ridge){
   // How far on the excavator's drive is, in minutes still to go.
   left:null,get hurry(){return speeds[at().speed]??1},
   get driveLeft(){if(!now?.rigged||!now.away||crew.left===null)return null;return min(1,crew.left/digger.seconds(now))*digger.minutes(now)},
+  // Why the excavator isn't getting any nearer.
+  get stuck(){return crawl?.held?'A car is in the excavator’s way':''},get rover(){return crawl?{...crawl.pos,r:2.15}:null},
   get fetching(){return due>0||!!now?.rigged&&now.away},
   // Seconds back to Camp when it is within sight.
   get near(){return now&&camp(now)<NEAR?max(1,camp(now)/WALK):1},sites,
