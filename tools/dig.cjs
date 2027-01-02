@@ -20,7 +20,7 @@ for(const s of rest){
  if(s.startsWith('depth')){await p.click('.earth-depths button:nth-child('+s.slice(5)+')');continue}
  const pts=s.split(';').map(q=>q.split(',').map(Number));
  const a=[];for(const [u,v] of pts)a.push(await at(x+u,z+v));
- await p.mouse.move(...a[0]);await p.mouse.down();for(const q of a.slice(1))await p.mouse.move(...q,{steps:6});await p.mouse.up();await p.waitForTimeout(700);
+ await p.mouse.move(...a[0]);await p.mouse.down();for(const q of a.slice(1))await p.mouse.move(...q,{steps:6});await p.mouse.up();await p.waitForTimeout(700);await p.waitForFunction(()=>!/Working out/.test(document.querySelector('#earth-message').textContent),null,{timeout:20000});
 }
 await shot();
 console.log(await p.evaluate(()=>{const {crew,sites}=window.zombineer;return JSON.stringify({job:!!crew.job,done:crew.job?.done,moved:crew.job?.moved|0,kg:crew.plan?.kg|0,note:crew.job?.note,present:crew.present,list:sites.list.length,msg:document.querySelector('#earth-message').textContent,info:document.querySelector('#earth-info').textContent,out:document.querySelector('output').textContent})}));

@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+globalThis.document??={getElementById:()=>null};
+const {createSites}=await import('../src/sites.js');
+const {createWorksite}=await import('../src/worksite.js');
+const {land,waterLevel}=await import('../src/land.js');
+const {channel,bank}=await import('../src/region.js');
+const {NODE}=await import('../src/world-save.js');
+const {live,changeAt}=await import('../src/lay.js');
+const {memory}=await import('./memory-store.js');
+
+const {abs,hypot,round}=Math,later=ms=>new Promise(r=>setTimeout(r,ms));
+// A fresh map, or one read back from `disk`.
+async function open(disk=memory()){live.length=0;const sites=createSites(createWorksite(Promise.resolve(disk)));await sites.ready;return sites}
+const marks=(w,d,top)=>{const m=new Map();for(let i=-w;i<=w;i++)for(let j=-d;j<=d;j++)m.set(i+4096*j,{x:i/4,z:j/4,top});return m};
+// Everybody who could help is here. Runs until the drawing is done.
+async function work(sites,most=1500,each=()=>{},people=3){
+ let t=0;for(;t<most;t+=.1){
+  const s=sites.crew;if(!sites.project&&!sites.queue.length)break;
+  s.staff(people);sites.tick(.1,Infinity);each(t);if(round(t*10)%100===0)await later(0);
+ }
+ return t;
+}
+const weight=sites=>{let cut=0,fill=0;const seen=new Set();for(const s of sites.list)for(let n=0;n<6561;n++){const k=(round(s.x/NODE)-40+n%81)+','+(round(s.z/NODE)-40+(n/81|0));if(seen.has(k))continue;seen.add(k);cut+=s.soil.layers.cut[n];fill+=s.soil.layers.fill[n]}return {cut,fill}};
+
+test('people dig a hole on a hillside, pile the dirt beside it, and it is still there after closing the game',async()=>{
+ const disk=memory(),sites=await open(disk),at={x:300,z:400};
+ assert(abs(land(303,400)-land(297,400))+abs(land(300,403)-land(300,397))>.3,'a slope');
+ const stations=sites.survey(marks(5,3,-.6),at,{tools:'shovels'});assert.equal(stations.length,1);
+ sites.begin({stations,options:{tools:'shovels'}});await later(100);
+ await work(sites);
+ assert(!sites.project);assert(sites.change(300,400)<-.5,'dug '+sites.change(300,400));
+ const {cut,fill}=weight(sites);assert(cut>0&&fill>0);
+ sites.rest();await sites.home.settled();
+ const again=await open(disk);await again.load(at,20);
+ assert(abs(again.change(300,400)-sites.change(300,400))<.001);
+});
+
+test('a job in hand carries on where it was after closing the game',async()=>{
+ const disk=memory(),sites=await open(disk);
+ sites.begin({stations:sites.survey(marks(8,4,-.8),{x:300,z:400},{tools:'shovels'}),options:{tools:'shovels'}});await later(100);
+ for(let t=0;t<60;t+=.1){sites.crew.staff(2);sites.tick(.1,Infinity)}
+ const {moved}=sites.crew.job;assert(moved>50);sites.rest();await sites.home.settled();
+ const again=await open(disk);assert(again.project);await later(50);assert(again.crew.job.moved>moved-400);
+ await work(again);assert(!again.project);assert(again.change(300,400)<-.4);
+});
+
+test('a second drawing waits its turn',async()=>{
+ const sites=await open(),dig=(x,z)=>sites.begin({stations:sites.survey(marks(3,2,-.3),{x,z},{tools:'shovels'}),options:{tools:'shovels'}});
+ assert.equal(dig(300,400),true);assert.equal(dig(312,404),false);assert.equal(sites.queue.length,1);await later(100);
+ await work(sites);assert(sites.change(300,400)<-.2&&sites.change(312,404)<-.2);
+});
+
+test('the river runs into a ditch dug from several spots, as one water',async()=>{
+ const sites=await open(),z=300,x=channel(z)+bank(z)+6,m=new Map();
+ for(let i=-32;i<=32;i++)for(let j=-2;j<=2;j++)if(!sites.sketch({x,z}).soil.shut(i/4,j/4))m.set(i+4096*j,{x:i/4,z:j/4,top:-.9});
+ const stations=sites.survey(m,{x,z},{tools:'shovels'});assert(stations.length>1);
+ sites.begin({stations,options:{tools:'shovels'}});await later(100);await work(sites,2500,()=>{},6);
+ assert(!sites.project);for(let t=0;t<120;t+=.5)sites.tick(.5,Infinity);assert.equal(sites.waters.list.length,1);
+ const {water:w}=sites.waters.list[0],far=round((x+6)/NODE)-w.nodeX+(round(z/NODE)-w.nodeZ)*w.size;
+ assert(w.depth[far]>.1,'wet at the far end '+w.depth[far]);
+ assert(w.ground[far]+w.depth[far]+w.datum<waterLevel(channel(z),z)+.1);
+ const a=w.audit();assert(abs(a.adrift)<.01,'lost '+a.adrift);
+});
+
+test('the excavator is driven to a big job, works its way along, and stays there',async()=>{
+ const sites=await open(),at={x:9,z:-104},stations=sites.survey(marks(25,6,-.9),at,{tools:'all'});
+ assert(stations.length>1&&stations.every(s=>s.rig));assert(stations[0].travel>400,'a long way from Iron Ridge');
+ // It never stands on ground it has dug, and each mark belongs to one spot.
+ const dug=[];for(const s of stations){assert(dug.every(p=>hypot(p.x-s.x,p.z-s.z)>2.5));for(const p of s.marks){const r=hypot(p.x-s.x,p.z-s.z);assert(r>3.2&&r<7.25)}dug.push(...s.marks)}
+ sites.begin({stations,options:{tools:'digger'}});await later(100);
+ assert(sites.crew.fetching&&sites.crew.trip>30);
+ await work(sites,1500,()=>{},1);
+ assert(!sites.project);assert(sites.home.away&&sites.digger.at);
+ for(const [u,v] of [[-5,0],[0,0],[5,0]])assert(sites.change(at.x+u,at.z+v)<-.8,'dug at '+u);
+ // The next one is close by, so there is no long drive.
+ assert(sites.digger.minutes({x:20,z:-90})<2);
+});
+test('it does not come for a small one',async()=>{
+ const sites=await open();assert(!sites.survey(marks(4,3,-.6),{x:9,z:-104},{tools:'all'})[0].rig);
+});

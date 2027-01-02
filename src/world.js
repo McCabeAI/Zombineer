@@ -276,7 +276,7 @@ export function world(canvas){
  const mobile=[],dozer=bladeModel();
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,bare=false,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
+   eachActor(({x,z,yaw,bare=false,on,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
      const pad=footprint?12:6;
      if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
      const geo=blade===undefined?model(type,0,variant).geo:dozer(0,variant,blade);
@@ -294,7 +294,7 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
-     const base=bare?land(x,z):footing(x,z)+(dug.any?changeAt(sites.home.world,x,z):0);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
+     const base=on!==undefined?on:bare?land(x,z):footing(x,z)+(dug.any?changeAt(sites.home.world,x,z):0);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
      const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
      const size=grounded||bed?1:1/(1+.09*lift);
