@@ -5799,8 +5799,11 @@ o,O,X),soft:!0,stats:()=>({calls:w,triangles:0,chunks:Q.items.size})}}var NI=16,
     float a=fract(time*.3),b=fract(time*.3+.5);
     float n=mix(strokes(vAt-vec2(.1,1.1)*a+3.1*floor(time*.3)),strokes(vAt-vec2(.1,1.1)*b+5.7*floor(time*.3+.5)),abs(2.*a-1.));
     n=mix(.5,n,fine);
-    vec3 pale=vec3(.337,.706,.729),body=vec3(.180,.569,.663),dark=vec3(.090,.380,.530);
+    vec3 pale=vec3(.337,.706,.729),body=vec3(.180,.569,.663),dark=vec3(.115,.460,.585);
     vec3 c=mix(pale,body,smoothstep(.04,.35,vDeep));c=mix(c,dark,smoothstep(.5,3.2,vDeep)*.75);
+    // From higher up the ripples are too fine to see, so broader ones take over.
+    float far=smoothstep(.05,.2,px)*(1.-smoothstep(.45,.9,px)),s=mix(.5,strokes(vAt*.19-vec2(.02,.22)*time),far);
+    c*=.93+.14*s;c=mix(c,vec3(.45,.80,.82),smoothstep(.58,.74,s)*.3);
     c*=.95+.12*n;c=mix(c,vec3(.604,.902,.886),smoothstep(.66,.74,n)*.5);
     float grade=length(vec2(dFdx(vDeep),dFdy(vDeep)))/max(1e-5,px),wob=.06*noise(vAt*4.+time*.3);
     c=mix(c,vec3(.72,.93,.87),(1.-smoothstep(.07+wob,.16+wob,vDeep/max(grade,.03)))*.8);
