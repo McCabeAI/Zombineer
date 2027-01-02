@@ -69,7 +69,7 @@ function splitRail(k,l,v){
 function timberPier(k,l,v){
  const plank=['#bb824a','#9e734d','#c49363'][v],post='#674831';
  function pile(x,z){
-  k.cyl(x,.53,z,.16,1.06,post,6);
+  k.cyl(x,-.47,z,.16,3.06,post,6);
   if(l<2)k.cyl(x,1.08,z,.185,.11,'#e7c992',6);
  }
  const width=[6.8,4.7,2.44][v],cx=v===1?1.39:0;

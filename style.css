@@ -488,6 +488,8 @@ body:not(.working) main:has(#terrain-hud[data-phase=work]:not([hidden])) #work-o
 .work-note span{flex:1}#work-undo{min-width:74px;border-radius:12px;color:#432b1c;text-shadow:none;background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619}
 @media(max-width:365px){#work-open{width:108px}.job-icon{display:none}.job .job-grip{min-width:34px}}
 @media(max-height:540px){#work-open{top:62px;right:calc(var(--right) + 387px)}}
+/* Sideways, the job in hand leaves room for it under the zoom buttons. */
+@media(max-height:540px){body:not(.working) main:has(#terrain-hud[data-phase=work]:not([hidden])) #work-open{top:142px;right:var(--right)}}
 @media(prefers-reduced-motion:reduce){.job{transition:none}}
 
 /* Send a crew anywhere. */

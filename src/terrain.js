@@ -5,16 +5,26 @@ import {paintScars} from './decay.js';
 import {sheet,swatch} from './landscape.js';
 import {biome,reliefCanvas} from './relief.js';
 import {paintPortCrossings} from './dockside.js';
-import {south as southern,tracks,crossing,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
+import {riverBridges} from './river-bridges.js';
+import {south as southern,tracks,crossing,channel,bank,coast,lakes,lakeEdge,spans,groundRoads,extent,settlements,sites} from './region.js';
 import {rng,TAU,tradeTracks} from './valley.js';
-import {paintStreets} from './urban.js';
+import {streetSteps} from './urban.js';
 import {paintBackroads} from './backroads.js';
 import {byways,paintLandmarks} from './landmarks.js';
-import {paintCanopy} from './canopy.js';
+import {canopySteps} from './canopy.js';
 const {sin,cos,max,min,abs,floor,ceil}=Math;
 const {west,east,north,south}=extent;
 const overlap=(x,z,X,Z,box,r)=>min(x,X)<box.x1+r&&max(x,X)>box.x0-r&&min(z,Z)<box.z1+r&&max(z,Z)>box.z0-r;
 const caches=new Map();
+// Close up, a bridge carries its own road, so none is painted on the bed below.
+const decks=[...riverBridges,...spans.map(p=>({...p,length:p.count*8}))];
+function offDecks(g,box){
+ g.beginPath();g.rect(box.x0-20,box.z0-20,box.x1-box.x0+40,box.z1-box.z0+40);
+ for(const {x,z,yaw,length} of decks){
+  g.save();g.translate(x,z);g.rotate(-yaw);g.rect(4-length/2,-5,length-8,10);g.restore();
+ }
+ g.clip('evenodd');
+}
 const scars=scenery.filter(p=>!p.site&&p.variant>=16&&['cottage','highrise','residence','townhouse','barn','market','storefront'].includes(p.type));
 function pattern(g,key,color){
  if(!caches.has(key))caches.set(key,swatch(...color));
@@ -89,7 +99,8 @@ function water(g,box,s,fill){
 function line(g,w,c){g.lineWidth=w;g.strokeStyle=c;g.stroke()}
 function highways(g,box,s){
  const f=1/s;
- g.lineCap='round';g.lineJoin='round';
+ g.save();g.lineCap='round';g.lineJoin='round';
+ if(s>=.6)offDecks(g,box);
  for(let i=tracks.length-1;i>=0;i--){
   const road=tracks[i],trunk=i===0,trail=i===5||i===6;
   if(road===southern.crest&&s>=.13)continue; // elevated deck and apron already rendered
@@ -115,19 +126,28 @@ function highways(g,box,s){
    }
   }
  }
- // A timber road bridge crosses the lower river on the route to the coast.
- if(s>.13 && overlap(2130,8202,2420,8218,box,8)){
-  const x=channel(8210);
-  g.fillStyle='#856043';g.fillRect(x-95,8206,190,8);
-  g.fillStyle='#bf945d';
-  for(let i=-95;i<95;i++)g.fillRect(x+i,8206,.938,8);
-  for(const z of [8205.87,8213.92]){
-   g.fillStyle='#443b32';g.fillRect(x-95,z,190,.24);
-   for(let i=-95;i<=95;i+=5)g.fillRect(x+i,z-.2,.52,.56);
-  }
- }
+ g.restore();
 }
-function lanes(g,box,s,dirt){
+// All the streets of a town on one small picture, for a view that moves too
+// fast to paint them one by one.
+const SHEET=1.5,towns=new Map(),half=city=>city?[280,236]:[184,168];
+function* townSteps(p){
+ const city=p.kind==='city',[a,b]=half(city),c=sheet(2*a*SHEET,2*b*SHEET),g=c.getContext('2d',{willReadFrequently:true});
+ g.setTransform(SHEET,0,0,SHEET,a*SHEET,b*SHEET);
+ for(const _ of streetSteps(g,city,p.id)){g.getImageData(0,0,1,1);yield}
+ g.getImageData(0,0,1,1);towns.set(p.id,c);if(towns.size>3)towns.delete(towns.keys().next().value);return c;
+}
+// Makes that picture for a town in a view. False once there is nothing to do.
+let town=null;
+export function townAhead(box,until){
+ if(!town){
+  const p=settlements.find(p=>p.kind!=='village'&&!towns.has(p.id)&&overlap(p.x-90,p.z-90,p.x+90,p.z+90,box,0));
+  if(!p)return false;town=townSteps(p);
+ }
+ while(performance.now()<until)if(town.next().done){town=null;break}
+ return true;
+}
+function* lanes(g,box,s,dirt,quick){
  if(s<.055)return;
  g.lineCap='round';
  for(const [x,z,u,v,r] of groundRoads){
@@ -138,12 +158,13 @@ function lanes(g,box,s,dirt){
  for(const p of settlements){
   const city=p.kind==='city',a=city?266:p.kind==='town'?170:89,b=city?222:p.kind==='town'?154:89;
   if(!overlap(p.x-a,p.z-b,p.x+a,p.z+b,box,5))continue;
-  g.save();
+  yield;g.save();
   if(p.kind==='village'){
    g.translate(p.x,p.z);g.rotate(-(p.yaw||0));g.translate(-91,60);
    tradeTracks(g,'#784b27');
   }else{
-   g.translate(p.x,p.z);paintStreets(g,city,p.id);
+   g.translate(p.x,p.z);const t=quick&&abs(g.getTransform().a)<SHEET*1.7&&towns.get(p.id);
+   if(t){const [a,b]=half(city);g.drawImage(t,-a,-b,2*a,2*b)}else yield* streetSteps(g,city,p.id);
   }
   g.restore();
  }
@@ -151,7 +172,7 @@ function lanes(g,box,s,dirt){
 export function painter(g){
  const patterns=new Map();
  function pat(k,c){if(!patterns.has(k))patterns.set(k,pattern(g,k,c));return patterns.get(k)}
- return (box,s,overview=false)=>{
+ const steps=function*(box,s,overview=false,rush=Infinity){
   const {x0,x1,z0,z1}=box, w=x1-x0,h=z1-z0;
   g.save();
   g.fillStyle='#244449';g.fillRect(x0-1,z0-1,w+2,h+2);
@@ -161,13 +182,15 @@ export function painter(g){
    const x=max(west,x0-320),z=max(north,z0-380),dx=min(east,x1+320)-x,dz=min(south,z1+380)-z;
    if(dx>0&&dz>0)g.drawImage(relief,(x-west)*rx,(z-north)*rz,dx*rx,dz*rz,x,z,dx,dz);
   }
+  yield;
   if(s>.115){
    let k=biome((x0+x1)/2,(z0+z1)/2);
    if(k==='valley')k='grassland';
    g.globalAlpha=min(1,(s-.115)*1.5);
    g.fillStyle=pat(k,colors[k]);g.fillRect(x0,z0,w,h);g.globalAlpha=1;
   }
-  if(overview)paintCanopy(g,x0,x1,z0,z1,s);
+  if(overview){g.globalAlpha=+overview;yield* canopySteps(g,x0,x1,z0,z1,s,rush);g.globalAlpha=1}
+  yield;
   let blue;
   if(s>.54)blue=pat('water',['#339fb1','#81f5e6','#17678c']);
   else{
@@ -175,14 +198,24 @@ export function painter(g){
    for(const [stop,c] of [[0,'#369da9'],[.38,'#48b0b1'],[.67,'#22879d'],[1,'#195e86']])blue.addColorStop(stop,c);
   }
   g.lineJoin='round';water(g,box,s,blue);
+  yield;
   paintBackroads(g,box,s,byways.roads);
+  yield;
   paintLandmarks(g,box,s);
+  yield;
   highways(g,box,s);
   paintPortCrossings(g,box,s,...crossing.at(-1));
-  if(s>.055)lanes(g,box,s,s>=1?pat('dirt',['#dbab6c','#ffe1a8','#90603b']):'#dfba77');
+  yield;
+  const quick=rush<Infinity;
+  if(s>.055)yield* lanes(g,box,s,s>=1?pat('dirt',['#dbab6c','#ffe1a8','#90603b']):'#dfba77',quick);
+  yield;
   paintPark(g,box,s);
-  paintScars(g,scars,box,s);
-  paintWrecks(g,box,s);
+  yield;
+  // Cracks and skid marks are not missed while everything moves.
+  if(!quick){paintScars(g,scars,box,s);yield;paintWrecks(g,box,s)}
   g.restore();
  };
+ const draw=(...view)=>{for(const _ of steps(...view));};
+ // The same a little at a time. It stops between layers, never inside one.
+ draw.steps=steps;return draw;
 }

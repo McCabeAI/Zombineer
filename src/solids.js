@@ -4,7 +4,7 @@ import {TILE} from './valley.js';
 import {regionChunk} from './wilds.js';
 import {buildings} from './region.js';
 import {fleet,vehicleSizes} from './fleet.js';
-import {simulatedWild} from './driver.js';
+import {actors,simulatedWild} from './driver.js';
 import {fixtures} from './ridge-water.js';
 
 // The one rule for everything with weight: two solid things never share the
@@ -58,6 +58,10 @@ export function overlaps(list,slack=.05){
 }
 
 export const person=(p,of=p)=>[{...ball(of,p.x,p.z,PERSON,p.lift||0,(p.lift||0)+1.75),who:true}];
+// A crew that is not from here, with its truck, as `site` sees them.
+export const guests=(list,{x,z},reach=100)=>list.filter(p=>Math.hypot(p.x-x,p.z-z)<reach&&!(p.type==='driver'&&p.lift>.3)).flatMap(p=>{
+ const q={x:p.x-x,z:p.z-z,yaw:p.yaw};return (p.type==='crewPickup'?vehicle('pickup',q,'another crew'):person(q,p)).map(s=>({...s,guest:true}));
+});
 // How far a bulldozer can rise on fresh dirt while something hangs over it.
 export const CLIMB=.9;
 // Nobody stands under a boom or a loaded bucket, however high it is. Counting
@@ -94,7 +98,12 @@ export function excavator(parts,site){
 // What the map put there: parked vehicles, rocks, trunks and buildings.
 export const standing={tree:[.48,9],pine:[.48,9],fir:[.48,9],rock:[1,1.2],granite:[1.9,2.5],ore:[2.4,2],peak:[8,9],mine:[9,6]};
 const near=new Map();
-export function scenery(site,reach=62){
+// Cars somebody drove here and left. One still on the move looks out for itself.
+export const left=(x,z,reach)=>actors.moved.size?[...actors.moved].filter(([car,p])=>car!==actors.rolling&&hypot(p.x-x,p.z-z)<reach):[];
+// The same as solids about a place.
+export const leftAt=(x,z,reach)=>left(x,z,reach).flatMap(([car,p])=>vehicle(car.type,{x:p.x-x,z:p.z-z,yaw:p.yaw},car).map(s=>({...s,still:true})));
+// With `by`, only what could touch somebody standing there.
+export function scenery(site,reach=62,by=null){
  const key=site.x+','+site.z+','+reach;let all=near.get(key);
  if(!all){
   all=[];
@@ -109,7 +118,9 @@ export function scenery(site,reach=62){
    for(const p of regionChunk(i,j))add(p,true);
   near.set(key,all);
  }
- return [...all.filter(s=>!s.wild||!simulatedWild(s.of,site)),...site.water?fixtures:[]];
+ const here=by?s=>hypot(s.x-by.x,s.z-by.z)<(s.r??5)+1:()=>true;
+ const cars=leftAt(site.x,site.z,reach);
+ return [...cars,...all.filter(s=>here(s)&&(!s.wild||!simulatedWild(s.of,site))),...site.water&&!site.open?by?fixtures.filter(here):fixtures:[]];
 }
 
 // Could the excavator put its bucket down here with the arm clear of these?
@@ -137,10 +148,21 @@ export function freeSpot(shape,want,others,{far=14,step=.5,ok=()=>true}={}){
 }
 
 // A way on foot round everything solid, as straight runs. Null when there is none.
-const CELL=.4;
-export function walkPath(from,to,others){
+// A small `cell` and no `pad` finds gaps somebody can only just get through.
+// `solid` says where anything else stands that was never listed one by one.
+export function walkPath(from,to,others,solid=()=>false,{cell:CELL=.4,pad=.06}={}){
  const list=others.filter(s=>s.lo<1.7&&hypot(s.x-from.x,s.z-from.z)<hypot(to.x-from.x,to.z-from.z)+30),open=new Map();
- const clear=(x,z)=>!list.some(s=>depth({x,z,r:PERSON+.06,lo:0,hi:1.75},s)>0);
+ // Sorted into squares, so that each step only asks about what is close.
+ const SQ=2,squares=new Map(),sq=v=>floor(v/SQ);
+ for(const s of list){
+  const r=(s.r??hypot(s.w,s.d))+PERSON+pad;
+  for(let i=sq(s.x-r);i<=sq(s.x+r);i++)for(let j=sq(s.z-r);j<=sq(s.z+r);j++){const k=i*8192+j,l=squares.get(k);l?l.push(s):squares.set(k,[s])}
+ }
+ const clear=(x,z)=>{
+  const l=squares.get(sq(x)*8192+sq(z));
+  if(l){const me={x,z,r:PERSON+pad,lo:0,hi:1.75};for(const s of l)if(depth(me,s)>0)return false}
+  return !solid(x,z);
+ };
  const sight=(a,b)=>{const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.15);for(let i=1;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true};
  if(!clear(to.x,to.z))return null;
  if(sight(from,to))return [to];

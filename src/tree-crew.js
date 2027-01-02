@@ -6,7 +6,7 @@
 import {regionChunk} from './wilds.js';
 import {TILE,river,width} from './valley.js';
 import {NODE,TILE_NODES} from './world-save.js';
-import {roomy,campBounds,stacks,stops,ends,spotOf,TRIP,sites,bulk,PERSON,girth,clearSpot,ahead,door,drive,walk,snag,struck,shouldered,toBlock,TIPS,LOG} from './camp-ways.js';
+import {ground,roomy,campBounds,stacks,stops,ends,spotOf,TRIP,sites,bulk,PERSON,girth,clearSpot,ahead,door,drive,walk,snag,struck,shouldered,toBlock,TIPS,LOG} from './camp-ways.js';
 import {CARRY,WALK} from './pace.js';
 import {quickest,best,onFoot,riders} from './crew-choice.js';
 import {seats,freeSeats,hemmed} from './seats.js';
@@ -73,7 +73,7 @@ const toLine=(p,a,b)=>{
 // touch. Null when a log does not fit through.
 const hauls=new Map();
 function haul(from,to,inWay=[]){
- const id=[from.x,from.z,to.x,to.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join();
+ const id=[from.x,from.z,to.x,to.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join()+ground.version;
  if(hauls.size>4000)hauls.clear();
  if(!hauls.has(id))hauls.set(id,carryWay(from,to,inWay));
  return hauls.get(id);
@@ -154,6 +154,7 @@ const line=(p,out,offsets)=>offsets.map(s=>ahead(p,out,s));
 export const slots={
  camp:line(YARD,bulk.camp[1]+REACH,[-2.6,-1.3,0,1.3,2.6]),
  piles:Object.fromEntries(sites.map(k=>[k,[...line(stacks[k],bulk.woods[1]+REACH,[0,-1.75,1.75]),...line(stacks[k],0,[-bulk.woods[0]-REACH,bulk.woods[0]+REACH])].filter(p=>clearSpot(p)&&roomy(p,stacks[k])&&walk({x:-3.85,z:-14},p)&&walk(p,{x:-3.85,z:-14}))])),
+ spare:[6.75,8,5.5].flatMap(z=>[.5,1.75,-.75].map(x=>({x,z}))),
  rest:[-15.4,-14].flatMap(z=>[-3.85,-2.6,-5.1,-6.35,-7.6,-8.85].map(x=>({x,z}))),
  // At Camp one person fits between the bed and the rack, and barely has to walk.
  bed:{camp:[ahead(stops.camp,-1.05,bulk.pickup[0]+REACH),...line(stops.camp,-bulk.pickup[1]-REACH,[.75,-.75])],...Object.fromEntries(sites.map(k=>[k,[...line(stops[k],-bulk.pickup[1]-REACH,[-.75,.75]),...line(stops[k],-1.05,[-bulk.pickup[0]-REACH,bulk.pickup[0]+REACH])].filter(p=>clearSpot(p)&&roomy(p,stops[k]))]))},
@@ -197,6 +198,7 @@ const SLACK=.3;
 const mounting=(seat,pace)=>seats.pickup.places[seat].cab?.6:pace.climb;
 function where(w,t,pace){
  const done=w.total-w.left+t,u=w.total?min(1,done/w.total):1;
+ if(w.step==='dig')return w.at;
  if(w.step==='drive')return {truck:t>=w.left?spotOf(w.to):drive(w.to,w.from).at(done)};
  // In or on the truck, out of everyone's way.
  if(ABOARD.has(w.step)||w.step==='mount'&&t>=w.left||w.step==='board'&&t>w.left+mounting(w.berth,pace)+SLACK)return {inside:true};
@@ -248,7 +250,7 @@ function meets(a,b){
 // Nobody sets off until the whole of what they are about to do is clear of
 // what everyone else is doing and of where they will end up. Until then they
 // stand still, which is always safe, and look again in a moment.
-function labor(state,supply,site,pace,wrote=()=>{}){
+function labor(state,supply,site,pace,wrote=()=>{},guests=()=>[]){
  const {cut}=state,LOOK=.5,said=[];
  const plot=(w,plan)=>({at:w.at,tree:w.tree,to:w.to,berth:w.berth,...plan,left:plan.total});
  // Does the log on their shoulder touch anything that stands still?
@@ -266,12 +268,14 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  // Who stops this plan? Nobody, when it is safe to start.
  function blocker(w,plan){
   const mine=plot(w,plan),end=until(mine,pace);
-  for(const o of others(w)){
+  // People digging here go their own way, so only the next moments count.
+  for(const o of [...others(w),...guests()]){
    if(o.step!=='drive'&&ABOARD.has(o.step))continue;
-   const last=max(end,until(o,pace));
+   const last=o.step==='dig'?min(4,end):max(end,until(o,pace));
    for(let t=0;;){
     const a=where(mine,t,pace),b=where(o,t,pace);
-    if(a.inside||b.inside)break;
+    // Already touching a digger: whoever can walk off does.
+    if(a.inside||b.inside||!t&&o.step==='dig'&&dist(w.at,o.at)<.9)break;
     if(meets(a,b))return {o,t};
     if(t>=last)break;
     // Far apart, so look again once they could have come close.
@@ -303,13 +307,15 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   // Looking for ways round takes the computer a while. Somebody kept waiting
   // tries the straight way each time, and the others every three seconds.
   const looks=w.step==='wait'&&w.tries%6!==3?1:heavy?2:3;
+  // Twenty seconds with every way dug up, and they climb across.
+  const stuck=patient&&w.shut>=40;let any=false;
   for(const to of places){
    const inWay=[];
    for(let tries=0;tries<looks;tries++){
-    const way=heavy?haul(w.at,to,inWay):walk(w.at,to,inWay);if(!way)break;
+    const way=(heavy?haul(w.at,to,inWay):walk(w.at,to,inWay,true))??(stuck?walk(w.at,to,inWay,true,true):null);if(!way)break;any=true;
     const plan={step,total:max(.01,way.seconds/rate),path:way.path};
     const hit=blocker(w,plan);
-    if(!hit){const {total,path}=plan;enter(w,step,total,{path});return true}
+    if(!hit){delete w.shut;const {total,path}=plan;enter(w,step,total,{path});return true}
     const {o,t}=hit,a=where(o,max(0,t-.7),pace),b=where(o,t+.7,pace);
     // There is no way round somebody who is where you want to stand.
     if([a,b].some(p=>p.x!==undefined&&dist(p,to)<.95))break;
@@ -320,7 +326,9 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     else inWay.push(block((a.x+b.x)/2,(a.z+b.z)/2,atan2(b.x-a.x,b.z-a.z),.5,dist(a,b)/2+.5));
    }
   }
-  if(patient)wait(w,step);
+  // No way at all is a matter of the ground, and not of who stands where.
+  if(any||!ground.version)delete w.shut;else if(patient)w.shut=(w.shut??0)+1;
+  if(patient)w.shut?enter(w,'wait',LOOK,{want:step,tries:0}):wait(w,step);
   return false;
  }
  const held=()=>state.job.workers.filter(loaded).length;
@@ -334,12 +342,14 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  // Stand where the next log goes, so nobody has to throw it. Settle for
  // further off after waiting a while.
  const beside=(pile,w)=>{const at=ahead(stacks[pile],0,lie(state[pile],pile==='camp'?ROW:6).a);return [...pile==='camp'?slots.camp:slots.piles[pile]].sort((a,b)=>dist(a,at)-dist(b,at)).slice(0,w.tries>6?5:3)};
+ // Somewhere else to stand about, while the usual spots are being dug.
+ const rests=list=>{const open=[...list,...slots.spare].filter(p=>!ground.busy(p));return open.length?open.slice(0,list.length):list};
  const turn=(list,i)=>[...list.slice(i%list.length),...list.slice(0,i%list.length)];
  // Where a log cut by the pickup goes: into the bed while there is room and
  // the truck is staying, and otherwise on the pile behind where it parks.
  function unburden(w,site){
   const {job}=state,{truck}=job;
-  if(truck.at===site&&!job.workers.some(o=>o.step==='drive')&&truck.load+inbound()<pace.bed)return w.to='truck';
+  if(truck.at===site&&usable()&&!job.workers.some(o=>o.step==='drive')&&truck.load+inbound()<pace.bed)return w.to='truck';
   // The last log or two can go straight home, when nobody is coming back.
   const more=job.goal-state.camp-lot()-truck.load-job.workers.filter(o=>loaded(o)||o===w).length;
   const last=more<=0&&!lot()&&!job.workers.some(o=>o!==w&&(o.tree&&o.tree.site!=='camp'||o.to in stacks&&o.to!=='camp'));
@@ -353,7 +363,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    return w.off||w.task==='out'?go(w,step,[w.off?GATE:EDGE]):next(w,i);
   }
   if(step==='walk')return w.task===w.stand?go(w,step,errands[w.task][w.leg].places):next(w,i);
-  if(step==='home')return w.off||w.task==='out'?next(w,i):go(w,step,state.job.workers.length>6?[...slots.rest].sort((a,b)=>a.x-b.x):turn(slots.rest,i));
+  if(step==='home')return w.off||w.task==='out'?next(w,i):go(w,step,rests(state.job.workers.length>6?[...slots.rest].sort((a,b)=>a.x-b.x):turn(slots.rest,i)));
   if(step==='carry'){
    // The truck may have come or gone, or filled up, since they set out.
    if(w.step==='wait'&&w.to!=='camp'&&(w.to!=='truck'||truck.at!=='camp')){const site=w.to==='truck'?truck.at:w.to;delete w.to;unburden(w,site)}
@@ -378,9 +388,21 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  // The trees nobody has cut or claimed, closest to where their logs will go.
  const sorted={};
+ // Trees that would come down across a dig. Whether a log can be brought in
+ // past one takes longer to find out, so that is asked tree by tree.
+ const lost=new Map();let asked=0;
+ function spoiled(p,place){
+  if(!ground.version)return false;
+  if(asked!==ground.version){lost.clear();asked=ground.version}
+  const id=place+name(p);if(lost.has(id))return lost.get(id);
+  const {stand,round,lift,zone:{a,b,r}}=cutting(p);
+  const bad=[stand,lift,...round].some(q=>ground.busy(q))||[0,.25,.5,.75,1].some(t=>ground.busy({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},r+.3));
+  lost.set(id,bad);return bad;
+ }
+ const reached=(p,place)=>{if(!ground.version||haul(cutting(p).lift,place==='camp'?slots.camp[1]:slots.piles[place][0]))return true;lost.set(place+name(p),true);return false};
  const standing=(place,rest)=>{
   const claimed=new Set(rest.filter(o=>o.tree).map(o=>name(o.tree)));
-  return (sorted[place]??=supply.filter(p=>p.far[place]<Infinity).sort((a,b)=>a.far[place]-b.far[place])).filter(p=>!cut.has(name(p))&&!claimed.has(name(p)));
+  return (sorted[place]??=supply.filter(p=>p.far[place]<Infinity).sort((a,b)=>a.far[place]-b.far[place])).filter(p=>!cut.has(name(p))&&!claimed.has(name(p))&&!spoiled(p,place));
  };
  // A log on the shoulder wears people out, so a second of that counts for more.
  const HEAVY=1.3;
@@ -393,11 +415,11 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  // is the trip, shared by the load, unless it has to be made anyway.
  function aim(rest,left){
   const {job}=state,{truck}=job,crew=max(1,team().length);
-  if(job.method==='foot')return 'camp';
+  if(job.method==='foot'||!usable())return 'camp';
   const room=truck.at==='camp'?pace.bed:pace.bed-truck.load;
   const option=place=>{
    const want=min(left,place==='camp'?pace.bed:max(1,room)),trees=standing(place,rest).slice(0,want);
-   if(!trees.length)return null;
+   if(!trees.length||place!=='camp'&&!rolls(place))return null;
    // Logs already waiting there share the trip.
    const waits=place==='camp'?0:state[place];
    let extra=0;
@@ -414,6 +436,9 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   const at=truck.at!=='camp'&&(truck.load||aboard().length);
   return best((at?sites:['camp',...sites]).map(option))?.place??null;
  }
+ // Can the pickup go out from here and come home again? Not across a dig.
+ const rolls=k=>ground.open(k,'camp')&&ground.open('camp',k);
+ const usable=()=>state.job.truck.at==='camp'?sites.some(rolls):ground.open('camp',state.job.truck.at);
  const aboard=()=>state.job.workers.filter(o=>o.seat!==undefined||o.berth!==undefined);
  const near=(o,at,far=32)=>o.seat!==undefined||dist(o.at,stops[at])<far;
  // Once somebody has climbed in, the trip is on. It waits for hands that are
@@ -510,11 +535,13 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   return drive('camp',truck.at).seconds+truck.load*each+15;
  }
  // Somebody bound for Iron Ridge has first call on it.
- const called=()=>state.job.lend&&state.job.pickup&&state.job.workers.some(o=>o.task==='out'&&!o.off);
+ const called=()=>state.job.lend&&ground.open('out','camp')&&state.job.pickup&&state.job.workers.some(o=>o.task==='out'&&!o.off);
  const claimed=()=>called()&&state.job.truck.at==='camp'&&!state.job.truck.load;
+ // The pickup can't get to where they are going.
+ let barred=false;
  function hitch(w,i){
   const {job}=state,{truck}=job,crew=team();
-  if(!job.pickup||job.lent)return false;
+  if(!job.pickup||job.lent||barred||!ground.open('out','camp'))return false;
   const busy=truck.at!=='camp'||truck.load||job.workers.some(o=>o.step==='drive')||aboard().some(o=>o!==w&&o.task!=='out');
   const walking=onFoot(dist(w.at,EDGE)/WALK+TRIP.walk),riding=at=>onFoot(at/WALK)+drive('out','camp').seconds+TRIP.ride+TRIP.enter;
   // The list puts their job first. So they wait for it unless it will be
@@ -585,6 +612,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   }
   // Logs are waiting here and hands are short.
   if(!last&&truck.at!=='camp'&&state[truck.at]>rest.filter(o=>act(o)==='meet').length&&truck.load+inbound()<pace.bed&&rest.filter(o=>['load','meet'].includes(act(o))).length<2)return out();
+  // Dug up since they got in.
+  if(truck.at==='camp'?!usable():!ground.open('camp',truck.at))return out();
   const trip=last?{to:'camp',ready:true,left:0}:leaving(w);
   if(!trip)return out();
   if(w.seat!==0){
@@ -613,7 +642,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    return standBy(w,i);
   }
   const left=job.goal-state.camp-lot()-truck.load-rest.filter(o=>loaded(o)||act(o)==='go'||act(o)==='chop').length;
-  const wheels=method==='truck'||truck.load>0||truck.at!=='camp',home=near(w,'camp',30)&&truck.at==='camp';
+  const wheels=(method==='truck'||truck.load>0||truck.at!=='camp')&&(usable()||truck.at==='camp'),home=near(w,'camp',30)&&truck.at==='camp';
   const doing=(...list)=>rest.filter(o=>list.includes(act(o))).length;
   if(wheels&&!doing('drive')){
    // Empty the bed: one stacks and one hands logs down.
@@ -624,7 +653,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    // Fill it from the pile before starting another tree.
    if(truck.at!=='camp'&&state[truck.at]&&near(w,truck.at)&&truck.load+inbound()<pace.bed&&doing('meet')<state[truck.at]&&doing('load','meet')+rest.filter(o=>o.to==='truck').length<2)return launch(w,i,'meet');
    const ride=rideOffer(w);
-   if(ride){
+   if(ride&&ground.open(ride.to,truck.at)){
     const at=entry(truck.at,ride.seat),there=drive(ride.to,truck.at).seconds;
     // With long to wait for the last logs, there is time to cut another tree.
    const idle=truck.at==='camp'||ride.ready||ride.left<=0?0:max(0,...rest.filter(o=>o.to==='truck'||o.tree?.site===truck.at&&act(o)!=='go').map(o=>soon(o,truck.at)));
@@ -635,27 +664,27 @@ function labor(state,supply,site,pace,wrote=()=>{}){
     if(pick?.kind==='ride')return climbOn(w,ride.seat,ride)||wait(w,'next');
    }
   }
-  const site=left>0?job.site=aim(rest,left):null,trees=site?standing(site,rest).slice(0,6):[];
+  const site=left>0?job.site=aim(rest,left):null,trees=site?standing(site,rest).slice(0,6):[];let first=null;
   // More hands than this get in each other's way round one pickup and rack.
   if(rest.filter(o=>onWood(o)&&!o.off&&!['idle','home'].includes(act(o))).length>=CROWD)return standBy(w,i);
   // The closest tree that can be walked to and cut without a wait. Failing
   // that, wait for the closest.
-  for(const p of trees){w.tree={...p,site};delete w.tree.far;if(go(w,'go',[cutting(p).stand],false,false))return}
-  if(trees.length){w.tree={...trees[0],site};delete w.tree.far;return wait(w,'go')}
+  for(const p of trees){if(!reached(p,site))continue;first??=p;w.tree={...p,site};delete w.tree.far;if(go(w,'go',[cutting(p).stand],false,false))return}
+  if(first){w.tree={...first,site};delete w.tree.far;return wait(w,'go')}
   // Nothing left to cut. Nobody walks home from the trees with empty hands
   // while logs are waiting. When the rest fit on a few shoulders, people come
   // back for them if that beats another trip with the pickup.
   const pile=handy(w);
-  if(pile&&truck.at!==pile){
+  if(pile&&(truck.at!==pile||!usable())){
    const over=lot()-doing('fetch'),spare=rest.filter(o=>!away(o)&&['idle','home'].includes(act(o))).length+1;
    const carry=walk(slots.piles[pile][0],slots.camp[1])?.seconds/CARRY(pace.log);
-   const pick=best([{kind:'carry',cost:method==='foot'||near(w,pile,12)?0:over<=spare?carry:Infinity},{kind:'wait',cost:drive(pile,'camp').seconds*2+over*8+20}]);
+   const pick=best([{kind:'carry',cost:method==='foot'||!usable()||near(w,pile,12)?0:over<=spare?carry:Infinity},{kind:'wait',cost:drive(pile,'camp').seconds*2+over*8+20}]);
    if(pick.kind==='carry')return launch(w,i,'fetch');
   }
   standBy(w,i);
  }
  function standBy(w,i){
-  if(!slots.rest.some(p=>dist(w.at,p)<.05))return launch(w,i,'home');
+  if(![...slots.rest,...slots.spare].some(p=>dist(w.at,p)<.05&&!ground.busy(p)))return launch(w,i,'home');
   enter(w,'idle',0);
  }
  // One log at a time between the stack and the bed. The log is in hand, not
@@ -754,8 +783,10 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  // Back from a trip. False while somebody is standing in the way.
  function arrive(id){
-  const w={id,task:null,step:'idle',left:0,total:0,at:{...EDGE}};
-  if(blocker(w,{step:'idle',total:0}))return false;
+  // A step or two along when the usual spot is taken or dug up.
+  const free=p=>!guests().some(g=>dist(g.at,p)<1)&&!ground.rough(p),at=[[0,0],[1.3,0],[-1.3,0],[0,-1.3],[2.6,0],[1.3,-1.3],[-1.3,-1.3],[-2.6,0],[2.6,-2],[4,0]].map(([x,z])=>({...EDGE,x:EDGE.x+x,z:EDGE.z+z})).find(p=>free(p)&&clearSpot(p));
+  const w={id,task:null,step:'idle',left:0,total:0,at:at??{...EDGE}};
+  if(!at&&guests().some(g=>dist(g.at,EDGE)<1)||blocker(w,{step:'idle',total:0}))return false;
   state.job.workers.push(w);next(w,state.job.workers.length-1);return true;
  }
  const resting=()=>!state.job.coming.length&&state.job.workers.every(w=>w.step==='idle');
@@ -787,7 +818,26 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   }
  }
  function wake(){[...state.job.workers].forEach((w,i)=>{if(w.step==='idle')next(w,i)})}
- return {advance,wake,held,staff,retask,arrive,giveBack};
+ // The ground has changed under somebody standing about.
+ function shift(){[...state.job.workers].forEach((w,i)=>{if(w.step==='idle'&&ground.busy(w.at))next(w,i)})}
+ const at=(w,t)=>where(w,t,pace);
+ // A digger has stopped where somebody is about to walk. They look for another
+ // way from here, or wait where they are if nobody needs the room.
+ function dodge(){
+  const gang=guests();if(!gang.length)return;
+  [...state.job.workers].forEach((w,i)=>{
+   if(!['go','walk','home','leave','fetch','meet','board','carry','aside'].includes(w.step)||!w.path||w.left<.05)return;
+   const now=where(w,0,pace);if(!gang.some(g=>dist(now,g.at)>.9&&[.25,.5,.75].some(t=>{const p=where(w,t,pace);return p.x!==undefined&&dist(p,g.at)<.84})))return;
+   const was={...w},step=act(w),{x,z,yaw}=now,back=()=>{for(const k in w)delete w[k];Object.assign(w,was)};
+   w.at={x,z,yaw};clean(w);
+   if(step==='carry'){w.step='carry';launch(w,i,'carry')}else{w.step='idle';w.left=0;if(step==='walk'||step==='leave'||step==='home')launch(w,i,step);else next(w,i)}
+   if(!['wait','idle','aside'].includes(w.step))return;
+   back();const hold={step:'wait',total:LOOK};
+   w.at={x,z,yaw};if(blocker(w,hold))return back();
+   enter(w,'wait',LOOK,{want:step,tries:0});
+  });
+ }
+ return {advance,wake,held,staff,retask,arrive,giveBack,shift,dodge,at,bar(yes){barred=yes}};
 }
 const block=(x,z,yaw,w,d)=>({x,z,w,d,c:Math.cos(yaw),s:Math.sin(yaw),rad:hypot(w,d)});
 
@@ -801,8 +851,11 @@ export function treeCrew(world,site=SITE,pace=PACE){
   changes++;
   if(what==='tree'){const k=treeKey(tree);world.set(k,[...world.get(k)??[],tree])}
   else store(what);
- });
- const crew={site,cut,get job(){return state.job},get logs(){return state.camp},get waiting(){return lot()},
+ },()=>crew.guests);
+ const crew={site,cut,guests:[],shift:()=>{if(state.job.on)work.shift()},dodge:()=>{if(state.job.on)work.dodge()},
+  // Where everybody is some seconds from now, as they have it planned.
+  bodies:t=>state.job.workers.map(w=>({id:w.id,...work.at(w,t)})).filter(p=>!p.inside),
+  get job(){return state.job},get logs(){return state.camp},get waiting(){return lot()},
   // How many wait at each place the pickup parks.
   get piles(){return Object.fromEntries(sites.map(k=>[k,state[k]]))},
   get changes(){return changes},get held(){return work.held()},
@@ -814,7 +867,7 @@ export function treeCrew(world,site=SITE,pace=PACE){
   get people(){return [...state.job.workers.map(w=>({id:w.id,state:w.off?'leaving':w.step==='idle'?'idle':'working'})),...state.job.coming.map(id=>({id,state:'coming'}))]},
   // Seconds until something next changes, for running several jobs in step.
   next(){const {on,workers,coming,look}=state.job;return on?min(Infinity,...workers.filter(w=>w.step!=='idle').map(w=>w.left),...coming.length?[look]:[]):Infinity},
-  has:p=>cut.has(name(p)),lend(yes){if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},
+  has:p=>cut.has(name(p)),lend(yes,no=false){work.bar(no);if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},
   // A pickup nobody has: older games could close as it drove off. It never left.
   reclaim(){const {job}=state;if(!job.lent)return;delete job.lent;Object.assign(job,{pickup:true,method:'truck'});changes++;save()},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
   // Has somebody begun what they were last asked to do?

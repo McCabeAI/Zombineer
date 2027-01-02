@@ -2,10 +2,21 @@ import {walls} from './ridge-water.js';
 
 // A temporary driving session overlays the original fleet. Vehicle identity
 // is the key, so leaving the test restores the exact original arrangement.
-export const actors={person:null,moved:new Map(),scenery:null,dig:null,
+export const actors={person:null,moved:new Map(),rolling:null,scenery:null,dig:null,
  // The tree crew. Trees already cut, what stands in their place, and the
  // workers while they are on screen.
  cut:null,standing:[],crew:[],
+ // Where Camp's people are and are about to be, while somebody digs there.
+ folk:null,
+ // Is this ground under something the crew has parked or stacked?
+ parked:null,
+ // Worksites away from Iron Ridge. See sites.js.
+ digs:[],
+ // The bulldozer while it is out, stacks of logs in the woods, and trees taken
+ // down there. See wood.js.
+ dozer:null,stacks:[],gone:null,
+ // The excavator while it pushes trees over. See rover.js.
+ rover:null,
  // A crew sent out with the pickup. See outing.js.
  outing:[]};
 
@@ -18,7 +29,7 @@ export function digInView({cam,w,h}){
 // The two renderers regenerate wild tiles independently. Match the original
 // planting point, never the current position of a moving trunk or stone.
 export function simulatedWild(item,site=actors.dig){
- if(actors.cut?.(item))return true;
+ if(actors.cut?.(item)||actors.gone?.(item))return true;
  if(site){
   const x=item.x-site.x,z=item.z-site.z;
   if(Math.hypot(x,z)<10.5)return true;
@@ -48,11 +59,13 @@ export function eachActor(draw){
  if(actors.dig)for(const part of actors.dig.parts){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
+ for(const s of actors.rover?[...actors.digs,actors.rover.site]:actors.digs)for(const part of s.parts)draw(part,part.type,part.variant,part.footprint);
  if(actors.dig?.water)for(const p of walls)draw({...p,x:p.x+actors.dig.x,z:p.z+actors.dig.z},'headwall',0,[.85,.4,0]);
  for(const part of actors.crew)draw(part,part.type,part.variant,part.footprint);
  for(const part of actors.outing)draw(part,part.type,part.variant,part.footprint);
+ if(actors.dozer)draw(actors.dozer,'bulldozer',0);
  const dozer=actors.dig?.dozer;
- if(dozer)draw(dozer.pose,dozer.type,dozer.variant);
+ if(dozer&&!actors.dozer)draw(dozer.pose,dozer.type,dozer.variant);
  for(const w of actors.dig?.wrecks?.list??[])draw(w.pose,w.type,w.variant);
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.

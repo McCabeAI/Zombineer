@@ -14,20 +14,23 @@ function byShovel(plan){
  const kg=plan.raise?Math.max(plan.total??0,plan.kg-(plan.total??0)):plan.kg,haul=Math.max(3,gap(plan.to,plan.center));
  return assignment(kg,haul,'shovels').minutes+(plan.steep?kg*SHOVEL.firm:0);
 }
+// Minutes a load for somebody on their own to climb out of the excavator, drive
+// the truck themselves and climb back in.
+const CHANGE=6;
 // Adds to plan.crew: fewest, most, minutesFor(n), pick(n), skills and tools.
 // They are worked out from the plan, so they are never saved.
 export function staffing(plan){
  const now=plan.crew;if(!now||now.minutesFor)return plan;
  const first=plan.single?.crew??now;
  const {name}=first,manual=name==='Shovels'||name==='Hands',{haul}=plan;
- const fewest=!haul?1:haul.mode==='in'?3:2,room=Math.max(1,Math.min(MOST,Math.round((plan.points.length+(plan.cuts?.length??0))*.0625/.8)));
+ const fewest=!haul?1:haul.mode==='in'?3:haul.solo?1:2,room=Math.max(1,Math.min(MOST,Math.round((plan.points.length+(plan.cuts?.length??0))*.0625/.8)));
  const shovel=manual?null:byShovel(plan);
  const pick=n=>{
   if(!(n>=fewest))return null;
   if(manual){const k=Math.min(n,room);return {name,workers:k,minutes:first.minutes*crowd(first.workers,k)}}
   if(haul){
    const k=Math.min(n,haul.mode==='in'?6:2);
-   return {name,workers:k,minutes:first.minutes+(haul.mode==='in'?plan.kg*LOADERS*(4/(k-2)-1):0)};
+   return {name,workers:k,minutes:first.minutes+(haul.mode==='in'?plan.kg*LOADERS*(4/(k-2)-1):k<2?haul.trips*CHANGE:0)};
   }
   // A second person can sit ready in the excavator for the trim.
   const machine={...first,workers:first.touch?Math.min(2,n):1,minutes:first.minutes-(first.touch&&n>1?SWITCH:0)};

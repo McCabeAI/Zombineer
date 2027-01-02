@@ -1,15 +1,17 @@
 // Local metres, +Z toward the viewer. Provisional densities in kg/m³.
 // Disturbed earth bulks up, so a cubic metre of fill weighs less than a cut.
 export const BUCKET_KG=1500,REACH_MIN=3.2,REACH_MAX=7.25;
+// Put dirt down for good. Further out than this piece of ground goes, it lands
+// at the edge instead of nowhere.
+export function lay(soil,x,z,kg){
+ if(!(kg>0)||soil.dump(x,z,kg))return;
+ const r=Math.hypot(x,z)||1,k=Math.min(REACH_MAX-.1,Math.max((soil.inner||0)+.1,r))/r;soil.dump(x*k,z*k,kg);
+}
 const size=81,step=.25,half=(size-1)/2,area=step*step;
 const native=1650,loose=1300,maxDepth=2.25;
 export {native as NATIVE_DENSITY,loose as LOOSE_DENSITY};
 const offsets=[1,-1,size,-size,size+1,size-1,1-size,-size-1];
 const slope=offsets.map((_,n)=>step*.7*(n<4?1:Math.SQRT2));
-function reachable(x,z){
- const r=Math.hypot(x,z);
- return r>=REACH_MIN-1e-7&&r<=REACH_MAX+1e-7;
-}
 const index=(x,z)=>x+half+(z+half)*size;
 // A road cuts the corner of the grid. Blades keep to the bare earth, and may
 // only bring spilled dirt back in from outside it.
@@ -21,9 +23,12 @@ const diggable=n=>Math.hypot(n%size-half,Math.floor(n/size)-half)*step<=8.3;
 export const inGround=(x,z)=>Math.hypot(x,z)<=9.2&&Math.hypot(x,z)>=2.9;
 
 // Keep the perimeter level and leave room for interpolation at the tracks.
-const open=new Uint8Array(size*size);
-for(let z=1-half;z<half;z++)for(let x=1-half;x<half;x++)
- if(step*Math.hypot(x,z)>2.2+step*Math.SQRT2)open[index(x,z)]=1;
+// With no excavator standing in the middle, that is open ground too.
+const [ringed,whole]=[2.2+step*Math.SQRT2,-1].map(least=>{
+ const open=new Uint8Array(size*size);
+ for(let z=1-half;z<half;z++)for(let x=1-half;x<half;x++)if(step*Math.hypot(x,z)>least)open[index(x,z)]=1;
+ return open;
+});
 
 function sample(field,x,z){
  const u=x/step,v=z/step,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
@@ -32,9 +37,17 @@ function sample(field,x,z){
  return (field[n]*(1-a)+field[n+1]*a)*(1-b)+(field[n+size]*(1-a)+field[n+size+1]*a)*b;
 }
 
-export function createSoil(saved=null){
+// `inner` is how near the middle can be dug: nothing stands there when it is
+// zero. `beyond` gives the height past the edge. `lie` is the natural height at each node, for dirt that comes to rest
+// on a hillside. Heights here are always measured from the natural ground.
+export function createSoil(saved=null,{inner=REACH_MIN,lie=null,beyond=null}={}){
+ const open=inner?ringed:whole;
+ // Says where nothing may be dug or piled, because something stands there.
+ const shutter={shut:null};
+ const reachable=(x,z)=>{const r=Math.hypot(x,z);return r>=inner-1e-7&&r<=REACH_MAX+1e-7};
  const cut=new Float64Array(size*size),fill=new Float64Array(size*size);
- const height=(x,z)=>sample(fill,x,z)-sample(cut,x,z);
+ const far=(x,z)=>Math.abs(x)>=half*step||Math.abs(z)>=half*step;
+ const height=(x,z)=>beyond&&far(x,z)?beyond(x,z):sample(fill,x,z)-sample(cut,x,z);
  let revision=0,dugKg=0,looseKg=0;
  if(saved){
   cut.set(saved.cut);fill.set(saved.fill);revision=1;
@@ -122,15 +135,27 @@ export function createSoil(saved=null){
  // Relax each unstable column down its steepest face. Transfer the same
  // thickness to its neighbour, leaving the underlying cut untouched.
  // A blade holds soil back, so nothing slides into the nodes it covers.
+ // Level a place for a machine to stand in the middle. What comes off the high
+ // side is trodden down on the low side, so nothing is gained or lost.
+ function pad(r=1.9,edge=.8){
+  if(!lie)return;
+  const n0=Math.ceil((r+edge)/step),want=[];let sum=0,all=0;
+  for(let j=-n0;j<=n0;j++)for(let i=-n0;i<=n0;i++){
+   const w=Math.min(1,(r+edge-Math.hypot(i,j)*step)/edge);if(w<=0)continue;
+   const n=index(i,j),d=(lie[n]-lie[index(0,0)]-fill[n])*w;want.push([n,d,w]);sum+=d;all+=w;
+  }
+  for(const [n,d,w] of want)cut[n]+=d-sum*w/all;
+  revision++;
+ }
  function settle(i0=-half,i1=half,j0=-half,j1=half,held=null){
   if(!looseKg)return;
   for(let pass=0;pass<120;pass++){
    let moved=false;
    for(let j=j0;j<=j1;j++)for(let n=index(i0,j),end=index(i1,j);n<=end;n++)if(fill[n]>0){
-    const y=fill[n]-cut[n];
+    const y=fill[n]-cut[n]+(lie?lie[n]:0);
     let dest=0,drop=.001;
     for(let k=0;k<8;k++){
-     const m=n+offsets[k],excess=y-(fill[m]-cut[m])-slope[k];
+     const m=n+offsets[k],excess=y-(fill[m]-cut[m])-(lie?lie[m]:0)-slope[k];
      if(open[m]&&excess>drop&&!held?.has(m)){drop=excess;dest=m}
     }
     if(!dest)continue;
@@ -268,7 +293,7 @@ export function createSoil(saved=null){
   settle();revision++;
   return kg;
  }
- return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,fillTo,pack,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,inner,lie,lieAt:(x,z)=>lie?sample(lie,x,z):0,copy:(layers={cut,fill})=>Object.assign(createSoil(layers,{inner,lie,beyond}),shutter),get shut(){return shutter.shut},set shut(f){shutter.shut=f},layers:{cut,fill},quoteCut,cutTo,fillTo,pack,pad,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,crumble,squeeze,ahead,
-  get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
+  touch(){revision++},get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

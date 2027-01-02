@@ -135,7 +135,10 @@ function clearance(obstacles){
  };
 }
 
-function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
+// Ground that has been dug or piled: {x,z,step} per square metre, where step is
+// the steepest rise over run there. Nobody drives through a pit when there is
+// another way, but it is never forbidden. They do slow down for it.
+function planTrip(car,target,moved=new Map(),walking=false,extra=[],dug=[],plain=false){
  const origin=moved.get(car)??car;
  if(!inside(origin)||!inside(target))return null;
  const map=terrain(walking),{base,index,point,step}=map;
@@ -149,6 +152,13 @@ function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
   map.stamp(grid,{...box(x,z,yaw,width*.5,length*.5),vehicle:true},map.radius,0,obstacles);
  }
  for(const b of extra)map.stamp(grid,b,map.radius,0,obstacles);
+ const care=new Map();
+ for(const p of dug){
+  if(!inside(p))continue;const k=index(p),steep=p.step>(walking?1:.7);
+  if(!grid[k])continue;
+  if(!walking)care.set(k,p.step<.15?0:steep?3:3.6);
+  grid[k]+=steep?(walking?3:12):p.step*.5;
+ }
  const added=obstacles.slice(map.obstacles.length),start=index(origin);
  if(!grid[start])return null;
  const snap=walking?1.5:10;
@@ -182,9 +192,9 @@ function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
   // footprint. Ordinary buildings and roadside planting do not count.
   const margin=emit&&!walking ? .9 : 0;
   const near=[...map.around(x,z,dx,dz),...added].filter(q=>abs(q.x-x)<=dx+q.rad+q.pad+margin&&abs(q.z-z)<=dz+q.rad+q.pad+margin);
-  let time=0,previous,passing,dirt;
+  let time=0,previous,passing,dirt,slow;
   function append(p){
-   const segment={x:p.x,z:p.z,speed:1/previous};
+   const segment={x:p.x,z:p.z,speed:slow===undefined?1/previous:slow||1/(base[index(p)]||map.rough)};
    if(!walking){
     segment.offroad=dirt;
     segment.avoiding=passing;
@@ -195,16 +205,16 @@ function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
    // The nearest cell centre can be blocked even when this part of
    // the cell is clear. Use the footprint for clearance at its edge.
    const p=lerp(a,b,(i+.5)/samples),k=index(p),cost=grid[k]||map.rough;
-   const offroad=emit&&!walking&&!map.paved[k];
+   const offroad=emit&&!walking&&!map.paved[k],gently=emit?care.get(k):undefined;
    let avoiding=false;
    for(const q of near){
     const d2=distanceSquared(p,q);
     if(d2<(q.pad-.11)**2)return Infinity;
     if(margin&&(q.vehicle||q.terrain&&offroad)&&d2<(q.pad+margin)**2)avoiding=true;
    }
-   if(emit&&i&&(cost!==previous||avoiding!==passing||offroad!==dirt))append(lerp(a,b,i/samples));
+   if(emit&&i&&(cost!==previous||avoiding!==passing||offroad!==dirt||gently!==slow))append(lerp(a,b,i/samples));
    time+=cost*length/samples;
-   previous=cost;passing=avoiding;dirt=offroad;
+   previous=cost;passing=avoiding;dirt=offroad;slow=gently;
   }
   if(emit){
    append(b);
@@ -234,7 +244,10 @@ function planTrip(car,target,moved=new Map(),walking=false,extra=[]){
   else path.push(b);
  }
  path.push(line.at(-1));
- for(let i=1;i<path.length;i++)if(!Number.isFinite(trace(path[i-1],path[i],true)))return null;
+ // Rounding a bend can clip something. Somebody on foot who has to get there
+ // takes the corners square instead, and then the grid itself.
+ const whole=list=>{points.length=1;seconds=metres=0;return list.slice(1).every((p,i)=>Number.isFinite(trace(list[i],p,true)))};
+ if(!whole(path)&&!(plain&&(whole(line)||whole(nodes))))return null;
  if(points.length<2)return null;
  const route={points,seconds,metres};
  if(!walking)route.clear=clearance(obstacles);

@@ -1,12 +1,28 @@
 import {RISE,RUN} from './camera.js';
-import {REACH_MIN,REACH_MAX,LOOSE_DENSITY} from './soil.js';
+import {REACH_MAX,LOOSE_DENSITY} from './soil.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const reachable=p=>{
+const reachable=(soil,p)=>{
  const r=Math.hypot(p.x,p.z);
- return r>=REACH_MIN-1e-7&&r<=REACH_MAX+1e-7;
+ return r>=soil.inner-1e-7&&r<=REACH_MAX+1e-7;
+};
+// Would a pile here run up against something that stands there?
+const hemmed=(soil,p,r)=>{
+ if(!soil.shut)return false;
+ if(soil.shut(p.x,p.z))return true;
+ for(let a=0;a<6.28;a+=.5)for(const k of [.5,.95])if(soil.shut(p.x+k*r*Math.sin(a),p.z+k*r*Math.cos(a)))return true;
+ return false;
 };
 const clear=(points,p,r)=>points.every(q=>(q.x-p.x)**2+(q.z-p.z)**2>r*r);
+// On a hillside a heap runs out further on its low side, so it needs more room
+// above a cut than beside or below it.
+const STANDS=.7;
+const holdsOff=(soil,plan,p)=>{
+ if(!soil.lie&&!soil.leans)return clear(plan.points,p,plan.radius+.42);
+ const h=soil.lieAt,gx=(h(p.x-1,p.z)-h(p.x+1,p.z))/2,gz=(h(p.x,p.z-1)-h(p.x,p.z+1))/2,{radius}=plan;
+ if(Math.hypot(gx,gz)<.04)return clear(plan.points,p,radius+.42);
+ return plan.points.every(q=>{const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,z)||1,fall=Math.min(.5,Math.max(0,(x*gx+z*gz)/d));return d>radius*STANDS/(STANDS-fall)+.42});
+};
 const radiusFor=kg=>Math.cbrt(3*kg/(LOOSE_DENSITY*Math.PI*.7));
 
 // Follow the slope to the local crest. Two touching mounds may share
@@ -26,9 +42,9 @@ function crest(soil,p){
  }
  // Soil is deposited at the nearest grid node. A legitimate drop on a
  // ring can put that node just outside the exact reach of the boom.
- if(reachable(peak))return peak;
+ if(reachable(soil,peak))return peak;
  const r=Math.hypot(peak.x,peak.z);
- const k=Math.min(REACH_MAX,Math.max(REACH_MIN,r))/r;
+ const k=Math.min(REACH_MAX,Math.max(soil.inner,r))/(r||1);
  return {x:peak.x*k,z:peak.z*k};
 }
 
@@ -45,21 +61,21 @@ export function bankTarget(soil,p){
 }
 
 export function fits(soil,plan,p){
- return !!p&&reachable(p)&&soil.depth(p.x,p.z)<=.1&&clear(plan.points,p,plan.radius+.42);
+ return !!p&&reachable(soil,p)&&!hemmed(soil,p,plan.radius)&&soil.depth(p.x,p.z)<=.1&&holdsOff(soil,plan,p);
 }
 
 // A high crest can exceed the arm's vertical reach. Find the nearest
 // ring with a free shoulder on this same pile before taking a new load.
 export function landingPoint(soil,plan){
  const {to,points}=plan;
- if(!to||!reachable(to))return null;
+ if(!to||!reachable(soil,to))return null;
  if(soil.height(to.x,to.z)<2.5)return to;
  for(let r=1.35;r<=3.4;r+=.5){
   let choice,low=2.5;
   for(let i=0;i<24;i++){
    const a=i*Math.PI/12,p={x:to.x+r*Math.sin(a),z:to.z+r*Math.cos(a)};
    const h=soil.height(p.x,p.z);
-   if(h>0&&h<low&&reachable(p)&&clear(points,p,2)){
+   if(h>0&&h<low&&reachable(soil,p)&&clear(points,p,2)){
     choice=p;low=h;
    }
   }
@@ -70,6 +86,12 @@ export function landingPoint(soil,plan){
 
 const rolls=(soil,p,r)=>{for(let a=0;a<6.28;a+=.4)if(soil.depth(p.x+r*Math.sin(a),p.z+r*Math.cos(a))>.2)return true;return false};
 
+// On a hillside a pile belongs below the cut, or beside it, where it stays put.
+const uphill=(soil,p,c)=>{
+ if(!soil.lie)return 0;
+ const h=soil.lieAt,gx=(h(p.x+1,p.z)-h(p.x-1,p.z))/2,gz=(h(p.x,p.z+1)-h(p.x,p.z-1))/2,d=distance(p,c)||1;
+ return 14*Math.max(0,Math.hypot(gx,gz)-.12)+12*Math.max(0,(h(p.x,p.z)-h(c.x,c.z))/d-.05);
+};
 function findBank(soil,plan){
  let best=Infinity,spot;
  const occupied=[];
@@ -78,8 +100,8 @@ function findBank(soil,plan){
   for(const r of [5.9,5.25,6.6,4.25,7.08,3.5]){
    const p={x:Math.sin(a)*r,z:Math.cos(a)*r};
    let score=distance(p,plan.center)+Math.abs(5.8-r)*1.3+
-    Math.max(0,Math.abs(p.x)+plan.radius-8.3)*2+(p.x< -2&&Math.abs(p.z)<2?1.6:0)+
-    Math.max(0,plan.radius+2.5-r)*3+Math.max(0,plan.radius+r-9.7)*3;
+    Math.max(0,Math.abs(p.x)+plan.radius-8.3)*2+(soil.inner?(p.x< -2&&Math.abs(p.z)<2?1.6:0)+Math.max(0,plan.radius+2.5-r)*3:0)+Math.max(0,plan.radius+r-9.7)*3;
+   score+=uphill(soil,p,plan.center);
    if(score>=best||!fits(soil,plan,p))continue;
    // The crew won't fill a low place nobody asked them to fill.
    if(rolls(soil,p,plan.radius)){score+=9;if(score>=best)continue}
@@ -111,7 +133,7 @@ export function planBank(soil,plan,bank){
    plan.stackedKg=soil.loose(to.x,to.z);
    plan.radius=radiusFor(plan.kg+plan.stackedKg);
   }
-  if(!reachable(to))plan.error='Keep the pile between the rings.';
+  if(!reachable(soil,to))plan.error=soil.inner?'Keep the pile between the rings.':'Keep the pile closer to the cut.';
   else if(soil.depth(to.x,to.z)>.1)plan.error='Choose flat ground or a pile.';
   else if(!fits(soil,plan,to))plan.error=plan.stackedKg?'Combined pile would cover the cut.':'Move the pile away from the cut.';
   else if(!landingPoint(soil,plan))plan.error='Pile too high. Choose another spot.';

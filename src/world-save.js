@@ -114,10 +114,24 @@ export function createWorld(storage=null){
 }
 
 // IndexedDB keeps typed arrays as they are and writes single tiles. Private
-// windows and some previews refuse it, so the game must run without it.
-export function openStorage(factory,wait=3000){
+// windows and some previews refuse it. A page that hosts the game may then
+// offer a store of its own as zombineerHost.storage: a promise, or a function
+// returning one, of {read(keys), write(batch)} or null. Each write must be
+// kept whole and in order. The game must also run with neither.
+export function openStorage(factory,wait=6000){
+ return openDatabase(factory,wait).then(store=>store??hosted());
+}
+async function hosted(){
+ try{
+  const offer=globalThis.zombineerHost?.storage;
+  return await(typeof offer==='function'?offer():offer)??null;
+ }catch{return null}
+}
+function openDatabase(factory,wait){
  return new Promise(resolve=>{
-  const timer=setTimeout(()=>resolve(null),wait);
+  // Counted in short turns, so a phone that is still busy starting the game
+  // doesn't give up on its saves.
+  let left=20,timer;const turn=()=>{timer=setTimeout(()=>--left>0?turn():resolve(null),wait/20)};turn();
   const done=value=>{clearTimeout(timer);resolve(value)};
   try{
    // Some previews throw on the mere mention of indexedDB.
@@ -134,8 +148,12 @@ export function openStorage(factory,wait=3000){
     done({
      read(keys){
       const tx=db.transaction('world'),store=tx.objectStore('world');
-      const asks=keys.map(k=>store.get(k));
-      return finish(tx,()=>asks.map(a=>a.result));
+      if(keys.length<100){const asks=keys.map(k=>store.get(k));return finish(tx,()=>asks.map(a=>a.result))}
+      // A wide view asks for thousands of squares, and hardly any was ever
+      // dug. Find out which are there first.
+      const found=new Map(),there=store.getAllKeys();
+      there.onsuccess=()=>{const have=new Set(there.result);for(const k of keys)if(have.has(k))found.set(k,store.get(k))};
+      return finish(tx,()=>keys.map(k=>found.get(k)?.result));
      },
      write(batch){
       const tx=db.transaction('world','readwrite'),store=tx.objectStore('world');

@@ -3,10 +3,30 @@ import { groundDetail } from './sand-track.js'
 import { landmarks, plots, builtGround } from './landmarks.js'
 import { waterline, extent } from './region.js'
 
+// Between the map's symbols and the real trees one gives way to the other. The
+// trees grow in one by one where they really stand, and the symbols fade.
+// `near` is 1 where the view is close enough for every tree.
+const BLEND=.42
+export function treesIn(near) {
+  if(near>=1)return {real:1,symbols:0}
+  const t=Math.max(0,(near-BLEND)/(1-BLEND)),u=t*t*(3-2*t)
+  // The symbols stay until the trees can do without them, or a wood would be
+  // bald on the way.
+  return {real:u,symbols:1-t*t*t}
+}
+// How much of its full size a tree has. Each has its own turn to come.
+export function grown(x,z,real) {
+  if(real>=1)return 1
+  const n=Math.sin(x*12.9898+z*78.233)*43758.5453,turn=n-Math.floor(n)
+  return Math.max(0,Math.min(1,(real*1.2-turn)/.2))
+}
+
 // Symbols for the regional view. All tile and tree positions are anchored
 // in world space so a drag only exposes new tiles at the edge of the view.
 const N=22, UNIT=14, SIZE=N*UNIT, LIMIT=80
 const tiles=new Map()
+// Trees, a stone, two cacti, then two kinds of mountain top.
+const KINDS=10
 let symbols
 
 function sheet(w,h) {
@@ -15,7 +35,7 @@ function sheet(w,h) {
   return c
 }
 function makeSymbols() {
-  const atlas=sheet(48*8,64), g=atlas.getContext('2d')
+  const atlas=sheet(48*KINDS,64), g=atlas.getContext('2d')
   function shape(c,...p) {
     g.fillStyle=c; g.beginPath(); g.moveTo(p[0],p[1])
     for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1])
@@ -24,7 +44,7 @@ function makeSymbols() {
   function oval(x,y,w,h,c) {
     g.fillStyle=c;g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill()
   }
-  for(let i=0;i<8;i++){
+  for(let i=0;i<KINDS;i++){
     g.save();g.translate(i*48+19,52)
     oval(5,0,18,7,'rgba(35,50,23,.27)')
     oval(1,0,10,4,'rgba(40,39,23,.27)')
@@ -51,6 +71,17 @@ function makeSymbols() {
       shape('#73624c',-16,-3,-8,-22,6,-26,14,-13,18,-1,9,3,-9,3)
       shape('#cdb183',-16,-3,-8,-22,6,-26,1,-11,-9,-5)
       shape('#a28a6c',1,-11,6,-26,14,-13,6,-2,-9,-5)
+    } else if(i>7) {
+      // The same snowy tops as close up: a pale side, a dark one and a cap.
+      const top=(x,y,w,h)=>{
+        shape('#5b4a4c',x-.1*w,y-h,x+.55*w,y-.12*h,x+.38*w,y+2,x,y+3)
+        shape('#8b7565',x-.1*w,y-h,x+.02*w,y+3,x-.42*w,y+1,x-.52*w,y-.2*h)
+        shape('#a68f78',x-.1*w,y-h,x-.16*w,y-.3*h,x-.52*w,y-.2*h)
+        shape('#fbe9cd',x-.1*w,y-h,x-.3*w,y-.62*h,x-.13*w,y-.52*h,x-.03*w,y-.6*h)
+        shape('#c3ab9b',x-.1*w,y-h,x-.03*w,y-.6*h,x+.16*w,y-.6*h)
+      }
+      if(i===8){top(9,-3,20,27);top(-3,0,27,45)}
+      else {top(-8,-3,18,26);top(7,-1,24,36);top(-4,2,15,17)}
     } else {
       g.lineCap='round';g.lineJoin='round'
       for(const [c,w,dx] of [['#426337',7,0],['#8f9f46',3,-1.4]]){
@@ -65,11 +96,11 @@ function makeSymbols() {
   }
   // Prepare three sets of tiny stamps once. A tile needs one image upload,
   // independent of how many trees it contains.
-  return [11,14,16].map(w=>{
-    const h=Math.round(w*64/48),ctx=sheet(w*8,h).getContext('2d')
+  return [11,14,16,26,34].map(w=>{
+    const h=Math.round(w*64/48),ctx=sheet(w*KINDS,h).getContext('2d')
     ctx.imageSmoothingQuality='high'
-    ctx.drawImage(atlas,0,0,8*w,h)
-    return {w,h,data:ctx.getImageData(0,0,w*8,h).data}
+    ctx.drawImage(atlas,0,0,KINDS*w,h)
+    return {w,h,data:ctx.getImageData(0,0,w*KINDS,h).data}
   })
 }
 
@@ -78,7 +109,7 @@ function stamp(out,{w,h,data},sprite,x,y) {
   const x0=Math.max(0,-left),x1=Math.min(w,SIZE-left)
   const y0=Math.max(0,-top),y1=Math.min(h,SIZE-top)
   for(let j=y0;j<y1;j++){
-    let q=4*((top+j)*SIZE+left+x0),p=4*((j*8+sprite)*w+x0)
+    let q=4*((top+j)*SIZE+left+x0),p=4*((j*KINDS+sprite)*w+x0)
     for(let i=x0;i<x1;i++,p+=4,q+=4){
       const a=data[p+3]
       if(a===0)continue
@@ -117,13 +148,13 @@ function tile(tx,tz,step,local) {
   }
   // Repeat the narrow fringe on both sides. Splitting a cluster across tile
   // edges then produces exactly the same canopy as drawing on one sheet.
-  for(let j=-1;j<=N+1;j++)for(let i=-1;i<=N;i++){
+  for(let j=-1;j<=N+3;j++)for(let i=-2;i<=N+1;i++){
     const a=tx*N+i,b=tz*N+j
     s=Math.imul(a,73856093)^Math.imul(b,19349663)^0x62b2ae35
     const x=(a+.5)*step,z=(b+.5)*step
     const type=biome(x+(rand()-.5)*step,z+(rand()-.5)*step)
     const wood=type==='forest', dry=type==='desert', peaks=type==='mountain'
-    const density=wood ? .97:peaks ? .024:dry ? .042:type==='valley' ? .126:.056
+    const density=wood ? .97:peaks ? .25:dry ? .042:type==='valley' ? .126:.056
     if(rand()>density)continue
     const count=wood?4:dry||peaks?1:1+Math.floor(rand()*3)
     const cx=rand()*.43-.215,cz=rand()*.4-.2
@@ -131,9 +162,9 @@ function tile(tx,tz,step,local) {
       const dx=wood?((k&1)-.5)*.506+(rand()-.5)*.356:cx+(rand()-.5)*.446
       const dz=wood?((k>>1)-.5)*.507+(rand()-.5)*.445:cz+(k-1)*.19+(rand()-.5)*.12
       const pos=rand(), tint=rand()
-      const sprite=peaks?5:dry?(pos<.56?5:tint<.7?6:7)
+      const sprite=peaks?(pos<.2?5:tint<.55?8:9):dry?(pos<.56?5:tint<.7?6:7)
         :pos<(wood ? .935:.35)?Math.floor(tint*3):tint<.57?3:4
-      const size=Math.floor(rand()*(dry||peaks?2:3))
+      const size=Math.floor(rand()*(dry||peaks?2:3))+(sprite>7?3:0)
       if(waterline(x+dx*step,z+dz*step)<.27*step)continue
       if(nearby.some(p=>builtGround(p,x+dx*step,z+dz*step,.75*step)))continue
       if(!canvas){
@@ -173,10 +204,29 @@ function needed(x0,x1,z0,z1,zoom) {
   return list
 }
 
-export function paintCanopy(g,x0,x1,z0,z1,zoom) {
+// What there is of a tile in finer or coarser ones, for a view in a hurry.
+function standIn(g,i,j,step,local,span,deep=2) {
+  const half=span/2
+  if(deep>0&&[0,1,2,3].some(k=>tiles.has(tileId(2*i+(k&1),2*j+(k>>1),step/2,local)))){
+    for(let k=0;k<4;k++){
+      const a=2*i+(k&1),b=2*j+(k>>1),id=tileId(a,b,step/2,local)
+      if(!tiles.has(id))standIn(g,a,b,step/2,local,half,deep-1)
+      else if(tiles.get(id))g.drawImage(tiles.get(id),a*half,b*half,half,half)
+    }
+    return
+  }
+  const from=tiles.get(tileId(i>>1,j>>1,step*2,local))
+  if(from)g.drawImage(from,(i&1)*SIZE/2,(j&1)*SIZE/2,SIZE/2,SIZE/2,i*span,j*span,span,span)
+}
+// Stops after every tile, because a new one takes a while. With `rush`, new
+// ones get that many ms in all, and the others are stood in for.
+export function* canopySteps(g,x0,x1,z0,z1,zoom,rush=Infinity) {
+  const until=rush===Infinity?rush:performance.now()+rush
   for(const [i,j,step,local,span] of needed(x0,x1,z0,z1,zoom)){
+    if(!tiles.has(tileId(i,j,step,local))&&performance.now()>until){standIn(g,i,j,step,local,span);continue}
     const layer=tile(i,j,step,local)
     if(layer)g.drawImage(layer,i*span,j*span,span,span)
+    yield
   }
 }
 // Makes one tile that view will need. False once they are all there.

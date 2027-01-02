@@ -6,6 +6,7 @@ const icons={
  wood:'<path d="m7 28 13-17" stroke="#8b4c28" stroke-width="4.5"/><path d="M15 6q7-5 12 1l-5 9q-1-6-9-6Z" fill="#dbe7df"/>',
  water:'<path d="M16 3q10 12 10 17a10 9 0 0 1-20 0Q6 15 16 3Z" fill="#62c6d4"/>',
  garden:'<path d="M16 29V14" stroke="#4d7a34" stroke-width="4"/><path d="M16 17Q4 18 4 6q12 0 12 11Zm0 0Q28 18 28 6q-12 0-12 11Z" fill="#a5cf57"/>',
+ fetch:'<path d="M3 21V13h9l3-6h7l4 7 4 1v6Z" fill="#e9b93c"/><path d="M17 9h4l3 5h-7Z" fill="#b8ccd0"/><circle cx="9" cy="22" r="4" fill="#2c3436"/><circle cx="24" cy="22" r="4" fill="#2c3436"/>',
  ground:'<path d="M2 27 12 13l5 6 5-8 8 16Z" fill="#d4944c"/>'};
 const grip='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const people=n=>n+(n===1?' person':' people');
@@ -36,7 +37,7 @@ export function workList({town,about,visit}){
   const {moves,dropped}=result;last=canUndo&&(moves.length||dropped.length)?result:null;
   clearTimeout(timer);timer=setTimeout(()=>{last=null;told='';draw()},9000);
   result.text=[...moves.map(m=>m.name+': '+(m.from?names.get(m.from):'free')+' → '+(m.to?names.get(m.to):'free')),
-   ...dropped.map(id=>names.get(id)+' is off the list')].join('. ');
+   ...dropped.map(({id,back})=>names.get(id)+(back?' waits until someone is free':' is off the list'))].join('. ');
   if(!canUndo)last={...result,back:null};
   told='';draw();
  }
@@ -127,7 +128,7 @@ export function workList({town,about,visit}){
    }
   });
   while(list.children.length>v.list.length)list.lastChild.remove();
-  const quiet=[...v.resting.map(r=>({...r,back:false})),...v.off.map(r=>({...r,why:'Off the list',back:true}))];
+  const quiet=[...v.resting.map(r=>({...r,back:false})),...v.off.map(r=>({...r,why:r.waits?'Waits until someone is free':'Off the list',back:true}))];
   rest.hidden=!quiet.length;
   rest.replaceChildren(...quiet.map(r=>{
    const el=make('div','quiet'),text=make('span');text.append(make('strong','',names.get(r.id)),' '+r.why);el.append(text);

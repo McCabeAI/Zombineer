@@ -15,7 +15,7 @@ const gx=new Float32Array(65536), gz=new Float32Array(65536)
     gx[i]=Math.cos(a); gz[i]=Math.sin(a)
   }
 }
-function noise(x,z) {
+export function noise(x,z) {
   const a=Math.floor(x), b=Math.floor(z)
   const u=x-a,v=z-b, sx=u*u*(3-2*u), sz=v*v*(3-2*v)
   const p=(a&255)|((b&255)<<8), q=((a+1)&255)|((b&255)<<8)
@@ -36,7 +36,7 @@ function oval(x,z,w,d) {
 
 // Work in kilometres. The same soft masks drive both the painted atlas and
 // point queries. Use a broad floodplain near camp and narrower bends upstream.
-function climate(x,z,out,i) {
+export function climate(x,z,out,i) {
   const p=noise(x*.054+4,z*.061-9)
   const q=noise(z*.126+18,x*.126+.72)
   const r=noise(.26*x-.15*z+3,.15*x+.26*z)
@@ -71,7 +71,7 @@ export function biome(x,z) {
   return sample[3]>.5?'valley':'grassland'
 }
 
-function mountains(x,z,p,q,r) {
+export function mountains(x,z,p,q,r) {
   // Nested ridges: erosion splits high spurs into smaller ones. Broadly
   // parallel ranges run towards the north-east, with wandering saddles.
   const u=x+2.29*p+.862*q+.324*r,v=z+2.26*q+.6*r

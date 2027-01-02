@@ -91,6 +91,7 @@ test('authored scenery keeps the mine, settled areas and camp free of lookout to
     assert([p.x,p.z,p.scale,p.variant,p.yaw].every(Number.isFinite));
     if(p.site==='port'&&['pier','light'].includes(p.type))assert(waterline(p.x,p.z)<0,p.type);
     else if(p.type==='lakeSpan')assert(spans.some((_,i)=>p.site==='span-'+i));
+    else if(p.type==='riverBridge')assert(waterline(p.x,p.z)<0,p.type);
     else if(p.type==='timberPier'&&/^cabin-\d+$/.test(p.site))assert(waterline(p.x,p.z)<0,p.type);
     else if(p.type==='streamTurbine'&&p.site==='runner')assert.equal(channel(p.z),p.x);
     else if(p.site==='landing'&&p.type==='slips')assert(waterline(p.x,p.z)<0,p.type);

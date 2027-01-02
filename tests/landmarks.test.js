@@ -96,9 +96,10 @@ test('landmark meshes render at every detail level inside their reserved sites',
     const X=p.x+c*x+s*z,Z=p.z-s*x+c*z;
     assert(inLot(site,X,Z,.01),key+' outside '+p.site);
     if(buried&&Math.abs(X-hydro.x)<=112&&Math.abs(Z-hydro.z+6)<=2.925)continue;
-    // The right ramp's outer kerb meets the bend onto the apron.
-    if(p.site==='dam'&&p.type==='crestRamp'&&p.variant===1&&
-       Math.abs(X-hydro.x-112)<1&&Math.abs(Z-hydro.z+6)<3.61)continue;
+    // The ramps run on to the road, and the right one's outer kerb meets the
+    // bend onto the apron.
+    if(p.site==='dam'&&p.type==='crestRamp'&&
+       Math.abs(Math.abs(X-hydro.x)-112)<1.3&&Math.abs(Z-hydro.z+6)<3.8)continue;
     assert(!byLink(X,Z,eachLink,0),key+' on the road at '+p.site);
    }
   }

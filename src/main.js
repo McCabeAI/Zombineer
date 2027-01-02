@@ -4,10 +4,13 @@ import {drivingTest} from './driving.js';
 import {workBoard} from './work-board.js';
 import {actors,digInView} from './driver.js';
 import {ridge} from './worksite.js';
+import {sites,crew as diggers} from './sites.js';
+import {changeAt} from './lay.js';
 import {ridgeDozer} from './ridge-dozer.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
-import {controller,limits} from './camera.js';
+import {controller,limits,relief,preset,worldAt} from './camera.js';
+import {land} from './land.js';
 import {trip} from './region.js';
 import {trouble} from './trouble.js';
 const route=document.querySelector('#route');
@@ -34,8 +37,9 @@ function start(){
    layer.style.cssText='position:absolute;inset:0;pointer-events:none;display:none';
    canvas.after(layer);
  }
+ relief.flat=useFallback;
  const region=canvasWorld(layer);
- let detailed=null,map=region;
+ let detailed=null,map=region,waiting=false,held=0;
  let lost=false,failed=0,cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function invalidate(){
@@ -54,6 +58,8 @@ function start(){
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
  const crew=workBoard({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
+ // For tests only. Nothing in the game uses it.
+ if(debug)window.zombineer={look:next=>cycle.frame(next),go:name=>cycle.frame(preset(name,dims.w,dims.h),name),land,ridge,sites,crew:diggers,get town(){return crew.town},change:(x,z)=>changeAt(ridge.world,x,z),get view(){return dims},worldAt:(x,y)=>worldAt(dims.cam,x,y,dims.w,dims.h)};
  let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
@@ -65,7 +71,7 @@ function start(){
      trouble.note('A frame failed',err,ridgeDozer.brief());
      simulationTime=previous=now;dirty=true;
      // The detailed view may be what is broken. Draw the simple one instead.
-     if(++failed>5&&!useFallback){useFallback=true;failed=0}
+     if(++failed>5&&!useFallback){useFallback=relief.flat=true;failed=0}
    }
  }
  const attempt=(what,work)=>{try{return work()}catch(err){trouble.note(what,err,ridgeDozer.brief());return true}};
@@ -76,23 +82,33 @@ function start(){
    const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
    // Crews keep real time even when the phone draws slowly.
    ridge.watched=digInView(dims);
+   // What has been dug round here before, as soon as it has been read.
+   if(!dims.travel&&dims.w/dims.cam.zoom<900)sites.load(dims.cam,dims.w/dims.cam.zoom*.7+40)?.then(found=>{if(found)dirty=true});
    const cutting=attempt('The town stopped for a moment',()=>crew.tick(now));
-   const dug=attempt('The crew stopped for a moment',()=>ridge.tick(Math.min(5,passed),6))||!ridge.water.asleep;
+   const dug=attempt('The crew stopped for a moment',()=>sites.tick(Math.min(5,passed),6,dims))||!ridge.water.asleep;
    const worked=attempt('The bulldozer stopped for a moment',()=>ridgeDozer.tick(span))||dug;
    if(trial.active)trouble.alive(ridgeDozer.brief);
    // The crew has made room for the truck, so the stones there are gone.
    if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
-   const moving=trial.active&&trial.tick(span)||cutting||worked&&digInView(dims);
+   const moving=trial.active&&trial.tick(span)||cutting||worked&&(digInView(dims)||sites.list.length>0);
    simulationTime=now;
    if(dirty||moving||map.busy||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
      if(dirty){
        // Regional scale draws the relief atlas, never kilometres of 3D meshes.
-       const near=!useFallback&&!lost&&!travel&&w/cam.zoom<315&&h/cam.zoom<245;
+       const close=c=>!useFallback&&!lost&&w/c.zoom<315&&h/c.zoom<245,near=!travel&&close(cam);
        if(near&&!detailed)detailed=world(canvas);
-       map=near?detailed:region;
-       layer.style.display=near?'none':'block';
-       map.view(cam,w,h,travel);
+       // The close view is made ready behind the map, a little in every frame,
+       // from as soon as it is clear where the view is going.
+       else if(detailed&&map===region&&!trial.active){
+         const next=cycle.heading()??cam,to=close(next)?next:near?cam:null;
+         waiting=!!to&&!detailed.ready(to,w,h)&&near&&held++<60;
+       }else waiting=false;
+       if(!waiting)held=0;
+       map=near&&!waiting?detailed:region;
+       // The map stays up until then. Behind it is still the last close view.
+       layer.style.display=map===region?'block':'none';
+       map.view(cam,w,h,travel||waiting,waiting);
        if(!trial.active)markConditions(dims);
      }
      if(trial.active)trial.draw();
@@ -101,13 +117,13 @@ function start(){
        slow=now-previous>210?slow+1:0;
        if(slow>=3){
          trouble.note('Drawing was too slow, so it is simpler now','',ridgeDozer.brief());
-         useFallback=true;layer.style.display='block';map=region;
+         useFallback=relief.flat=true;layer.style.display='block';map=region;
          map.view(cam,w,h);gl.getExtension('WEBGL_lose_context')?.loseContext();
        }
      }else slow=0;
      const renderTime=performance.now();map.paint(t);
      if(map===detailed)region.ahead(cam,w,h,.99*Math.max(w/315,h/245));
-     cost+=performance.now()-renderTime;previous=now;dirty=false;
+     cost+=performance.now()-renderTime;previous=now;dirty=waiting;
      if(debug){
        frames++;const {calls,triangles,chunks}=map.stats();
        if(now-since>950){
@@ -120,7 +136,7 @@ function start(){
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
    crew.pauseClock();
-   if(document.hidden){ridge.rest();trouble.closed()}
+   if(document.hidden){sites.rest();trouble.closed()}
    else{dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
  // A phone can take the graphics away at any time. The picture would be gone

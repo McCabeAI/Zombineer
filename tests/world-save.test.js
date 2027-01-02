@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorld,tileKey} from '../src/world-save.js';
+import {createWorld,openStorage,tileKey} from '../src/world-save.js';
 import {memory} from './memory-store.js';
 
 const sum=a=>a.reduce((s,v)=>s+v,0);
@@ -64,4 +64,41 @@ test('a change that lands just as a save finishes is still written',async()=>{
   await w.flush();await late;await w.flush();
   assert(disk.disk.has('work/b'),'lost after '+hops+' hops');
  }
+});
+
+test('a wide view asks the save only for squares that are there, and gets every one',async()=>{
+ const disk=new Map([['ground/3,4','a'],['ground/90,1','b'],['elsewhere','c']]);let gets=0;
+ const factory={open(){
+  const ask={};setTimeout(()=>{ask.result={transaction(){
+   const tx={};let open=0;const give=result=>{const r={};open++;setTimeout(()=>{r.result=result;r.onsuccess?.();if(!--open)tx.oncomplete()});return r};
+   tx.objectStore=()=>({get:k=>{gets++;return give(disk.get(k))},getAllKeys:()=>give([...disk.keys()])});return tx;
+  }};ask.onsuccess()});return ask;
+ }};
+ const {read}=await openStorage(factory),keys=[];for(let i=0;i<100;i++)for(let j=0;j<10;j++)keys.push(tileKey(i,j));
+ const out=await read(keys);assert.equal(out.length,1000);assert.equal(gets,2);
+ assert.equal(out[keys.indexOf('ground/3,4')],'a');assert.equal(out[keys.indexOf('ground/90,1')],'b');assert.equal(out[0],undefined);
+ assert.deepEqual(await read(['ground/3,4','ground/5,5']),['a',undefined]);
+});
+
+test('a hosting page can offer a store when the database is refused or silent',async()=>{
+ const store=memory(),refused={open(){throw Error('blocked')}},silent={open:()=>({})};
+ const failing={open(){const ask={};setTimeout(()=>ask.onerror());return ask}};
+ try{
+  for(const offer of [store,Promise.resolve(store),()=>store,async()=>store]){
+   globalThis.zombineerHost={storage:offer};
+   for(const factory of [refused,failing])assert.equal(await openStorage(factory),store);
+  }
+  assert.equal(await openStorage(silent,20),store);
+  for(const offer of [undefined,null,()=>null,()=>{throw Error('no')},()=>Promise.reject(Error('no'))]){
+   globalThis.zombineerHost={storage:offer};
+   assert.equal(await openStorage(refused),null);
+  }
+ }finally{delete globalThis.zombineerHost}
+});
+
+test('a working database comes before the store a page offers',async()=>{
+ const factory={open(){const ask={};setTimeout(()=>{ask.result={};ask.onsuccess()});return ask}};
+ let asked=0;globalThis.zombineerHost={storage:()=>{asked++;return memory()}};
+ try{assert.equal(typeof (await openStorage(factory)).read,'function');assert.equal(asked,0)}
+ finally{delete globalThis.zombineerHost}
 });

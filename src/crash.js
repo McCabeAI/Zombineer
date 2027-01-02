@@ -1,7 +1,7 @@
 // Once grip is lost the car leaves the planned route. Integrate the wreck
 // at a fixed rate so a slow frame cannot skip a landing or a narrow obstacle.
 const tick=1/120,pi=Math.PI;
-export function wreckMotion(pose,{speed,heading,launch,clear=()=>true}){
+export function wreckMotion(pose,{speed,heading,launch,clear=()=>true,turns=()=>true}){
  const side=Math.sign(pose.skid)||1;
  const kind=launch?'Rollover':speed>=11?'Spinout':'Fender bender';
  const spin=kind==='Spinout';
@@ -31,7 +31,8 @@ export function wreckMotion(pose,{speed,heading,launch,clear=()=>true}){
    vx*=freeX&&!freeZ?.53:-.24;vz*=freeZ&&!freeX?.53:-.24;
    yawRate*=-.65;impact(v/16);
   }
-  pose.yaw+=yawRate*tick;
+  // Nor does its tail swing round into somebody.
+  const yaw=pose.yaw+yawRate*tick;if(turns(yaw))pose.yaw=yaw;else yawRate*=-.3;
   yawRate*=Math.exp(-(air?.25:spin?.86:2)*tick);
   if(air){
    pose.lift+=vy*tick-4.905*tick*tick;

@@ -117,7 +117,7 @@ const VERGE=3;
 // Measuring a town for the first time takes a moment, so it can be spread over
 // frames: step through survey(), or call surroundings() to have it at once.
 export function surroundings(...args){const work=survey(...args);for(;;){const {done,value}=work.next();if(done)return value}}
-export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground,height}={}){
+export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground,height,wade=false}={}){
  const n=2*ceil(reach/CELL)+1,west=x-(n-1)/2*CELL,north=z-(n-1)/2*CELL;
  const wall=new Uint8Array(n*n),bar=new Uint8Array(n*n),shade=new Uint8Array(n*n);
  const col=v=>round((v-west)/CELL),row=v=>round((v-north)/CELL);
@@ -174,8 +174,12 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
  yield;
  // Water, except where a road crosses it. The shore is smooth, so look every metre.
  for(let j=0;j<n;j+=4)for(let i=0;i<n;i+=4){
-  const wet=waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
-  if(wet||rough)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&(rough||!pace[k])){bar[k]=1;if(wet)wall[k]=1}}
+  if(!wade&&waterline(west+i*CELL,north+j*CELL)<1)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&!pace[k])bar[k]=wall[k]=1}
+ }
+ // Dug or piled ground. A trench can be narrow, so look every half metre.
+ if(ground)for(let j=0;j<n;j+=2){
+  if(j%32===30)yield;
+  for(let i=0;i<n;i+=2)if(ground(west+i*CELL,north+j*CELL))for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const u=i+a,v=j+b;if(u>=0&&v>=0&&u<n&&v<n)bar[v*n+u]=1}
  }
  // How high the ground is, every metre, and how steep.
  const m=(n-1)/4+1,tall=height?new Float32Array(m*m):null,grade=new Float32Array(n*n);
@@ -195,6 +199,17 @@ export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,
  yield;const room=distance(bar,n);yield;const berth=distance(wall,n);
  return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room,berth,grade,up,
   at:(u,v)=>{const i=col(u),j=row(v);return i<0||j<0||i>=n||j>=n?-1:j*n+i},point:k=>({x:west+k%n*CELL,z:north+floor(k/n)*CELL})};
+}
+
+// The same place with more in the way of a vehicle: ground about to be dug, a
+// heap, or a machine standing there. Discs {x,z,r}.
+export function without(land,discs){
+ const bar=land.bar.slice(),{n,west,north}=land;
+ for(const p of discs){
+  const i0=max(0,ceil((p.x-p.r-west)/CELL)),i1=min(n-1,floor((p.x+p.r-west)/CELL)),j0=max(0,ceil((p.z-p.r-north)/CELL)),j1=min(n-1,floor((p.z+p.r-north)/CELL));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)if((west+i*CELL-p.x)**2+(north+j*CELL-p.z)**2<=p.r*p.r)bar[j*n+i]=1;
+ }
+ return {...land,bar,room:distance(bar,n)};
 }
 
 // Metres from every cell to the nearest marked one, exact to the cell.

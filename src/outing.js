@@ -96,7 +96,7 @@ export function createOuting({people=3,site=()=>({}),busy=()=>false,others=()=>[
  let search=null,detour=null,waited=0;
  const trip={phase:'idle',spot:null,truck:null,job:null,plan:null,error:'',held:false,crew:[],send,tick,recall,parts,get thinking(){return !!search}};
  function* look(job){
-  const from=trip.spot&&dist(trip.spot,job)<48?trip.spot:null,extra=site(job);yield;
+  const from=trip.spot&&dist(trip.spot,job)<48?trip.spot:null,extra=site(job);if(extra.refuse)return {error:extra.refuse};yield;
   const land=yield* survey(job,64,extra);yield;
   const opts={people,home:trip.spot??{x:0,z:0},clear:extra.clear};
   let plan=null;
@@ -114,7 +114,7 @@ export function createOuting({people=3,site=()=>({}),busy=()=>false,others=()=>[
  }
  // Somebody has been in the way for a while, so look for a way round them.
  function* around(){
-  const from=trip.truck,extra=site(trip.job),land=yield* survey(trip.job,64,{...extra,extra:[...extra.extra??[],...others()]});yield;
+  const from=trip.truck,extra=site(trip.job),land=yield* survey(trip.job,64,{...extra,extra:[...extra.extra??[],...others(from)]});yield;
   if(trip.phase==='leaving'){const runs=yield* seekWayOut(land,from);return runs&&{away:timed(land,runs),route:{...trip.plan.route,away:runs}}}
   const plan=yield* seekParking(land,trip.job,{people,start:from,clear:extra.clear});
   return plan.error?null:finish(land,trip.job,plan);

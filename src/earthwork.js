@@ -1,4 +1,4 @@
-import {BUCKET_KG,REACH_MIN,REACH_MAX,NATIVE_DENSITY,LOOSE_DENSITY} from './soil.js';
+import {lay,BUCKET_KG,REACH_MIN,REACH_MAX,NATIVE_DENSITY,LOOSE_DENSITY} from './soil.js';
 import {planBank,landingPoint} from './bank.js';
 import {excavation} from './excavation.js';
 import {createDiggers,SHOVEL,BARE} from './diggers.js';
@@ -7,23 +7,24 @@ const TRUCK_LOAD=11000;
 export const depths=[1,2,3,5,7];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const radial=p=>Math.hypot(p.x,p.z);
-const reachable=p=>radial(p)>=REACH_MIN&&radial(p)<=REACH_MAX;
 const square=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
-const grid=(x,z)=>x+z*128;
+// One number for a node. Drawings may run on far past a single worksite.
+export const ROW=4096,grid=(x,z)=>x+z*ROW;
 
 // The brush sweeps a capsule between events, even at a low touch sample
 // rate. The same nodes drive the preview, mass estimate and actual cut.
-export function paint(cells,a,b,step,erase=false,top,now=()=>0){
+export function paint(cells,a,b,step,erase=false,top,now=()=>0,inner=REACH_MIN,outer=REACH_MAX,no=null){
  const r=.78,dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
- const min=v=>Math.ceil(Math.max(-REACH_MAX,v-r)/step);
- const max=v=>Math.floor(Math.min(REACH_MAX,v+r)/step);
+ const min=v=>Math.ceil(Math.max(-outer,v-r)/step);
+ const max=v=>Math.floor(Math.min(outer,v+r)/step);
  let changed=false;
  for(let j=min(Math.min(a.z,b.z));j<=max(Math.max(a.z,b.z));j++)
   for(let i=min(Math.min(a.x,b.x));i<=max(Math.max(a.x,b.x));i++){
    const p={x:i*step,z:j*step},key=grid(i,j);
-   if(!reachable(p)||top===undefined&&cells.has(key)!==erase)continue;
+   if(radial(p)<inner||radial(p)>outer||top===undefined&&cells.has(key)!==erase)continue;
    const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
    if((p.x-a.x-t*dx)**2+(p.z-a.z-t*dz)**2>r*r)continue;
+   if(!erase&&no?.(p.x,p.z))continue;
    if(top!==undefined){
     // Raise never lowers anything, and Lower never raises it.
     const h=cells.get(key)?.top??now(p);
@@ -54,7 +55,7 @@ export function outline(cells,step){
 export function assignment(kg,haul,tools){
  const options=[{name:'Hands',workers:2,minutes:kg*(.09+haul*.003)}];
  if(tools!=='hands')options.push({name:'Shovels',workers:2,minutes:1+kg*(.011+haul*.0007)});
- if(tools==='all')options.push({name:'Excavator',workers:1,minutes:16+Math.ceil(kg/BUCKET_KG)*(.46+.013*haul)});
+ if(tools==='all'||tools==='digger')options.push({name:'Excavator',workers:1,minutes:16+Math.ceil(kg/BUCKET_KG)*(.46+.013*haul)});
  return options.sort((a,b)=>a.minutes-b.minutes)[0];
 }
 
@@ -70,10 +71,10 @@ export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
  if(!kg)return {error:cells.size?'Already at this depth':'Draw between the rings',points,kg};
  const center={x:x/kg,z:z/kg};
  const plan={kg,depth,points,center,graded:points.some(p=>p.grade!==undefined)};
- const away=bank&&Math.hypot(bank.x,bank.z)>8.2&&tools==='all';
+ const drives=tools==='all'||tools==='digger',away=bank&&Math.hypot(bank.x,bank.z)>8.2&&drives;
  if(!away)planBank(soil,plan,bank);
  // No room for the pile, or the player wants it gone: the truck takes it.
- if(truck&&tools==='all'&&(away||plan.error&&!bank)){
+ if(truck&&drives&&(away||plan.error&&!bank)){
   const haul=truck(plan,'out');
   if(haul){
    const trips=haul.trips=Math.ceil(kg/TRUCK_LOAD);
@@ -88,6 +89,8 @@ export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
  return {...plan,to,crew:assignment(kg,haul,tools)};
 }
 
+// Seconds without anyone finding a load before the crew calls it done.
+export const QUIET=75;
 // A crew finishes nearby nodes together. Never teleport a scoop from a
 // disconnected mark or remove soil outside the painted columns.
 export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
@@ -96,7 +99,7 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  // A resumed job skips finished columns. Its last check catches any slides.
  const remaining=new Set(saved?plan.points.filter(p=>soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05):plan.points);
  const bare=plan.crew.name==='Hands',limit=manual?(bare?BARE:SHOVEL).load:BUCKET_KG,reach=manual?.7:1.28;
- let passes=saved?.passes??0;
+ let passes=saved?.passes??0,quiet=0;
  let moved=saved?.moved??0,from,to,load=0,last=plan.points[0];
  const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get packers(){return diggers},get moved(){return moved},get passes(){return passes}};
  let diggers=null;
@@ -116,13 +119,23 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
   return mass;
  }
  const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined,space):excavation(soil,take,null,null,space);
- if(space&&manual){machine.stow(clearBearing(plan));}
- let started=!space||!manual;
+ const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan));
+ let started=!folds;
+ let looked=0,best={left:Infinity,moved:0};
  // The last drop can settle old fill back into a finished column. Recheck
  // the depth and trim it, but never loop on a collapsing slope.
  function recheck(){
-  if(remaining.size)return true;
   const busy=diggers?.load>0;
+  // All of it has been moved once, and digging on gets them no further.
+  if(moved>=plan.kg&&!busy&&moved>=looked){
+   looked=moved+300;
+   const left=plan.points.reduce((n,p)=>n+soil.quoteCut(p.x,p.z,p.grade??plan.depth),0);
+   if(left<best.left*.98)best={left,moved};
+   else if(moved-best.moved>Math.max(1500,plan.kg*.06)){state.note='Loose soil slid back into the cut';state.done=true;return false}
+  }
+  if(remaining.size&&moved<=plan.kg*1.8+400)return true;
+  // It runs back in as fast as it comes out. Somebody has to call it.
+  if(moved>plan.kg*1.8+400){state.note='Loose soil slid back into the cut';state.done=true;return false}
   for(const p of plan.points)if(soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05)remaining.add(p);
   if(busy)return remaining.size>0;
   if(!remaining.size){state.done=true;return false}
@@ -131,7 +144,8 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  }
  // People with shovels spread out over the marks, each to the nearest spot
  // nobody else is at.
- if(manual)diggers=createDiggers(soil,{hands:bare,space,saved:saved?.people??about},{
+ let spilt=0;
+ if(manual)diggers=createDiggers(soil,{hands:bare,inner:soil.inner&&3.12,space,saved:saved?.people??about},{
   next(at,taken,stand){
    if(state.stopped||!recheck())return null;
    const drop=landingPoint(soil,plan);
@@ -143,11 +157,16 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
     const at=stand(p);if(at)return {from:p,to:drop,at};
     if(tried.push(p)>24)break;
    }
+   // Hemmed in by something that isn't going to move.
+   if(tried.length&&diggers.held>90&&!diggers.load){state.note="Nobody can reach the last of it.";state.done=true}
    return null;
   },
-  place:()=>landingPoint(soil,plan)??plan.to,
-  take(trip,most){from=trip.from;return take(most)},
-  drop(trip,kg){soil.dump(trip.to.x,trip.to.z,kg)},
+  // `ok` asks for a spot somebody can get at, or nothing.
+  place(at,ok){const to=landingPoint(soil,plan)??plan.to;return !ok||ok(to)?to:null},
+  spill(){if(++spilt>5){state.stopped=true;state.note='Nobody can reach the last of it.'}},
+  // Once it is called done nobody picks up any more.
+  take(trip,most){if(state.done)return 0;from=trip.from;return take(most)},
+  drop(trip,kg){if(!trip.spoil)spilt=0;lay(soil,trip.to.x,trip.to.z,kg)},
   done(kg){moved+=kg}});
  function next(){
   state.waiting=false;
@@ -163,7 +182,7 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
    // A full truck goes, and the excavator waits for it to come back.
    if(!truck.room(BUCKET_KG)){
     // Fold the arm out of the truck's way first.
-    if(space&&!state.waited){state.waited=true;machine.stow(beside(plan.haul.spot))}
+    if(space&&!state.waited){state.waited=true;machine.stow(plan.haul.fold??beside(plan.haul.spot))}
     if(machine.phase==='idle')truck.leave();
     state.waiting=true;return;
    }
@@ -178,6 +197,9 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
   if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true}
   if(manual){
    diggers.advance(dt);state.held=diggers.held;
+   // Water or a fresh edge can leave the last of it where nobody can stand.
+   quiet=soil.inner||diggers.load||!diggers.count?0:quiet+dt;
+   if(quiet>QUIET&&!state.stopped){state.note='The rest is out of reach';state.done=true}
    if(state.stopped&&!diggers.load)state.done=true;
    if(state.done)diggers.leave();
    return;

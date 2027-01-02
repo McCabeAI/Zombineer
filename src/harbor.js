@@ -112,7 +112,7 @@ function pier(k,lod,v){
   k.box(0,.9,side*5.96,18,.57,.33,iron);
   k.box(0,1.23,side*5.59,18,.14,.22,'#e6b55f');
   for(let x=-8;x<9;x+=4){
-   k.cyl(x,.81,side*6,.42,1.62,tar,8);
+   k.cyl(x,-.3,side*6,.42,3.84,tar,8);
    k.cyl(x,1.67,side*6,.42,.18,v===2?brass:stone,8);
   }
  }
@@ -124,6 +124,8 @@ function pier(k,lod,v){
 function light(k,lod){
  k=aged(k,1);
  const n=12;
+ // The footing is sunk into the sea bed past the end of the pier.
+ k.cyl(0,-1.4,0,6.6,2.9,iron,n);
  k.cyl(0,1,0,7,2,iron,n);
  k.cyl(0,2,0,6.7,.64,stone,n);
  for(let i=0;i<4;i++)

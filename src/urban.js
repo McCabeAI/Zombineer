@@ -10,7 +10,8 @@ export const urbanModels={townhouse,highrise,car,lamp,bench,litter,residence,gre
 export function urbanPlaces(id){return district(id).items}
 const {abs,PI,cos,sin}=Math;
 
-export function paintStreets(g,city,id){
+// Stops between layers, so that a large city can be painted over a few frames.
+export function* streetSteps(g,city,id){
  const {roads,common,lots,crossings}=district(id);
  const t=g.getTransform(),ppm=abs(t.a);
  const xMin=-t.e/t.a,xMax=xMin+g.canvas.width/t.a;
@@ -36,6 +37,7 @@ export function paintStreets(g,city,id){
    g.restore();
   }
  }
+ yield;
  // Each private yard ends in the surrounding vegetation. Front steps
  // and driveways run to the same curb used for setting out the house.
  for(const lot of lots){
@@ -63,6 +65,7 @@ export function paintStreets(g,city,id){
   }
   g.restore();
  }
+ yield;
  const {x:cx,z:cz,w:rw,d:rd}=common;
  if(visible(cx,cz,25)){
   g.save();g.translate(cx,cz);
@@ -88,6 +91,7 @@ export function paintStreets(g,city,id){
  }
  // Narrow the main streets into the regional roads. Sidewalks finish
  // independently of the driving surface, leaving the route open.
+ yield;
  const exits=[];
  for(const {kind,path,r,walk} of paths)if(kind==='main'){
   for(const [x,z] of [path[0],path.at(-1)]){
@@ -108,12 +112,14 @@ export function paintStreets(g,city,id){
    g.setLineDash([.042,1.62]);line((road.r+road.walk)*2-.08,'#7c735a30');g.setLineDash([]);
   }
  }
+ yield;
  for(const road of paths){
   trace(road);line(road.r*2+.39,'#545444');
  }
  for(const road of paths){
   trace(road);line(road.r*2,city?'#697176':'#82817a');
  }
+ yield;
  for(const road of paths){
   if(road.kind==='lane')continue;
   trace(road);g.setLineDash(road.kind==='main'?[3.2,3.6]:[1.66,3.4]);
@@ -133,6 +139,7 @@ export function paintStreets(g,city,id){
    g.restore();
   }
  }
+ yield;
  for(const {x,z,r,walk,angle,to} of exits){
   g.save();g.translate(x,z);g.rotate(angle);
   function taper(a,b,len,col){

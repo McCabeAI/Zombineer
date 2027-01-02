@@ -26,14 +26,14 @@ export function createRidgeDozer(site=ridge){
  let good=null,faults=0,plain=false,ready=false,loaded=false,sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
  const machine={type:'bulldozer',variant:0,pose:null};
  const dozer={machine,brief,bring,park,tick,tow,overlaps,order,stop,backup,
-  get here(){return !!machine.pose},get pose(){return machine.pose},
+  get here(){return !!machine.pose&&!site.lent},get pose(){return machine.pose},
   // Where it stands, in worksite metres.
   get spot(){const p=machine.pose;return p&&{x:p.x-sx,z:p.z-sz,yaw:p.yaw}},
   get goal(){const g=sim?.goal;return g&&{x:g.x+sx,z:g.z+sz}},
   // The crew's marks must stay put, so the blade waits for them to finish.
   get crew(){return !!site.job&&!site.job.done&&!driven()},
   // True while a character has it out on a job.
-  get busy(){return driven()},
+  get busy(){return driven()||!!site.lent},
   get blade(){return mode},set blade(m){mode=m;if(blade){blade.mode=m;aim()}},get load(){return blade?.load??0},
   get moving(){return !!sim?.moving},get reverse(){return !!sim?.reverse}};
  // Wrecks live in the same physics as the bulldozer, so they can be shoved.
@@ -165,7 +165,7 @@ export function createRidgeDozer(site=ridge){
   const rolling=wrecks.tick(dt);return drive(dt)||rolling;
  }
  function drive(dt){
-  if(!machine.pose||driven())return false;
+  if(!machine.pose||driven()||site.lent)return false;
   const changed=sim?soil!==site.soil||revision!==site.soil.revision:false;
   if(!sim){
    // The crew may be working right beside a machine nobody has started.
@@ -192,7 +192,7 @@ export function createRidgeDozer(site=ridge){
  }
  // Would this spot, in worksite metres, be under the machine?
  function overlaps(p,margin=.3){
-  const q=machine.pose;if(!q)return false;
+  const q=machine.pose;if(!q||site.lent)return false;
   const dx=p.x+sx-q.x,dz=p.z+sz-q.z,c=Math.cos(q.yaw),s=Math.sin(q.yaw);
   return Math.abs(dx*c-dz*s)<1.8+margin&&Math.abs(dx*s+dz*c)<2.8+margin;
  }

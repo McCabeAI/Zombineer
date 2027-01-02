@@ -40,11 +40,17 @@ export function bridgePlan({count}){
 }
 function lakeSpan(k,l,v){
  const dark='#2b4955',cream='#f6e2a6',orange='#cd6639';
- k.box(0,.064,0,8,.15,7.1,'#5a6366');
- for(const i of [-2,2])k.box(i,.149,0,1.82,.02,.14,cream);
+ // Each span rests on a pier that goes down into the lake.
+ k.box(0,-.22,0,1.3,.44,7.3,'#d2bea0');
+ for(const z of [-2.5,2.5])k.cyl(0,-2.6,z,.55,4.5,'#ad967b',l?6:10);
+ // At either end of the bridge the deck comes down to meet the road.
+ const out=v===1?-1:v===2?1:0;
+ k.box(-out*1.3,.064,0,out?5.4:8,.15,7.1,'#5a6366');
+ if(out)k.beam([out*1.4,.064,0],[out*4,-.065,0],.15,7.1,'#5a6366');
+ for(const i of [-2,2])if(i!==2*out)k.box(i,.149,0,1.82,.02,.14,cream);
  for(const side of [-1,1]){
   const z=3.28*side;
-  k.box(0,.3,z,8,.42,.48,'#d2bea0');
+  k.box(0,out?.24:.3,z,8,out?.54:.42,.48,'#d2bea0');
   k.box(0,1.24,z,8,.2,.27,orange);
   k.box(0,.7,z,8,.09,.18,dark);
   for(let i=-3;i<4;i+=2)k.box(i,.8,z,.16,1,.2,dark);
@@ -79,13 +85,16 @@ function slips(k,l,v){
  const deck='#b17a45',wood='#795039',brass='#eba733';
  k.box(0,.74,-1,3,1.4,40,deck);
  k.box(0,.66,14,34,1.3,3,deck);
+ // Piles under the walk and the head of the slips.
+ for(let z=-18;z<13;z+=6)for(const x of [-1.2,1.2])k.cyl(x,-.9,z,.3,2.2,wood,8);
+ for(const x of [-16,-8,8,16])k.cyl(x,-.9,14,.34,2.2,wood,8);
  for(let i=-2;i<=2;i++){
   if(v&&i===-1)continue;
   const x=i*8;
   k.box(x,.64,21,1.8,1.2,12,wood);
   k.box(x,1.23,21,1.94,.25,12,'#ddab6c');
   for(const z of [14,26]){
-   k.cyl(x,1,z,.39,2.6,wood,8);k.cyl(x,2.3,z,.41,.26,brass,8);
+   k.cyl(x,.15,z,.39,4.3,wood,8);k.cyl(x,2.3,z,.41,.26,brass,8);
   }
  }
  if(l<2)for(let j=-20;j<13;j++)k.box(0,1.47,j,3,.05,.08,wood);

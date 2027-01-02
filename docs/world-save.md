@@ -48,9 +48,22 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 
 - `thing/iron-ridge-wrecks` is every loose wreck at Iron Ridge: `{list}`, each with its `type` and `variant`, `x`, `y`, `z` in worksite metres, its rotation `q`, and `rest`, true once it has settled. While the bulldozer is being driven the two are written together, so they can't be loaded inside each other. The key is removed with the last wreck.
 
+## Digs away from Iron Ridge
+
+- `work/project` holds the drawing being worked and those waiting: `{now, next}`. Each has `stations` (`x`, `z`, `kg`, `marks` as `[x, z, top]` in world metres, and for the excavator `rig`, `arc` and `piles`), `options`, `bank`, `index` (the station in hand), `moved` and `kg`. The key is removed when nothing is left to do.
+- `work/dig@<node x>,<node z>` is the job at one station, in the same form as the job at Iron Ridge.
+- `work/digger` is where the excavator stands when it is away: `{x, z}`. No key means it is at Iron Ridge.
+- A station with `clear` takes trees down first: `{trees, by, stacks, rig, minutes, adds}`, with `marks` empty. `fetch` on a station means somebody has gone for the excavator. `minutes` is its share of the estimate.
+- `work/truck` is the dump truck away from Iron Ridge: `{x, z, yaw, phase, load, turn, heaps}`. `turn` is the heap in use, and each heap has `x`, `z`, `yaw`, `kg` so far and `most`, what it may grow to. A drive is not kept; it starts again from where it stood. A load counts as on the truck until all of it is tipped.
+- A station with `truck` is loaded straight from the bucket: where it stands (`x`, `z`, `yaw`), `bed` and `side`, which `heap` it tips on and `minutes` for a trip. The first digging station carries `heaps` and `lanes`, the ground its drives need.
+- `work/dozer` is where the bulldozer stands when it is away. No key means it is at Iron Ridge.
+- `work/rover` is the excavator while it pushes trees over: `{x, z, yaw}`, at the same place as `work/digger`. It goes once the digging starts.
+- `felled/<tx>,<tz>` lists the wild trees taken down on a 16 m ground tile: `[{type, x, z, scale}]`. `logs/<tx>,<tz>` lists the log stacks there: `[{x, z, yaw, count}]`.
+- `work/waters` lists the windows of moving water as `[x, z, nodes]`, with a fourth number, the spacing in metres, for a wide one. Each keeps its totals in `thing/site-water@<node x>,<node z>` and its water in `water/<tx>,<tz>@<node x>,<node z>`. A wide one has `x1` at the end of both.
+
 ## Storage
 
-One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
+One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. Where IndexedDB is refused or does not answer, `openStorage` asks the hosting page for `globalThis.zombineerHost.storage`, a promise or a function returning one, of `{read(keys), write(batch)}` or null. Values are plain JSON or `Uint16Array`, `undefined` in a batch deletes the key, and a host must keep each batch whole and in order. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
 
 ## When something goes wrong
 
