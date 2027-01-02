@@ -98,7 +98,7 @@ const CELL=128,cellOf=v=>floor(v/CELL),idOf=(i,j)=>(i+2000)*4096+j+2000;
 const REACH=46,ways=new Map(),none=[];
 function pave(list,track){
  for(const [x,z,u,v,w=1.2] of list){
-  const n=max(1,ceil(hypot(u-x,v-z)/CELL)),link=[x,z,u,v,w+1.6,track];
+  const n=max(1,ceil(hypot(u-x,v-z)/CELL)),r=w+1.6+REACH,link=[x,z,u,v,w+1.6,track,min(x,u)-r,max(x,u)+r,min(z,v)-r,max(z,v)+r];
   for(let k=0;k<n;k++){
    const a=mix(x,u,k/n),b=mix(z,v,k/n),c=mix(x,u,(k+1)/n),d=mix(z,v,(k+1)/n);
    for(let i=cellOf(min(a,c)-REACH);i<=cellOf(max(a,c)+REACH);i++)for(let j=cellOf(min(b,d)-REACH);j<=cellOf(max(b,d)+REACH);j++){
@@ -113,8 +113,10 @@ pave(wheelRuts.segments,.3);
 // How much of the hills is left here: none on a highway, all of it well away.
 function wild(x,z){
  let keep=1;
- for(const [a,b,c,d,w,track] of ways.get(idOf(cellOf(x),cellOf(z)))??none){
-  const u=c-a,v=d-b,t=min(1,max(0,((x-a)*u+(z-b)*v)/(u*u+v*v||1))),dx=x-a-u*t,dz=z-b-v*t,q=dx*dx+dz*dz;
+ const list=ways.get(idOf(cellOf(x),cellOf(z)))??none;
+ for(let i=0;i<list.length;i++){
+  const l=list[i];if(x<=l[6]||x>=l[7]||z<=l[8]||z>=l[9])continue;
+  const a=l[0],b=l[1],c=l[2],d=l[3],w=l[4],track=l[5],u=c-a,v=d-b,t=min(1,max(0,((x-a)*u+(z-b)*v)/(u*u+v*v||1))),dx=x-a-u*t,dz=z-b-v*t,q=dx*dx+dz*dz;
   if(q>=(w+REACH)**2)continue;
   const far=(sqrt(q)-w)/REACH,k=far<=0?0:far*far*(3-2*far);
   keep*=track+(1-track)*k;if(keep<1e-4)return 0;
@@ -163,8 +165,8 @@ for(const p of scenery){
   }
  }
 }
-function levelled(x,z,h){
- const list=padCells.get(idOf(cellOf(x),cellOf(z)));if(!list)return h;
+function levelled(x,z){
+ const list=padCells.get(idOf(cellOf(x),cellOf(z)));if(!list)return open(x,z);
  let sum=0,total=0,most=0;
  for(const p of list){
   const dx=x-p.x,dz=z-p.z,u=max(0,abs(dx*p.c-dz*p.s)-p.w),v=max(0,abs(dx*p.s+dz*p.c)-p.d);
@@ -173,7 +175,8 @@ function levelled(x,z,h){
   const k=1-d*d*(3-2*d),w=k*k/(1.0001-k);
   sum+=w*p.level;total+=w;most=1-(1-most)*(1-k);
  }
- return total?mix(h,sum/total,most):h;
+ // In the middle of a pad the hills make no difference, so leave them out.
+ return most===1?sum/total:total?mix(open(x,z),sum/total,most):open(x,z);
 }
 
 // Signed distance to the nearest water's edge in true metres, and how deep
@@ -203,7 +206,7 @@ export const shore=(x,z)=>{const {d,deep}=shoreline(x,z);return {d,deep}};
 export function land(x,z){
  const {d,deep}=shoreline(x,z),level=waterLevel(x,z);
  if(d<=0)return level-.04-deep*bedShape(-d/(deep*2.6));
- let h=levelled(x,z,open(x,z));
+ let h=levelled(x,z);
  // A low bank meets the water, steeper where the land behind is high.
  if(d<70){
   const top=level+.06+.5*ease(0,1.6,d)+d*.012;

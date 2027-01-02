@@ -18,7 +18,7 @@ import {drawn} from './models.js';
 import {modelStore} from './model-store.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN,upTo} from './camera.js';
-import {land,footing,slopeAt,waterLevel} from './land.js';
+import {land,footing,shore,slopeAt,waterLevel} from './land.js';
 import {openWater} from './ground-mesh.js';
 import {dugGround} from './dug-render.js';
 import {sites} from './sites.js';
@@ -41,7 +41,7 @@ function transform(x,y,z,yaw,s){
 const heights=new WeakMap();
 function standing(p){
  let s=heights.get(p);
- if(!s){const {x,z}=p,g=slopeAt(x,z,1),y=footing(x,z),dry=y===land(x,z);heights.set(p,s={y,x:g.x,z:g.z,level:!dry||Math.abs(g.x)+Math.abs(g.z)<.004})}
+ if(!s){const {x,z}=p,g=slopeAt(x,z,1),dry=shore(x,z).d>=.8,y=dry?land(x,z):footing(x,z);heights.set(p,s={y,x:g.x,z:g.z,level:!dry||Math.abs(g.x)+Math.abs(g.z)<.004})}
  return s;
 }
 // Lean with the slope: first the tilt of the land, then the way it faces.
