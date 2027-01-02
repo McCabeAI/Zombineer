@@ -124,7 +124,7 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
    g.beginPath();g.moveTo(u,v);g.lineTo(cx,cy);g.strokeStyle=ink;g.lineWidth=4;g.stroke();g.strokeStyle=color;g.lineWidth=1.6;g.stroke();
    g.beginPath();g.arc(u,v,stroke?.moving?17:6,0,Math.PI*2);g.fillStyle=ink;g.fill();g.lineWidth=2;g.strokeStyle=color;g.stroke();
    const width=tag(cx,cy,label,color);
-   handle={x:cx,y:cy,cx,cy,width};
+   handle={u,v,r:dug?0:r,base,cx,cy,width};
   }
  }
  if(phase==='work'&&job.workers.length){
