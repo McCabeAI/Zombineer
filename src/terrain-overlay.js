@@ -1,4 +1,4 @@
-import {RISE,RUN,clamp} from './camera.js';
+import {RISE,RUN,clamp,relief,hilly} from './camera.js';
 import {REACH_MAX,REACH_MIN} from './soil.js';
 import {feet} from './units.js';
 import {location} from './dig-field.js';
@@ -7,6 +7,14 @@ import {BAND} from './shape.js';
 import {grid} from './earthwork.js';
 
 const compact=h=>Number(feet(h).toFixed(1));
+// The height of the natural ground at the corners of the drawing's cells.
+let around='';const lifts=new Map();
+function lift(site,i,j){
+ const at=site.x+','+site.z;if(at!==around||lifts.size>60000){lifts.clear();around=at}
+ const k=grid(i,j);let h=lifts.get(k);
+ if(h===undefined)lifts.set(k,h=relief.height(site.x+(i-.5)*site.soil.step,site.z+(j-.5)*site.soil.step));
+ return h;
+}
 const gold='#ffd459',sky='#9be8ff',mint='#74f4c3',ink='#143737';
 export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job}){
  const s=dims.cam.zoom,step=site.soil.step;
@@ -49,25 +57,32 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
   g.setLineDash([5/s,5/s]);g.strokeStyle='#382810a8';g.lineWidth=3/s;g.stroke();
   g.strokeStyle='#fff2b8';g.lineWidth=1.6/s;g.stroke();g.setLineDash([]);
  }
+ g.restore();g.save();
+ // Every corner sits on the ground it marks.
+ const real=hilly(s,dims.w,dims.h),base=real?relief.height(dims.cam.x,dims.cam.z):0;
+ const sx=dims.w/2+(site.x-dims.cam.x)*s,sy=dims.h/2+(site.z-dims.cam.z)*s*RISE;
+ const corner=(i,j)=>[sx+(i-.5)*step*s,sy+(j-.5)*step*s*RISE-(real?(lift(site,i,j)-base)*RUN*s:0)];
+ const index=v=>Math.round(v/step+.5);
  if(cells.size){
   // Blue goes up, gold goes down. Deeper colour means a bigger change.
   for(const up of [true,false])for(const big of [false,true]){
    g.beginPath();
    for(const p of cells.values()){
     const d=(p.top??0)-(phase==='plan'?site.soil.height(p.x,p.z):0);
-    if(d>0===up&&Math.abs(d)>.6===big)g.rect(p.x-step/2,p.z-step/2,step,step);
+    if(d>0===up&&Math.abs(d)>.6===big){const i=Math.round(p.x/step),j=Math.round(p.z/step);g.moveTo(...corner(i,j));g.lineTo(...corner(i+1,j));g.lineTo(...corner(i+1,j+1));g.lineTo(...corner(i,j+1))}
    }
    g.fillStyle=phase==='work'?(up?'#8fe3ff10':'#ffcb3f19'):up?(big?'#58bfe666':'#6fcdf24d'):big?'#f58a2cc4':'#ffc93ca8';g.fill();
   }
   g.beginPath();
-  for(const [a,b,c,d] of edges){g.moveTo(a,b);g.lineTo(c,d)}
-  g.strokeStyle='#3b3320';g.lineWidth=3.8/s;g.stroke();
-  g.strokeStyle='#fff0b4';g.lineWidth=2/s;g.stroke();
+  for(const [a,b,c,d] of edges){g.moveTo(...corner(index(a),index(b)));g.lineTo(...corner(index(c),index(d)))}
+  g.strokeStyle='#3b3320';g.lineWidth=3.8;g.stroke();
+  g.strokeStyle='#fff0b4';g.lineWidth=2;g.stroke();
  }
  if(stroke&&!stroke.moving){
-  g.beginPath();g.arc(stroke.last.x,stroke.last.z,stroke.smoothing?BAND:.78,0,Math.PI*2);
+  const size=stroke.smoothing?BAND:.78;g.beginPath();
+  for(let n=0;n<=32;n++){const a=n*Math.PI/16;g.lineTo(...project({x:stroke.last.x+Math.cos(a)*size,z:stroke.last.z+Math.sin(a)*size}))}
   g.fillStyle=stroke.erase?'#ff745989':'#fff2a540';g.fill();
-  g.lineWidth=2/s;g.strokeStyle='#fffad3';g.stroke();
+  g.lineWidth=2;g.strokeStyle='#fffad3';g.stroke();
  }
  g.restore();
  // Show how high it will stand: the drawn surface, lifted to its finished top.

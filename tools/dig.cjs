@@ -12,6 +12,8 @@ let n=0;const shot=async()=>p.screenshot({path:file+(n++)+'.png'});
 for(const s of rest){
  if(s.startsWith('wait')){await p.waitForTimeout(1000*+s.slice(4));continue}
  if(s.startsWith('more')){for(let i=0;i<+(s.slice(4)||1);i++)await p.evaluate(()=>window.zombineer.town.more('ground'));continue}
+ if(s.startsWith('ff')){await p.evaluate(async secs=>{const {sites,crew,town}=window.zombineer;for(let t=0;t<secs&&crew.job&&!crew.job.done;t+=.1){for(const q of town.state.people)if(q.trip>1)q.trip=.5;sites.tick(.1,Infinity,window.zombineer.view);if(Math.round(t*10)%200===0)await new Promise(r=>setTimeout(r,t<1?1500:0))}},+s.slice(2));continue}
+ if(s==='exit'){await p.click('#earth-leave, #terrain-close, .earth-close').catch(()=>{});continue}
  if(s==='shot'){await shot();continue}
  if(s.startsWith('#')){await p.click(s);await p.waitForTimeout(300);continue}
  if(s.startsWith('depth')){await p.click('.earth-depths button:nth-child('+s.slice(5)+')');continue}
