@@ -1,3 +1,4 @@
+import {coach} from './coachwork.js';
 // The eye on each drawbar ends at +depth/2, level with the tractor hitch.
 export const implementSizes={flatbed:[3.05,9.2],cultivator:[4.4,3.6]};
 const iron='#37474d',steel='#9aaba1',brass='#f6ae34',tire='#292931',rust='#874529';
@@ -13,18 +14,10 @@ function tongue(k,lod,tip,base,width,y,paint){
  }
 }
 
-function wheels(k,lod,z,x,r,width,hub){
- const axle=(dx,radius,w,c)=>k.cyl(dx,r,z,radius,w,c,lod?8:16,0,0,h);
- axle(0,.095,2*x,iron);
- for(const s of sides){
-  const edge=x+width*.5;
-  axle(s*x,r,width,tire);
-  if(lod<2)axle(s*edge,r*.62,.045,hub);
-  if(!lod){
-   axle(s*(edge+.025),r*.36,.055,iron);
-   axle(s*(edge+.055),r*.17,.04,brass);
-  }
- }
+function wheels(k,lod,z,x,r,width,paint){
+ const g=coach(k,lod);
+ k.cyl(0,r,z,.095,2*x,iron,lod?6:10,0,0,h);
+ for(const s of sides)g.wheel(s,x,z,r,width,{hub:paint,rim:steel,cap:brass});
 }
 
 function load(k,lod,hay){
@@ -57,7 +50,7 @@ function flatbed(k,lod=0,v=0){
  const close=!lod,mid=lod<2,c=['#26787b','#b23e2a','#528543','#875039'][v];
  const b=(x,y,z,w,t,d,color,r=0)=>k.box(x,y,z,w,t,d,color,close?r:0);
  tongue(k,lod,4.6,2.38,.99,.87,c);
- for(const z of [-2.37,-1.26])wheels(k,lod,z,1.188,.47,.435,brass);
+ for(const z of [-2.37,-1.26])wheels(k,lod,z,1.188,.47,.435,c);
  // Oak planks on a painted ladder frame.
  b(0,.935,-.77,2.58,.216,6.84,iron,.06);
  if(mid){
@@ -72,7 +65,10 @@ function flatbed(k,lod=0,v=0){
  for(const s of sides){
   b(s*.86,.708,-.77,.23,.35,6.75,c,.05);
   b(s*1.282,1.025,-.77,.152,.29,6.86,c,.04);
-  b(s*1.37,1.016,-1.815,.263,.132,2.19,c,.05);
+  k.rod([s*1.33,1.16,-4.15],[s*1.33,1.16,2.6],.05,c,mid?8:5);
+  // Rolled guards over the paired wheels.
+  const g=coach(k,lod);
+  for(const z of [-2.37,-1.26])g.fender(s,1.25,.47,z,.53,.2,.07,.15,Math.PI-.15,c);
   b(s*1.15,1.639,2.54,.165,1.28,.162,c,.043);
   if(mid){
    b(s*1.26,.698,-2.98,.42,.62,.08,tire);
@@ -100,7 +96,7 @@ function flatbed(k,lod=0,v=0){
 function cultivator(k,lod=0,v=0){
  const mid=lod<2,c=['#c3452b','#ef9b28','#27868b','#985037'][v];
  tongue(k,lod,1.8,.14,.86,.79,c);
- wheels(k,lod,-.43,1.89,.43,.347,brass);
+ wheels(k,lod,-.43,1.89,.43,.347,c);
  // Hinged wings carry two offset rows of chisels followed by a packer.
  for(const z of [.18,-.964])k.box(0,.786,z,4.26,.188,.2,c,lod?0:.04);
  for(const s of sides){
