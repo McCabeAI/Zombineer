@@ -123,7 +123,7 @@ export function createWorksite(opening=openStorage()){
  function resume(r){
   const {plan:p}=r;
   const raised=p.raise&&[p.level,p.source?.grown].every(finite)&&Array.isArray(p.source.pits)&&p.source.pits.every(q=>spot(q)&&finite(q.r)&&finite(q.depth)&&(q.side===undefined||finite(q.side)));
-  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||p.cuts&&!(Array.isArray(p.cuts)&&p.cuts.every(q=>spot(q)&&finite(q.top)))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
+  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||[p.cuts,p.was].some(l=>l&&!(Array.isArray(l)&&l.every(q=>spot(q)&&finite(q.top))))||[p.share,p.trim,p.sec,p.placed,r.spent].some(v=>v!==undefined&&!finite(v))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
      !spot(p.to)||![p.kg,p.depth,p.radius,p.ft,r.moved,r.passes,p.crew?.minutes].every(finite)||p.haul&&(!spot(p.haul.stop)||!spot(p.haul.spot)||!r.truck||![p.haul.stop.yaw,p.haul.stop.turn,r.truck.time,r.truck.load].every(finite)))throw Error('Damaged job');
   step={plan:p,moved:r.moved,passes:r.passes};
   ridge.plan=p;ridge.speed=speeds[r.speed]?r.speed:1;
@@ -179,6 +179,10 @@ export function createWorksite(opening=openStorage()){
    if(plan.even)step.plan.even=true;
    if(plan.finish){step.plan.finish={...plan.finish};step.finishing=!!job.finishing}
    if(plan.ramp)Object.assign(step.plan,{ramp:{...plan.ramp},bite:plan.bite});
+   if(plan.share!==undefined)step.plan.share=plan.share;
+   if(plan.sec){step.plan.sec=plan.sec;step.plan.placed=plan.placed;step.spent=job.spent??0}
+   if(plan.trim!==undefined)step.plan.trim=plan.trim;
+   if(plan.was)step.plan.was=plan.was;
    step.touching=!!job.touching;
   }
   if(plan.haul){step.plan.haul={...plan.haul};step.truck=truck.save}
@@ -203,7 +207,7 @@ export function createWorksite(opening=openStorage()){
   globalThis.navigator?.storage?.persist?.()?.catch?.(()=>{});
  }
  // Where to climb in.
- function door(plan){return (plan.crew.name==='Bulldozer'||ridge.job?.finishing)&&ridge.rig?ridge.rig.door():space.spot({x:2.3,z:1.9},hand?.person)}
+ function door(plan){return !ridge.job?.touching&&(plan.crew.name==='Bulldozer'||ridge.job?.finishing)&&ridge.rig?ridge.rig.door():space.spot({x:2.3,z:1.9},hand?.person)}
  function stop(){ridge.job.stopped=true;ridge.job.paused=false;note()}
  function pause(){ridge.job.paused=!ridge.job.paused;note()}
  function setSpeed(n){ridge.speed=n;note()}
@@ -254,8 +258,8 @@ export function createWorksite(opening=openStorage()){
    job.advance(delta);left-=delta;
    // Out of one machine and across to the next.
    if(job.swap){
-    job.swap=false;const from=space.spot({x:2.3,z:1.9},hand?.person);ridge.rig.park();
-    hand??=createHand(()=>soil,from,space);hand.out(from);hand.go(ridge.rig.door());save();break;
+    job.swap=false;const seat=space.spot({x:2.3,z:1.9},hand?.person),from=job.touching?ridge.rig.door():seat;if(!job.touching)ridge.rig.park();
+    hand??=createHand(()=>soil,from,space);hand.out(from);hand.go(door(ridge.plan));save();break;
    }
    // With the bucket empty, every stop the truck makes is safe to save.
    if((job.turn??job.moved)!==before||job.done||job.waiting&&truck.turns!==stage)save();

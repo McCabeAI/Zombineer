@@ -42,13 +42,14 @@ test('the crew says so when there is not enough dirt, or nothing to do',()=>{
  assert.match(planRaise(createSoil(),new Map(),2).error,/Draw/);
 });
 
-test('the bulldozer gets wide work and the excavator gets narrow walls',()=>{
+test('the bulldozer gets every raise it can work on, and the excavator gets tall thin walls',()=>{
  let soil=createSoil(),cells=patch();hole(soil,cells);
  let plan=think(soil,planRaise(soil,cells,0));
- assert.equal(plan.crew.name,'Bulldozer');assert(plan.crew.minutes<plan.options[1].minutes);
+ assert.equal(plan.crew.name,'Bulldozer');assert.equal(plan.crew.workers,1);
  soil=createSoil();plan=think(soil,planRaise(soil,patch(),1));assert.equal(plan.crew.name,'Bulldozer');
- soil=createSoil();plan=think(soil,planRaise(soil,wall(),1));
- assert(!plan.options.some(o=>o.name==='Bulldozer'),'it would bury the ground round the wall');
+ for(const ft of [1,3]){soil=createSoil();plan=think(soil,planRaise(soil,wall(),ft,null,'all',()=>false,ft>1));assert.equal(plan.crew.name,'Bulldozer',ft+' ft');assert.equal(plan.crew.workers,1)}
+ soil=createSoil();plan=think(soil,planRaise(soil,wall(),5,null,'all',()=>false,true));
+ assert.equal(plan.crew.name,'Excavator','too thin and tall to drive on');assert.equal(plan.crew.workers,1);
 });
 
 test('trying a job out first leaves the real ground alone',()=>{

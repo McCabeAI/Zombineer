@@ -46,8 +46,11 @@ export function createSoil(saved=null){
  // shallower target in a backfilled trench leaves part of the fill intact.
  function column(x,z,depth,limit){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(depth)||
-     depth<-maxDepth*2||depth>maxDepth||!Number.isInteger(x/step)||!Number.isInteger(z/step)||!reachable(x,z))return 0;
+     depth<-maxDepth*2||depth>maxDepth||!Number.isInteger(x/step)||!Number.isInteger(z/step)||Math.hypot(x,z)>8.6)return 0;
   const n=index(x/step,z/step);
+  // The sides of the bucket reach a little past the rings, but only to clear
+  // what lies on top of the ground there.
+  if(!reachable(x,z)&&!(depth<=0&&open[n]))return 0;
   const keep=Math.max(0,cut[n]-depth);
   const top=Math.max(0,fill[n]-keep)*area*loose;
   const base=Math.max(0,depth-cut[n])*area*native;

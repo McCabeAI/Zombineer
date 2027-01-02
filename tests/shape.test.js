@@ -57,9 +57,9 @@ test('raise never lowers ground and lower never raises it',()=>{
  paint(c,...line,.25,false,3*ft,h);assert(!paint(c,...line,.25,false,1*ft,h));assert(paint(c,...line,.25,false,-1*ft,h));assert(!paint(c,...line,.25,false,-.5*ft,h));
 });
 
-test('raise, then smooth from the top down: the crew builds it and drives up it',async()=>{
+test('raise, then smooth from the top down: one person builds it with the bulldozer',async()=>{
  const {w}=await open(),d=draw(w.soil,[['raise',3,P(-2.8,4.4),P(-2.8,6)],['smooth',P(-2.3,5.2),P(1.9,5.2)]]),p=plan(w,d);
- assert(p.steep&&p.finish);build(w,p);close(w,d.cells);
+ assert.equal(p.crew.name,'Bulldozer');assert.equal(p.crew.workers,1);build(w,p);close(w,d.cells);
  for(let x=-2;x<=1.75;x+=.25)for(const z of [4,5.25,6.5])assert(Math.abs(w.soil.height(x,z)-3*ft*(1.9-x)/4.2)<.12,x+','+z);
  // Nobody dug a pit at the foot of it.
  for(let x=2;x<7;x+=.5)assert(w.soil.height(x,5.2)>-.1);
@@ -83,7 +83,7 @@ test('levelling rough ground moves the high spots into the low ones',async()=>{
 
 test('low raises stay loose, tall ones are packed and take longer',()=>{
  const s=createSoil(),ask=h=>planShape(s,draw(s,[['raise',h,P(-5.5,-2),P(-5.5,2)]]).cells);
- const low=ask(1),tall=ask(3);assert(!low.steep&&tall.steep);assert(tall.crew.workers>low.crew.workers);
+ const low=ask(1),tall=ask(3);assert(!low.steep&&tall.steep);assert(tall.crew.minutes>low.crew.minutes);assert.equal(tall.crew.workers,1);
 });
 
 test('a pile already in line is pushed up with the bulldozer',async()=>{
@@ -92,12 +92,12 @@ test('a pile already in line is pushed up with the bulldozer',async()=>{
  assert.equal(p.crew.name,'Bulldozer');assert(p.ramp&&!p.steep);build(w,p);
 });
 
-test('a shaped job carries on after the game closes, before and after the bulldozer comes in',async()=>{
+test('a shaped job carries on after the game closes, with the bulldozer and then with the excavator',async()=>{
  const disk=memory();let {w}=await open(disk);const d=draw(w.soil,[['raise',2,P(-2.8,4.4),P(-2.8,6)],['smooth',P(-2.3,5.2),P(1.4,5.2)]]);
  w.begin(plan(w,d));w.setSpeed(2);const was=dirt(w);
- for(const when of [()=>w.job.passes>2,()=>w.job.finishing&&!w.boarding]){
+ for(const when of [()=>w.job.passes>2,()=>w.job.touching&&!w.boarding&&w.job.machine.phase!=='stow'&&w.job.passes>2]){
   for(let n=0;!when()&&n<9000;n++)w.tick(.05);assert(when()&&!w.job.done);
-  await w.settled();const late=!!w.job.finishing;({w}=await open(disk));assert(w.job&&!w.job.done);assert.equal(!!w.job.finishing,late);assert(w.plan.finish);
+  await w.settled();const late=!!w.job.touching;({w}=await open(disk));assert(w.job&&!w.job.done);assert.equal(!!w.job.touching,late);
  }
  for(let n=0;!w.job.done&&n<9000;n++)w.tick(.05);
  assert(w.job.done);assert.equal(w.job.note,'');assert(Math.abs(dirt(w)-was)<5);close(w,d.cells);
