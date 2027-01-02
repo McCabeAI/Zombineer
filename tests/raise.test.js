@@ -42,12 +42,14 @@ test('the crew says so when there is not enough dirt, or nothing to do',()=>{
  assert.match(planRaise(createSoil(),new Map(),2).error,/Draw/);
 });
 
-test('the bulldozer gets every raise it can work on, and the excavator gets tall thin walls',()=>{
+test('whichever machine is really quicker gets the job, and one person does it',()=>{
  let soil=createSoil(),cells=patch();hole(soil,cells);
  let plan=think(soil,planRaise(soil,cells,0));
  assert.equal(plan.crew.name,'Bulldozer');assert.equal(plan.crew.workers,1);
  soil=createSoil();plan=think(soil,planRaise(soil,patch(),1));assert.equal(plan.crew.name,'Bulldozer');
- for(const ft of [1,3]){soil=createSoil();plan=think(soil,planRaise(soil,wall(),ft,null,'all',()=>false,ft>1));assert.equal(plan.crew.name,'Bulldozer',ft+' ft');assert.equal(plan.crew.workers,1)}
+ for(const ft of [1,2]){soil=createSoil();plan=think(soil,planRaise(soil,wall(),ft));assert.equal(plan.crew.name,'Bulldozer',ft+' ft');assert.equal(plan.crew.workers,1);assert.equal(plan.crew.touch,false,'no second machine')}
+  // Both are timed on a copy of the same ground.
+ soil=createSoil();plan=think(soil,planRaise(soil,patch(.6),3,null,'all',()=>false,true));assert.equal(plan.crew.name,'Bulldozer');assert(plan.options[1].minutes>=plan.crew.minutes-1);
  soil=createSoil();plan=think(soil,planRaise(soil,wall(),5,null,'all',()=>false,true));
  assert.equal(plan.crew.name,'Excavator','too thin and tall to drive on');assert.equal(plan.crew.workers,1);
 });

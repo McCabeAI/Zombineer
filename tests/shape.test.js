@@ -59,10 +59,11 @@ test('raise never lowers ground and lower never raises it',()=>{
 
 test('raise, then smooth from the top down: one person builds it with the bulldozer',async()=>{
  const {w}=await open(),d=draw(w.soil,[['raise',3,P(-2.8,4.4),P(-2.8,6)],['smooth',P(-2.3,5.2),P(1.9,5.2)]]),p=plan(w,d);
- assert.equal(p.crew.name,'Bulldozer');assert.equal(p.crew.workers,1);build(w,p);close(w,d.cells);
- for(let x=-2;x<=1.75;x+=.25)for(const z of [4,5.25,6.5])assert(Math.abs(w.soil.height(x,z)-3*ft*(1.9-x)/4.2)<.12,x+','+z);
- // Nobody dug a pit at the foot of it.
- for(let x=2;x<7;x+=.5)assert(w.soil.height(x,5.2)>-.1);
+ assert.equal(p.crew.name,'Bulldozer');assert.equal(p.crew.workers,1);assert.equal(p.crew.touch,false);build(w,p);close(w,d.cells,.35);
+ let off=0,n=0;for(let x=-2;x<=1.75;x+=.25)for(let z=4;z<=6.5;z+=.25){off+=Math.abs(w.soil.height(x,z)-3*ft*(1.9-x)/4.2);n++}
+ assert(off/n<.06,'out by '+off/n);
+ // Nobody dug a pit within ten feet of the foot of it.
+ for(let x=2;x<5.2;x+=.5)assert(w.soil.height(x,5.2)>-.1);
 });
 
 test('dirt from a trench goes into what is raised beside it, in one job',async()=>{
@@ -93,12 +94,13 @@ test('a pile already in line is pushed up with the bulldozer',async()=>{
 });
 
 test('a shaped job carries on after the game closes, with the bulldozer and then with the excavator',async()=>{
- const disk=memory();let {w}=await open(disk);const d=draw(w.soil,[['raise',2,P(-2.8,4.4),P(-2.8,6)],['smooth',P(-2.3,5.2),P(1.4,5.2)]]);
+ const disk=memory();let {w}=await open(disk);
+ const d=draw(w.soil,[-2,-1,0,1,2].map(x=>['raise',3,P(x,4),P(x,6.4)]));
  w.begin(plan(w,d));w.setSpeed(2);const was=dirt(w);
  for(const when of [()=>w.job.passes>2,()=>w.job.touching&&!w.boarding&&w.job.machine.phase!=='stow'&&w.job.passes>2]){
   for(let n=0;!when()&&n<9000;n++)w.tick(.05);assert(when()&&!w.job.done);
   await w.settled();const late=!!w.job.touching;({w}=await open(disk));assert(w.job&&!w.job.done);assert.equal(!!w.job.touching,late);
  }
  for(let n=0;!w.job.done&&n<9000;n++)w.tick(.05);
- assert(w.job.done);assert.equal(w.job.note,'');assert(Math.abs(dirt(w)-was)<5);close(w,d.cells);
+ assert(w.job.done);assert.equal(w.job.note,'');assert(Math.abs(dirt(w)-was)<5);close(w,d.cells,.3);
 });

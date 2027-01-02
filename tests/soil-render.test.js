@@ -40,3 +40,10 @@ test('a ditch dug on a slant gets a straight lip, and level ground stays level',
  assert.ok(Math.max(...lip)-Math.min(...lip)<.13,'wobble '+(Math.max(...lip)-Math.min(...lip)));
  assert.equal(at(80,40),0);
 });
+
+test('dug and graded dirt is lit as dirt, with no spots that burn out white',()=>{
+ const soil=createSoil();
+ for(let d=0;d<4;d+=.05)soil.shove(-4+d,5,Math.PI/2,-.4);
+ const {normal:n}=soilPatch()(soil).attributes;
+ for(let i=0;i<n.count;i++)assert.ok(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<.01);
+});

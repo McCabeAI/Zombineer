@@ -51,7 +51,9 @@ export function waterPatch(){
   const a=2*box.x0,b=2*box.x1,c=2*box.z0,d=2*box.z1,{qx,qz,depth}=water;
   for(let j=c;j<=d;j++)for(let i=a;i<=b;i++){
    const k=i+j*m,u=i>>1,v=j>>1,q=u+v*n,r=q+(i&1),s=q+(j&1)*n,t=r+(j&1)*n;
-   const y=(out[q]+out[r]+out[s]+out[t])/4,h=(depth[q]+depth[r]+depth[s]+depth[t])/4+.02;
+   let y=(out[q]+out[r]+out[s]+out[t])/4;const h=(depth[q]+depth[r]+depth[s]+depth[t])/4+.02;
+   // A film running down a slope follows every bump of the drawn soil.
+   if(mark[q]===1&&mark[r]===1&&mark[s]===1&&mark[t]===1)y=max(y,soil(i,j)+.7*(h-.02));
    p.array[3*k]=i*step-half;p.array[3*k+1]=y;p.array[3*k+2]=j*step-half;
    flow.array[2*k]=(qx[q]+qx[r]+qx[s]+qx[t]+qx[q-1]+qx[r-1]+qx[s-1]+qx[t-1])/8/h;
    flow.array[2*k+1]=(qz[q]+qz[r]+qz[s]+qz[t]+qz[q-n]+qz[r-n]+qz[s-n]+qz[t-n])/8/h;

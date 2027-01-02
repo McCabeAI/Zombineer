@@ -4,7 +4,7 @@ import {excavation} from './excavation.js';
 import {landingPoint,planBank} from './bank.js';
 import {createTampers} from './tampers.js';
 import {finishPlan} from './ramp.js';
-import {drawn,bowls,firm,missing,spare,widen} from './dozer-plan.js';
+import {RAMP,drawn,bowls,firm,missing,spare,widen} from './dozer-plan.js';
 import {createOperator} from './operator.js';
 import {TRACK_YAW} from './digger.js';
 import {createGlide} from './glide.js';
@@ -16,7 +16,12 @@ import {armAt,clash,vehicle} from './solids.js';
 // never made.
 export const levels=[0,1,2,3,5];
 const batter=3; // packed earth stands this steep, about 72 degrees
-const PRESS=.35,LOAD=.5; // minutes to press a load firm, and to dig and place one
+// Minutes. Whichever machine comes first needs the same walk round and warm-up,
+// and the second one less. An excavator takes 13 to 24 seconds a load in the
+// makers' tables, and no operator keeps going all hour, so a load comes to
+// about half a minute with placing it. Pressing it firm is our estimate.
+const START=16,SWITCH=8,PRESS=.35,PACE=.8;
+const perLoad=plan=>.46+.013*Math.max(3,gap(plan.to,plan.center))+(plan.steep?PRESS:0);
 const area=.0625,lean=.7; // loose dirt stands no steeper than this
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const inRing=p=>{const r=Math.hypot(p.x,p.z);return r>=REACH_MIN&&r<=REACH_MAX};
@@ -42,12 +47,23 @@ const keepOf=plan=>plan.steep?.9:Math.max(0,plan.level)/lean+.5;
 // Rebuilds the parts of a plan that are worked out rather than stored.
 // The way on and off a slope stays whole. Nobody digs a pit at its foot.
 const inLane=({x,z,yaw},p)=>{const s=(p.x-x)*Math.sin(yaw)+(p.z-z)*Math.cos(yaw),l=(p.x-x)*Math.cos(yaw)-(p.z-z)*Math.sin(yaw);return s>-.3&&s<6.5&&Math.abs(l)<2.1};
+// Every spot within r of any of these, with how far the height falls off
+// from the nearest: `fall` per metre.
+function around(points,r,fall=0,level=0){
+ const out=new Map(),n=Math.floor(r/.25+1e-6),near=[];
+ for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){const d=Math.hypot(i,j)*.25;if(d<=r)near.push([i*.25,j*.25,d*fall])}
+ for(const p of points){const top=p.top??level;for(const [u,v,d] of near){const k=(p.x+u)+','+(p.z+v);if(!(out.get(k)>=top-d))out.set(k,top-d)}}
+ return out;
+}
 export function prepare(plan,busy=()=>false){
  const keep=keepOf(plan),{source}=plan;
- source.ok=p=>{
-  const r=Math.hypot(p.x,p.z);
-  return r>=REACH_MIN-.2&&r<=8.1&&!busy(p)&&plan.points.every(q=>gap(p,q)>keep)&&!plan.cuts?.some(q=>gap(p,q)<.6)&&!plan.clear?.some(q=>inLane(q,p));
+ let shut=null;const seen=new Map();
+ const may=p=>{
+  const r=Math.hypot(p.x,p.z);if(r<REACH_MIN-.2||r>8.1)return false;
+  shut??=new Set([...around(plan.points,keep+1e-9),...around(plan.cuts??[],.6-1e-9)].map(([k])=>k));
+  return !shut.has(p.x+','+p.z)&&!busy(p)&&!plan.clear?.some(q=>inLane(q,p));
  };
+ source.ok=p=>{const k=p.x+p.z*1000;let v=seen.get(k);if(v===undefined)seen.set(k,v=may(p));return v};
  source.nodes=bowls(source);
  return plan;
 }
@@ -67,6 +83,30 @@ function pitAt(soil,plan,at,kg,deep){
   return dig(2.95,depth);
  }
  return false;
+}
+// The bulldozer takes its dirt as an even, shallow cut over a wide strip, the
+// nearest ground first, and goes deeper only where there is no more room.
+export function strip(soil,plan){
+ const from=plan.source.pits[0],want=Math.max(0,plan.total-(plan.cuts?.reduce((kg,p)=>kg+soil.quoteCut(p.x,p.z,-p.top),0)??0))*2;
+ if(!plan.source.pits.length||plan.haul)return plan.source;
+ const own=plan.source,spots=[];
+ for(let i=0;i<36;i++)for(const r of [5.2,6.2]){
+  const a=i*Math.PI/18,p={x:Math.sin(a)*r,z:Math.cos(a)*r},near=Math.min(...plan.points.map(q=>gap(p,q)));
+  if(clearOf(p,plan.center)<2.4)continue;
+  spots.push({p,score:near+(plan.from?gap(p,from)*.6:0)+(r>6?.1:0)-Math.min(6,Math.max(0,soil.height(p.x,p.z))*9)});
+ }
+ spots.sort((a,b)=>a.score-b.score);
+ for(const depth of [.3,.42,.55,.7,.85]){
+  const pits=[];plan.source={pits,grown:0};let held=0;
+  for(const {p} of spots){
+   if(pits.some(q=>gap(p,q)<1.9))continue;
+   pits.push({...p,r:2.5,depth});prepare(plan,plan.busy);const now=holds(soil,plan.source);
+   if(now<held+250){pits.pop();continue}
+   held=now;if(held>=want){const s=plan.source;plan.source=own;return s}
+   if(pits.length>=8)break;
+  }
+ }
+ const s=plan.source;plan.source=own;return holds(soil,prepare({...plan,source:s},plan.busy).source)>holds(soil,own)?s:own;
 }
 // A big shape may need dirt from two or three places.
 function pits(soil,plan,spots,kg,deep=false){
@@ -167,7 +207,7 @@ function staff(plan,total,tools){
  }
  plan.crew=plan.options[0];
  // The bulldozer is the first choice. Try it before settling on anything else.
- plan.checking=tools==='all'&&!plan.deep;
+ plan.checking=tools==='all';
  return plan;
 }
 // How near a straight run between two spots comes to the parked excavator.
@@ -188,19 +228,19 @@ function piles(soil,plan){
 export function trimming(soil,plan){
  const id=p=>p.x+','+p.z,was=new Map([...plan.was??[],...plan.cuts??[]].map(p=>[id(p),p.top]));
  const points=plan.points.map(({x,z,top=plan.level})=>({x,z,top})),shape=new Map(points.map(p=>[id(p),p.top])),pit=new Set(plan.source.nodes.map(id)),cuts=[];
+ const sides=!plan.steep||plan.easy?around(plan.points,Math.max(0,plan.level)/RAMP,RAMP,plan.level):null;
  for(let x=-8.5;x<=8.5;x+=.25)for(let z=-8.5;z<=8.5;z+=.25){
   const r=Math.hypot(x,z),p={x,z},h=soil.height(x,z);if(r<2.6||r>8.5||pit.has(id(p))&&h<.05)continue;
   // Ruts in ground nobody meant to touch are filled in again.
   const old=was.get(id(p))??0;
-  if(h<old-.08&&!shape.has(id(p))){if(r>REACH_MIN&&r<8.2)points.push({x,z,top:old});continue}
+  if(h<old-.15&&!shape.has(id(p))){if(r>REACH_MIN&&r<8.2)points.push({x,z,top:old});continue}
   let top=shape.get(id(p));
   if(top===undefined){
-   let near=Infinity;if(!plan.steep)for(const q of points)near=Math.min(near,gap(p,q));
-   top=Math.max(old,plan.level-lean*near);
+   top=Math.max(old,sides?.get(id(p))??-9);
   }
-  if(h>top+.05)cuts.push({x,z,top});
+  if(h>top+.08)cuts.push({x,z,top});
  }
- const hole=plan.source.pits[0],trim={...plan,source:{...plan.source},points,cuts:cuts.length?cuts:[{x:0,z:REACH_MIN,top:9}],finish:undefined,
+ const hole=plan.source.pits[0],trim={...plan,source:{...plan.source},points,cuts:cuts.length?cuts:[{x:0,z:REACH_MIN,top:9}],finish:undefined,light:true,
   to:plan.spoil||plan.even||!hole?plan.to:{x:hole.x,z:hole.z},even:false,backfill:!plan.spoil&&!plan.even&&!!hole};
  Object.defineProperty(trim,'busy',{value:plan.busy});prepare(trim,plan.busy);
  trim.kg=missing(soil,trim)+cuts.reduce((kg,p)=>kg+soil.quoteCut(p.x,p.z,-p.top),0);
@@ -223,7 +263,8 @@ export function rehearse(soil,plan,start,yard){
  // and the bulldozer only grades the slope and drives up it.
  if(plan.ramp)return tryOut(soil,plan,start,yard);
  const was=piles(soil,plan);if(was.length)plan.was=was;
- let push=plan.push,bulk=!plan.haul,run=null,last=null;
+ const ways=plan.steep&&!plan.easy?[{bite:2200},{bite:2800,one:.4}]:[{bite:2200},{bite:3000}];
+ let push=plan.push,bulk=!plan.haul&&!plan.deep&&plan.points.length>0,run=null,last=null,alone=null,best=null,way=0;
  return {advance(seconds){
   if(push){
    run??=tryOut(soil,push,start,yard);if(!run.advance(seconds))return false;
@@ -231,10 +272,20 @@ export function rehearse(soil,plan,start,yard){
    if(!push.error&&push.crew.minutes<plan.crew.minutes){for(const k of ['steep','finish','deep'])delete plan[k];Object.assign(plan,push);return true}
    push=null;return false;
   }
+  // The excavator alone, load by load, for an honest comparison.
+  if(!alone){
+   alone=startFill(createSoil(soil.layers),prepare({...plan,source:{grown:plan.source.grown,pits:plan.source.pits.map(p=>({...p}))}},plan.busy));
+   if(plan.crew.name!=='Excavator'||plan.haul)alone.done=true;
+  }
+  if(!alone.done){for(let t=0;t<seconds*4&&!alone.done;t+=.1)alone.advance(.1);if(!alone.done)return false;
+   plan.crew={...plan.crew,minutes:START+alone.passes*perLoad(plan)};plan.options=[plan.crew]}
   if(bulk){
-   run??=tryOut(soil,plan,start,yard);if(!run.advance(seconds))return false;
-   run=null;bulk=false;
-   if(plan.crew.name==='Bulldozer'){delete plan.finish;return true}
+   // Two ways of going about it, and the quicker one wins.
+   run??=tryOut(soil,{...plan,...ways[way]},start,yard);if(!run.advance(seconds))return false;
+   if(run.found&&!(best?.crew.minutes<=run.found.crew.minutes))best=run.found;(plan.tries??=[]).push(run.tried);
+   run=null;if(++way<ways.length)return false;
+   bulk=false;plan.checking=false;
+   if(best&&best.crew.minutes<=plan.crew.minutes+1){plan.options.unshift(best.crew);Object.assign(plan,best);prepare(plan,plan.busy);delete plan.finish;return true}
    return !plan.finish;
   }
   last??=finishPlan(plan.finish);run??=tryOut(finished(soil,plan),last,start,yard);
@@ -252,41 +303,46 @@ export function finished(soil,plan){
  return createSoil({cut,fill});
 }
 function tryOut(soil,plan,start,yard){
- const copy=createSoil(soil.layers),trial=prepare({...plan,source:{grown:0,pits:plan.source.pits.map(p=>({...p}))}},plan.busy);
+ const copy=createSoil(soil.layers),trial=prepare({...plan,source:plan.ramp?{grown:0,pits:plan.source.pits.map(p=>({...p}))}:strip(soil,plan)},plan.busy);
+ const source={grown:0,pits:trial.source.pits.map(p=>({...p}))};
  const still=[...armAt({yaw:stowFor(plan),radius:3.3,height:1.28,curl:.31}),...yard.solids?.()??[]];
  // It can no more swing through the excavator here than on the real job.
  const into=p=>clash(vehicle('bulldozer',{...p,lift:0}),still)?.depth??0,free=(a,b)=>{const d=into(b);return d<=.02||d<=into(a)+1e-9};
  const blade=createBlade(copy),machine=createGlide({start,height:copy.height,loose:copy.looseHeight,blade,free});
  const op=createOperator(copy,trial,yardFor(plan,yard));let time=0,spent=0,fill=null;
- return {advance(seconds){
+ // How much of the drawn height is missing, as a share of all of it.
+ const marks=plan.points.filter(p=>!p.foot),uneven=()=>marks.reduce((v,p)=>v+Math.max(0,(p.top??plan.level)-copy.height(p.x,p.z)),0)/marks.reduce((v,p)=>v+Math.max(.01,(p.top??plan.level)-soil.height(p.x,p.z)),0);
+ // Good enough to leave: within two inches or so, and no real holes.
+ const good=()=>{let v=0,deep=0;for(const p of marks){const d=(p.top??plan.level)-copy.height(p.x,p.z);v+=Math.max(0,d,-d-.08);if(Math.abs(d)>.25)deep++}return v/marks.length<.055&&deep<marks.length*.04};
+ const out={advance,found:null,tried:null};let rough=false;return out;
+ function advance(seconds){
   for(let t=0;t<seconds&&!op.done;t+=1/30){op.drive({machine,blade});machine.advance(1/30);time+=1/30;if(time>1500)break}
   if(!op.done&&time<=1500)return false;
   const left=plan.ramp?missing(copy,trial)/plan.kg:0;
   if(plan.ramp){
    plan.checking=false;plan.left=left;
    if(!op.climbed){plan.error='The bulldozer can’t finish that slope. Try another spot.';return true}
-   plan.crew={name:'Bulldozer',workers:1,minutes:6+time/60};plan.options=[plan.crew];return true;
+   plan.crew={name:'Bulldozer',workers:1,minutes:START+time/60/PACE};plan.options=[plan.crew];return true;
   }
   // Then the excavator's share, on the same copy.
   if(!fill){
-   spent=time;const trim=trimming(copy,trial);plan.placed=1-missing(copy,{...trim,points:trim.points.slice(0,plan.points.length)})/plan.total;fill=startFill(copy,trim);
+   spent=time;rough=good();const trim=trimming(copy,trial);
+   plan.placed=1-missing(copy,{...trim,points:trim.points.slice(0,plan.points.length)})/plan.total;fill=startFill(copy,trim);
   }
   for(let t=0;t<seconds*4&&!fill.done;t+=.1)fill.advance(.1);
   if(!fill.done)return false;
-  plan.checking=false;
-  const loads=fill.passes,all=plan.total/BUCKET_KG,short=drawn(plan).reduce((v,p)=>v+Math.max(0,(p.top??plan.level)-copy.height(p.x,p.z)),0)/drawn(plan).reduce((v,p)=>v+Math.max(.01,(p.top??plan.level)-soil.height(p.x,p.z)),0);
-  // Where the excavator would still handle most of the dirt, such as a tall
-  // bank too narrow for the tracks, it may as well do the whole job.
+  // Loose banks the bulldozer got right don’t need a second machine.
+  const soft=!plan.steep||plan.easy,loads=soft&&rough?0:fill.passes,all=plan.total/BUCKET_KG,short=uneven();
   // It has to be back at its parking spot before the arm may swing.
   const {pose}=machine,home=!yard.home||gap(pose,yard.home)<2.5;
-  plan.tried={home,loads,all,short};
-  if(home&&short<.06&&plan.placed>=.5&&loads<=all*1.25+12&&(plan.level<1||loads<all)){
-   // Starting each machine, and the walk between them, take time as well.
-   const push=6+time/60,trim=loads?8+loads*(LOAD+PRESS):0;
-   plan.sec=time;plan.crew={name:'Bulldozer',workers:1,minutes:push+trim,touch:loads>0};plan.share=push/(push+trim);plan.options.unshift(plan.crew);
+  out.tried={home,loads,all,short,passes:op.passes,left:op.left,sweeps:op.sweeps,time:spent};
+  if(home&&short<.06&&plan.placed>=.5){
+   const push=START+time/60/PACE,trim=loads?SWITCH+loads*perLoad(plan):0;
+   const {bite,one,placed}=plan;
+   out.found={bite,...one&&{one},placed,source,sec:time,share:push/(push+trim),crew:{name:'Bulldozer',workers:1,minutes:push+trim,touch:loads>0}};
   }
   return true;
- }};
+ }
 }
 
 // While the bulldozer works, the arm lies along the tracks on the far side.
@@ -294,7 +350,7 @@ export function stowFor(plan){
  const all=[...plan.points,...plan.source.pits],side=all.reduce((s,p)=>s+p.x*Math.sin(TRACK_YAW)+p.z*Math.cos(TRACK_YAW),0);
  return TRACK_YAW+(side>0?Math.PI:0);
 }
-const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3},...(yard.solids?.()??[]).filter(s=>s.r).map(s=>({x:s.x,z:s.z,yaw:0,w:1.8*s.r,d:1.8*s.r,h:s.hi}))]}};
+const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3},...(yard.solids?.()??[]).filter(s=>s.r||s.still).map(s=>({x:s.x,z:s.z,yaw:s.yaw??0,w:1.8*(s.r??s.w),d:1.8*(s.r??s.d),h:s.hi}))]}};
 
 // Hands, shovels or the excavator: dig a load from the source, carry it over
 // and shake it out where the shape is lowest.
@@ -314,7 +370,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null){
  // Where one bucket would clear the most.
  function scoopOf(){
   const left=cuts.map(p=>({p,kg:spare(soil,p,p.low)})).filter(q=>q.kg>.5);let best=null;
-  for(const {p} of left)if(inRing(p)){let kg=0;for(const q of left)if(gap(p,q.p)<1.28)kg+=q.kg;const worth=kg>50||soil.height(p.x,p.z)-p.low>.12;if(!worth)continue;kg=Math.min(kg,limit)-gap(p,last)*6;if(!best||kg>best.kg)best={p,kg}}
+  for(const {p} of left)if(inRing(p)){let kg=0;for(const q of left)if(gap(p,q.p)<1.28)kg+=q.kg;const worth=plan.light?kg>(plan.steep&&!plan.easy?350:900)||soil.height(p.x,p.z)-p.low>(plan.steep&&!plan.easy?.3:.5):kg>50||soil.height(p.x,p.z)-p.low>.12;if(!worth)continue;kg=Math.min(kg,limit)-gap(p,last)*6;if(!best||kg>best.kg)best={p,kg}}
   return best;
  }
  // The deepest part of the pit, for dirt that goes back where it came from.
@@ -376,6 +432,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null){
   got=Math.max(0,plan.kg-left);spoiling=short<bit&&!!plan.cuts;
   if(short<bit&&extra<25)return end();
   const scrape=extra<25?null:scoopOf();
+  if(plan.light&&short<Math.max(400,plan.total*(plan.steep&&!plan.easy?.03:.06))&&!scrape)return end();
   // The last dusting isn’t worth another bucketful.
   if(spoiling&&!scrape)return end();
   if(left<best-1){best=left;idle=0}else if(++idle>25)return end('The sides keep slipping. This is as high as it goes.');
@@ -455,9 +512,9 @@ export function startPush(soil,plan,rig,saved=null,space=null){
  // The part of the weight that is the bulldozer's.
  const bulk=share===1?1:Math.min(.95,plan.placed??share),trimmed=()=>Math.max(0,Math.min(1,fill.moved/Math.max(1,plan.trim)));
  const state={dozer:true,advance,done:false,stopped:!!saved?.stopped,note:'',swap:false,get workers(){return []},
-  get machine(){return fill?fill.machine:idle},get touching(){return !!fill},get testing(){return !!op&&['line up','climb','top','down'].includes(op.phase)},get passes(){return op?.passes??saved?.passes??0},
+  get machine(){return fill?fill.machine:idle},get touching(){return !!fill},get tidying(){return !fill&&op?.sweeps>0},get testing(){return !!op&&['line up','climb','top','down'].includes(op.phase)},get passes(){return op?.passes??saved?.passes??0},
   // Changes only between passes, when it is safe to save.
-  get turn(){return count},get spent(){return spent},
+  get turn(){return count},get spent(){return spent},get high(){return high},
   // How far along it is in time, going by the trial run.
   get progress(){
    if(plan.ramp||!plan.sec)return state.moved/plan.kg;
@@ -467,10 +524,12 @@ export function startPush(soil,plan,rig,saved=null,space=null){
    if(fill)return plan.kg*(bulk+(1-bulk)*trimmed());
    return far=Math.max(far,Math.min(1,1-lackOf()/plan.kg)*plan.kg*bulk);
   }};
- const lackOf=()=>plan.ramp?missing(soil,plan):drawn(plan).reduce((kg,p)=>kg+Math.max(0,(p.top??plan.level)-soil.height(p.x,p.z)),0)/high*plan.kg;
- const high=plan.ramp?1:Math.max(.01,drawn(plan).reduce((kg,p)=>kg+Math.max(0,p.top??plan.level),0));
+ // What is still missing, sloping sides and all.
+ const sides=plan.ramp?null:[...around(plan.points,plan.steep&&!plan.easy?0:Math.max(0,plan.level)/lean,lean,plan.level)].map(([k,top])=>{const [x,z]=k.split(',').map(Number);return {x,z,top}}).filter(p=>p.top>Math.min(0,plan.level)-1e-6);
+ const gapOf=()=>sides.reduce((v,p)=>v+Math.max(0,p.top-soil.height(p.x,p.z)),0),high=plan.ramp?1:saved?.high??Math.max(.01,gapOf());
+ const lackOf=()=>plan.ramp?missing(soil,plan):Math.min(1,gapOf()/high)*plan.kg;
  function touch(){
-  if(plan.ramp||state.stopped||share===1){state.done=true;state.note=plan.ramp?op.note:'';return}
+  if(plan.ramp||state.stopped||share===1){state.done=true;state.note=plan.ramp||missing(soil,plan)>plan.kg*.1?op.note:'';return}
   const trim=trimming(soil,plan);plan.trim??=trim.kg;
   fill=startFill(soil,trim,null,null,space);state.dozer=false;state.swap=!!op;
  }
