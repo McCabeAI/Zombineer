@@ -1,6 +1,6 @@
 // What the tree crew leaves in the world and how the workers look while on
 // screen. Reads the crew's data and never changes it.
-import {LOG,ROW,YARD,SITE,PITCH as pitch,PACE,lie} from './tree-crew.js';
+import {LOG,ROW,YARD,SITE,PITCH as pitch,PACE,lie,pull} from './tree-crew.js';
 import {stops,stacks,ahead,shouldered} from './camp-ways.js';
 export {makesWay} from './camp-ways.js';
 import {WALK,STRIDE} from './pace.js';
@@ -113,7 +113,7 @@ function swing(turns){
 }
 const strokes={chop:7,trim:3};
 // Half steps between the drawn poses, in time with the ground covered.
-const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=s=>50+round(4+4*sin(s*WALK*PACE.haul*STRIDE))/2;
+const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=(s,rate)=>50+round(4+4*sin(s*WALK*rate*STRIDE))/2;
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
  const driver=workers.find(w=>w.step==='drive');
@@ -125,12 +125,12 @@ export function working(crew){
   if(w===driver)continue;
   const p=crew.pose(w),{step,tree}=w,at={x:p.x,z:p.z,yaw:p.yaw};
   let frame=0;
-  if(['go','fetch','meet','board','home'].includes(step))frame=gait(p.done);
+  if(['go','fetch','meet','board','home','leave'].includes(step))frame=gait(p.done);
   if(step==='wait'&&p.load)frame=52;
-  if(step==='aside')frame=p.load?laden(p.done):gait(p.done);
-  if(step==='carry')frame=laden(p.done);
+  if(step==='aside')frame=p.load?laden(p.done,pull(w)):gait(p.done);
+  if(step==='carry')frame=laden(p.done,pull(w));
   if(step==='stack')frame=52;
-  if(step==='load'||step==='unload')frame=p.load?(p.still?52:laden(p.done)):gait(p.done);
+  if(step==='load'||step==='unload')frame=p.load?(p.still?52:laden(p.done,pull({}))):gait(p.done);
   if(step==='chop')frame=swing(p.u*strokes.chop);
   if(step==='fall')frame=stance(ready);
   if(step==='fall'||step==='trim'){
