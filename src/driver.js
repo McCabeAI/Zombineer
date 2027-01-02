@@ -1,3 +1,5 @@
+import {walls} from './ridge-water.js';
+
 // A temporary driving session overlays the original fleet. Vehicle identity
 // is the key, so leaving the test restores the exact original arrangement.
 export const actors={person:null,moved:new Map(),scenery:null,dig:null};
@@ -40,6 +42,7 @@ export function eachActor(draw){
  if(actors.dig)for(const part of actors.dig.parts){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
+ if(actors.dig?.water)for(const p of walls)draw({...p,x:p.x+actors.dig.x,z:p.z+actors.dig.z},'headwall',0,[.85,.4,0]);
  const dozer=actors.dig?.dozer;
  if(dozer)draw(dozer.pose,dozer.type,dozer.variant);
  for(const w of actors.dig?.wrecks?.list??[])draw(w.pose,w.type,w.variant);

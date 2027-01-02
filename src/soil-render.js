@@ -4,7 +4,7 @@ import {rng} from './valley.js';
 
 // The flat map and its shadow receiver must both stop at the cut. Leave
 // an opaque overlap outside the maximum possible reach of the teeth.
-const opening=8.6;
+const opening=9.1;
 export function groundOpening(ground,shade){
  const mask=new T.Vector3();
  for(const material of [ground,shade]){

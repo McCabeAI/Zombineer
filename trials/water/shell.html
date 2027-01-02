@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zombineer water test</title>
+<meta name="claude:search" content="A playable 3D water test on a piece of river valley. Dig a ditch, pile up a dam and watch the river fill it, turn and run down a dry hollow. A map shows the change reaching places miles downstream. Cartoon town-builder look, seen from above at an angle, made for phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<!-- styles -->
+</head>
+<body>
+<main>
+<canvas id="world" aria-label="River valley, seen from above"></canvas>
+<div id="tags"><span id="tagA"></span><span id="tagB"></span></div>
+<svg id="map" viewBox="0 0 390 620" hidden aria-label="Map of the river"></svg>
+<header><h1 id="place">Camp bend</h1><p id="note" role="status"></p></header>
+<aside id="side"><button id="undo">Undo</button><button id="speed" aria-label="Water speed">1×</button><button id="reset">Reset</button></aside>
+<div id="ask" hidden><p>Put the whole valley back the way it was? This clears your saved digging.</p><div><button id="yes">Reset it</button><button id="no" class="on">Keep it</button></div></div>
+<div id="work" hidden><p id="workText"></p><i><u id="workBar"></u></i></div>
+<footer>
+<section id="gauges"><div><b id="g1n"></b><span id="g1v"></span><i><u id="g1"></u></i></div><div><b id="g2n"></b><span id="g2v"></span><i><u id="g2"></u></i></div></section>
+<div id="dirt"></div>
+<nav id="tools"><button id="look" aria-pressed="false">Move</button><button id="dig" aria-pressed="true">Dig</button><button id="pile" aria-pressed="false">Pile</button><button id="demo">Show me</button><button id="away">Map</button></nav>
+<nav id="waits" hidden><button data-wait="600">Wait 10 min</button><button data-wait="3600">1 hour</button><button data-wait="86400">1 day</button></nav>
+</footer>
+</main>
+<!-- game -->
+</body>
+</html>

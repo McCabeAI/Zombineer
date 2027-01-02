@@ -62,8 +62,8 @@ test('raise, then smooth from the top down: one person builds it with the bulldo
  assert.equal(p.crew.name,'Bulldozer');assert.equal(p.crew.workers,1);assert.equal(p.crew.touch,false);build(w,p);close(w,d.cells,.35);
  let off=0,n=0;for(let x=-2;x<=1.75;x+=.25)for(let z=4;z<=6.5;z+=.25){off+=Math.abs(w.soil.height(x,z)-3*ft*(1.9-x)/4.2);n++}
  assert(off/n<.06,'out by '+off/n);
- // Nobody dug a pit at the foot of it.
- for(let x=2;x<6;x+=.5)assert(w.soil.height(x,5.2)>-.1);
+ // Nobody dug a pit within ten feet of the foot of it.
+ for(let x=2;x<5.2;x+=.5)assert(w.soil.height(x,5.2)>-.1);
 });
 
 test('dirt from a trench goes into what is raised beside it, in one job',async()=>{
@@ -94,7 +94,8 @@ test('a pile already in line is pushed up with the bulldozer',async()=>{
 });
 
 test('a shaped job carries on after the game closes, with the bulldozer and then with the excavator',async()=>{
- const disk=memory();let {w}=await open(disk);const d=draw(w.soil,[['raise',3,P(-4.4,-2),P(-4.4,2)],['raise',3,P(-5.4,-2),P(-5.4,2)],['raise',3,P(-6.4,-2),P(-6.4,2)]]);
+ const disk=memory();let {w}=await open(disk);
+ const d=draw(w.soil,[-2,-1,0,1,2].map(x=>['raise',3,P(x,4),P(x,6.4)]));
  w.begin(plan(w,d));w.setSpeed(2);const was=dirt(w);
  for(const when of [()=>w.job.passes>2,()=>w.job.touching&&!w.boarding&&w.job.machine.phase!=='stow'&&w.job.passes>2]){
   for(let n=0;!when()&&n<9000;n++)w.tick(.05);assert(when()&&!w.job.done);

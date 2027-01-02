@@ -72,7 +72,7 @@ export function createFeeder(soil,plan,{lacks,space=null}){
   return null;
  }
  const inside=()=>abs(wrap(arm.arm.yaw-home))<=spread(pit)+.02;
- const out=()=>arm.phase==='swing'||arm.phase==='tip'||arm.phase==='yield'||!inside();
+ const out=()=>arm.phase==='swing'||arm.phase==='tip'||!inside();
  // The bulldozer's controls, with a look at the arm before every move.
  function guard(s){
   if(s===sim)return gate;
@@ -97,7 +97,8 @@ export function createFeeder(soil,plan,{lacks,space=null}){
   // Put down what is in the bucket, fold the arm and stop.
   end(){ending=true},
   advance(dt){
-   arm.advance(dt*RATE);
+   // Swung back to let the bulldozer by: stay there until it is through.
+   if(!(arm.phase==='yield'&&inside()&&taken(zone)))arm.advance(dt*RATE);
    since+=dt;
    if(arm.phase==='hold'&&since>.2){since=0;if(ending||proud()<SPREAD){to=choose();if(to){zone=zoneFor(to);arm.send(to);loads++}}}
    if(arm.phase==='idle'&&since>.3){since=0;next()}

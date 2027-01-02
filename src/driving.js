@@ -194,7 +194,7 @@ export function drivingTest(view,camera,invalidate){
  el('ridge-dig').onclick=()=>swap(editor,'Terrain editor');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');
  el('leave-drive').onclick=()=>{
-  trial?.clear();trial=null;actors.dig=ridge.shown;
+  trial?.clear();trial=null;actors.dig=ridge.site;
   survivor.hidden=true;
   for(const [,button] of handles)button.hidden=true;
   section.hidden=true;

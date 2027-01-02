@@ -42,7 +42,7 @@ function start(){
  }
  const markConditions=vehiclePanel(invalidate);
  const trial=drivingTest(()=>dims,()=>cycle,invalidate);
- ridgeDozer.ready.then(()=>{if(!trial.active){actors.dig=ridge.shown;invalidate()}});
+ ridgeDozer.ready.then(()=>{if(!trial.active){actors.dig=ridge.site;invalidate()}});
  const cycle=controller(canvas,(cam,name,w,h,travel=false)=>{
    dims={cam,name,w,h,travel};dirty=true;
    route.hidden=cam.zoom>.023||travel;
@@ -74,7 +74,7 @@ function start(){
    const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
    // The crew keeps real time even when the phone draws slowly.
    ridge.watched=digInView(dims);
-   const dug=attempt('The crew stopped for a moment',()=>ridge.tick(Math.min(5,passed)));
+   const dug=attempt('The crew stopped for a moment',()=>ridge.tick(Math.min(5,passed),6))||!ridge.water.asleep;
    const worked=attempt('The bulldozer stopped for a moment',()=>ridgeDozer.tick(span))||dug;
    if(trial.active)trouble.alive(ridgeDozer.brief);
    // The crew has made room for the truck, so the stones there are gone.
@@ -114,7 +114,7 @@ function start(){
   }
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
-   if(document.hidden)trouble.closed();
+   if(document.hidden){ridge.rest();trouble.closed()}
    else{dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
  // A phone can take the graphics away at any time. The picture would be gone

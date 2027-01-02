@@ -2,6 +2,8 @@ import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
 import {soilPatch,groundOpening} from './soil-render.js';
+import {waterPatch,waterMaterial} from './water-render.js';
+import {ridgeWaterModels} from './ridge-water.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
 import {market} from './rural-store.mjs';
@@ -22,7 +24,7 @@ import {scenery,extras} from './scenery.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN} from './camera.js';
 
-const models={driver,...diggerModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
+const models={driver,...diggerModels,...ridgeWaterModels,orchard,paddock,market,fallow,...homes,...farm,...works,...grove,...extras,...turbineParts};
 const axes={
  mill:{part:'wheel',pivot:[-3.22,1.22,0],rx:-.54},
  windmill:{part:'sails',pivot:[0,6.55,2.68],rz:-.31},
@@ -67,13 +69,24 @@ export function world(canvas){
  ground.add(shade);
  scene.add(ground);
  const opening=groundOpening(m.ground,m.shade),updateSoil=soilPatch();
- let bed;
+ // Water lies on the soil just drawn. See water-render.js.
+ const updateWater=waterPatch(),flowing=new T.Mesh(new T.BufferGeometry(),waterMaterial());
+ let wetBed=null;
+ flowing.visible=false;scene.add(flowing);
+ function drawWater(site,t){
+  flowing.visible=!!site?.water&&!!bed;if(!flowing.visible)return;
+  if(wetBed!==site.soil){wetBed=site.soil;bedMoved=true}
+  const geo=updateWater(site.water,bed.geometry,bedMoved);bedMoved=false;if(geo)flowing.geometry=geo;
+  flowing.position.set(site.x,.01,site.z);flowing.material.uniforms.time.value=t%1000;
+ }
+ let bed,bedMoved=false;
  function drawSoil(site){
    opening(site);
    if(bed)bed.visible=!!site;
    if(!site)return;
    const geo=updateSoil(site.soil);
    if(!geo)return;
+   bedMoved=true;
    if(!bed){
      // Reuse the same light and grain as the machinery. Alpha is confined
      // to the falloff at the edge. Draw it before contact shadows.
@@ -240,7 +253,8 @@ export function world(canvas){
    for(let i=count;i<mobile.length;i++)mobile[i].mesh.visible=mobile[i].contact.visible=false;
  }
  function paint(t){
-   drawSoil(digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null);
+   const site=digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null;
+   drawSoil(site);drawWater(site,t);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
     mesh.rotation.set(t*rx,yaw,t*rz,'YXZ');

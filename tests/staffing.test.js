@@ -84,7 +84,7 @@ test('the operator climbs out when called away, and someone carries on later',as
 });
 
 test('a second person waits in the excavator and saves the walk between machines',async()=>{
- const g=await open(),p=tried(g.w,planRaise(g.w.soil,strip([-4.4,-2,-4.4,2],[-5.4,-2,-5.4,2],[-6.4,-2,-6.4,2]),3,null,'all',no,true));
+ const g=await open(),p=tried(g.w,planRaise(g.w.soil,strip(...[-2,-1,0,1,2].map(x=>[x,4,x,6.4])),3,null,'all',no,true));
  assert(p.crew.touch);begin(g.w,p);assert.equal(p.crew.most,2);assert(p.crew.minutesFor(2)<p.crew.minutesFor(1));
  g.w.staff(2);assert.equal(g.w.present,2);run(g,()=>g.w.job.done&&!g.w.boarding);assert.equal(g.w.job.note,'');
 });
