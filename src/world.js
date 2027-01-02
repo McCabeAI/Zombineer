@@ -244,6 +244,7 @@ export function world(canvas){
    }
    for(const place of scenery)if(!actors.dig?.hidden?.has(place)&&(!place.vehicle||!actors.moved.has(place)))add(place,false);
    for(const p of actors.standing)add(p,false);
+   for(const p of actors.stacks)add(p,false);
    for(let i=Math.floor(xMin/TILE);i<=Math.floor(xMax/TILE);i++)
     for(let j=Math.floor(zMin/TILE);j<=Math.floor(zMax/TILE);j++)
      for(const item of chunks.get(i,j))if(!simulatedWild(item))add(item,true);

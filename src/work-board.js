@@ -20,7 +20,7 @@ const STUCK='The pickup can’t get out';
 // What the ground job does, in the player's own terms.
 const shaping=p=>p.cuts||p.sloped?'Shape ground':!p.raise?'Lower ground':p.level?'Raise ground':'Level ground';
 export function workBoard({view,visit,invalidate}){
- let yard=null,crew=null,town=null,screen=null,last=null,seen=-1;
+ let yard=null,crew=null,town=null,screen=null,last=null,seen=-1,woods=0;
  (async()=>{
   const world=createWorld(await openStorage());
   await world.load([...siteKeys(),'work/town']).catch(()=>{});
@@ -36,7 +36,7 @@ export function workBoard({view,visit,invalidate}){
   if(id==='wood')return {detail:[methods[crew.job.method].name]};
   if(id==='fix'&&row)return {line:Math.round(row.done*100)+'% mended'};
   if(id!=='ground'||!ridge.job)return {};
-  const {job,plan}=ridge,left=ridge.minutesLeft,name=shaping(plan),crewOf=plan.crew;
+  const {job,plan}=ridge,left=ridge.minutesLeft,name=job.clearing?'Clear trees to dig':shaping(plan),crewOf=plan.crew;
   return {name,line:ridge.stuck?ridge.stuck:row?.people.some(p=>!p.coming)&&left!==undefined?spell(left).replace(/^./,c=>c.toUpperCase())+' left':Math.floor(100*Math.min(.99,job.progress??job.moved/plan.kg))+'% done',
    done:Math.min(1,job.progress??job.moved/plan.kg),detail:[...ridge.pickup.trapped&&ridge.pickup.ours?[STUCK]:[],...crewOf.tools?.length?['Tools: '+crewOf.tools.join(', ')]:[]]};
  }
@@ -59,8 +59,9 @@ export function workBoard({view,visit,invalidate}){
   // Who is on the way to the worksite, for the terrain editor.
   const here=ridge.job&&!ridge.present?town.view().list.find(r=>r.id==='ground')?.people??[]:[],short=(ridge.plan?.crew.fewest??1)-here.length,coming=here.find(p=>p.coming);
   ridge.sent=coming?coming.name+(here.length>1?' and '+(here.length-1)+' more are':' is')+(ridge.pickup.here?' in the pickup':' on the way'):here.length&&short>0?'Waiting for '+short+' more '+(short>1?'people':'person'):'';
-  if(seen!==crew.changes){
-   seen=crew.changes;actors.standing=standing(crew);
+  if(seen!==crew.changes||woods!==sites.wood.version){
+   if(woods!==sites.wood.version)invalidate();
+   seen=crew.changes;woods=sites.wood.version;actors.standing=standing(crew);
    if(near(1.2,GROUND.reach+60))invalidate();
   }
   const active=near(.5),there=ridge.pickup.moving&&(ridge.away||digInView(view()));

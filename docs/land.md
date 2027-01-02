@@ -17,6 +17,16 @@
 - `waysFor()` finds where somebody can walk in from. Ground with no way in can't be worked.
 - `src/digger-trips.js` decides where the excavator can stand, how long its drive is and how it crawls from spot to spot. It is chosen only when the drive and the work together beat shovels. It is in the way of every other dig.
 
+## Clearing trees
+
+- A dig drawn over wild trees starts with a clearing station, `{clear:{trees,by,stacks,rig,minutes,adds}}`, ahead of the digging ones. `src/sites.js` (`withClearing`) works out which trees are in the way of the hole, the piles, the machines and the way in, and only those come down.
+- With the bulldozer able to come, it pushes the trees over (`by:'dozer'`) and the excavator comes in afterwards. Without it, people chop them and dig the stumps out (`by:'axes'`).
+- `src/clearing.js` runs the job: push or chop, trim, carry, stack. Every tree becomes one log in a stack outside the dig. `src/wood.js` keeps which trees are gone and where the logs are.
+- `src/dozer-trips.js` is the bulldozer away from Iron Ridge: where it is and how long its drive takes. While it is away, Iron Ridge has none (`home.lent`).
+- Planning can ask "what if these trees were gone" with `suppose()` in `src/wood.js`. Nothing is taken down by looking.
+- The times (`TIME` in `src/clearing.js`) and the 4 mph drive are stand-ins. Rocks are not cleared, and trees at Camp stay with the tree crew.
+- `checks/clear.mjs` runs random digs in the woods: `SEED=3 N=2 node checks/clear.mjs`, with `DOZER=0` for axes and `RELOAD=300` to close the game partway.
+
 ## Drawing
 
 - `src/ground-mesh.js` draws the land in sheets, finer up close. `src/dug-render.js` draws changed ground over it in 16 m tiles and opens a hole in the sheet below.

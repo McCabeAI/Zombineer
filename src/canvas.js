@@ -218,6 +218,7 @@ export function canvasWorld(canvas){
   }
   for(const p of scenery)if(!actors.dig?.hidden?.has(p)&&(!p.vehicle||!actors.moved.has(p)))push(p);
   for(const p of actors.standing)push(p);
+  for(const p of actors.stacks)push(p);
   // In a hurry, woods nobody has been near yet come a moment later.
   if(local)for(const [i,j] of squares({x0,x1,z0,z1}))if(until===Infinity||chunks.items.has(i+','+j)||clock()<until)
    for(const p of chunks.get(i,j))push(p,true);

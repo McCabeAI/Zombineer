@@ -28,10 +28,12 @@ function toolsFor(p){
  return list;
 }
 const marksOf=p=>cellsFor([...p.points,...p.cuts??[]].map(q=>({...q,top:q.top??(p.raise?p.level:-(q.grade??p.depth))})),.25);
-const duration=m=>m<60?Math.ceil(m)+' min':(m/60).toFixed(1)+' h';
+const duration=m=>m<60?Math.ceil(m)+'\u00a0min':(m/60).toFixed(1)+'\u00a0h';
 export function terrainEditor({view,camera,screen,invalidate}){
  // `wide` is a drawing away from the machines at Iron Ridge, on any ground.
  let wide=false,stations=[],look=null,back=null;
+ // Where the digging itself happens. Trees may have to come down first.
+ const digs=()=>stations.filter(s=>!s.clear);
  const home=()=>Math.hypot(site.x-x,site.z-z)<1;
  const hud=document.getElementById('terrain-hud'),leave=document.getElementById('leave-drive');
  const WIDEST=60,kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
@@ -61,7 +63,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   }
   const zoom=Math.max(10,Math.min(48,w/17.4,(h-top-bottom)/10.4));
   if(wide&&phase==='plan'&&!cells.size){const {cam}=view();return camera().frame({x:cam.x,z:cam.z,zoom:Math.max(cam.zoom,zoom*.8)})}
-  if(wide&&stations.length>1){
+  if(wide&&digs().length>1){
    const all=stations.flatMap(s=>s.marks),a=Math.min(...all.map(p=>p.x)),b=Math.max(...all.map(p=>p.x)),c=Math.min(...all.map(p=>p.z)),d=Math.max(...all.map(p=>p.z));
    const fit=Math.max(6,Math.min(zoom,w/(b-a+10),(h-top-bottom)/((d-c+10)*RISE)));
    return camera().frame({x:(a+b)/2,z:(c+d)/2+(bottom-top)/(2*fit*RISE),zoom:fit});
@@ -107,6 +109,8 @@ export function terrainEditor({view,camera,screen,invalidate}){
     'Use two fingers to pan.';
    if(plan.haul&&crew)info='Tools: dump truck ('+plan.haul.trips+(plan.haul.trips===1?' load':' loads')+'), '+names.join(', ')+'  ·  '+crew.workers+' people';
    if(crew&&plan.travel)info='Tools: excavator, '+duration(plan.travel)+' to drive over  ·  1 person';
+   // What stands in the way, who deals with it and what that costs.
+   if(crew&&plan.clearing){const {trees,by,minutes}=plan.clearing,one=trees.length===1;info=trees.length+(one?' tree':' trees')+' in the way. '+(by==='dozer'?'The bulldozer clears '+(one?'it':'them'):'People cut '+(one?'it':'them')+' down')+' first, which adds '+duration(minutes)+(plan.travel?'  ·  Excavator '+duration(plan.travel)+' away':'')}
    if(plan.error&&plan.to)info='Drag the red marker to another spot.';
    if(blocked&&crew)info='A wreck is in the excavator’s way. '+info;
    if(mode==='erase'&&cells.size&&!notice)info='Drag over the marks to erase them.';
@@ -129,6 +133,8 @@ export function terrainEditor({view,camera,screen,invalidate}){
    message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(both()?'Both machines':job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':job.tidying?'Tidying up':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     crew.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration(crew.minutesLeft)+' left'+(crew.present?'  ·  '+crew.present+(crew.present===1?' person':' people'):'');
+   const felling=!done&&job.clearing;
+   if(felling){message=job.stopped?'Finishing this tree':(crew.coming==='bulldozer'||felling.wheel!=='none'?'Bulldozer':'Axes')+'  ·  Clearing trees  ·  '+felling.cleared+' of '+felling.total;info=duration(crew.minutesLeft)+' left, digging included'+(crew.present?'  ·  '+crew.present+(crew.present===1?' person':' people'):'')}
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;
@@ -139,7 +145,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(planning&&plan.crew?.minutes>=480&&!notice&&!plan.checking&&!look)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
   // The town's list decides who comes, and when.
   if(working&&crew.people!==undefined&&!crew.present&&!job.stopped)info=crew.sent||'Waiting for someone to be free. Open Work to send someone.';
-  if(working&&crew.fetching&&!job.stopped&&!job.paused)info=(crew.sent?crew.sent.split(' ')[0]+' is driving':'Waiting for someone to drive')+' the excavator over'+(crew.sent&&crew.driveLeft?'  ·  '+duration(crew.driveLeft)+' away':'');
+  if(working&&crew.fetching&&!job.stopped&&!job.paused)info=(crew.sent?crew.sent.split(' ')[0]+' is driving':'Waiting for someone to drive')+' the '+crew.coming+' over'+(crew.sent&&crew.driveLeft?'  ·  '+duration(crew.driveLeft)+' away':'');
   if(working&&job.paused){message='Paused';value('clear','Resume')}
   if(!planning&&crew.pickup.trapped&&crew.pickup.ours)info='The pickup can’t get out  ·  '+info;
   if(!crew.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
@@ -192,10 +198,10 @@ export function terrainEditor({view,camera,screen,invalidate}){
   while(look===mine&&performance.now()-since<ms)if(mine.next().done&&look===mine)look=null;
  }
  function* quote(){
-  const machine=stations[0]?.rig,tools=kit.value==='hands'?'hands':machine?'digger':'shovels';
-  if(stations.length===1)settleAt(stations[0]);
-  plan=stations.length?yield* sites.quoting(stations,{tools,...stations.length===1&&{bank,slopes}}):{points:[],kg:0,error:''};
-  if(machine&&plan.crew)plan.travel=stations[0].travel;
+  const list=digs(),one=list.length===1,machine=list[0]?.rig,tools=kit.value==='hands'?'hands':machine?'digger':'shovels';
+  if(one)settleAt(list[0]);
+  plan=stations.length?yield* sites.quoting(stations,{tools,...one&&{bank,slopes}}):{points:[],kg:0,error:''};
+  if(machine&&plan.crew)plan.travel=list[0].travel;
   blocked=false;update();
  }
  // Measure the drawing from the middle of the work.
@@ -251,7 +257,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
  }
  function reset(){
   asking=false;
-  if(wide){sites.flatten(crew.last?.project?.stations??stations);site=sites.sketch(site)}
+  if(wide){sites.flatten((crew.last?.project?.stations??stations).filter(s=>!s.clear));site=sites.sketch(site)}
   else{ridge.reset();site=actors.dig=ridge.site}
   newDig();invalidate();
  }
@@ -349,7 +355,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    if(!plan.crew||stroke||plan.checking||look)return;
    plan.ft??=3;
    if(wide){
-    const made=sites.begin({stations,plan,options:{tools:stations[0].rig?'digger':plan.crew.name==='Hands'?'hands':'shovels',slopes:stations.length===1?slopes:[]},bank:stations.length===1?bank:null});
+    const made=sites.begin({stations,plan,options:{tools:digs()[0].rig?'digger':plan.crew.name==='Hands'?'hands':'shovels',slopes:digs().length===1?slopes:[]},bank:digs().length===1?bank:null});
     if(!made){newDig();return refresh('On the list. The crew starts when it is free.')}
    }else{
     if(sites.busy)return refresh('The crew is busy at another dig.');
