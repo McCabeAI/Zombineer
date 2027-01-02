@@ -4,9 +4,10 @@ import R from '@dimforge/rapier3d-simd-compat';
 let ready;
 export const loadPhysics=()=>ready??=R.init().catch(err=>{ready=null;throw err});
 export const STEP=1/120;
-// Bit 1 is the ground, bit 2 is everything solid standing on it.
+// Bit 1 is the ground, bit 2 is everything solid standing on it. ABOVE meets
+// only solid things, UNDER only the ground.
 const groups=(is,hits)=>is<<16|hits;
-const GROUND=groups(1,0xffff),SOLID=groups(2,0xffff),ABOVE=groups(2,2);
+const GROUND=groups(1,0xffff),SOLID=groups(2,0xffff),ABOVE=groups(2,2),UNDER=groups(4,1),APRON=groups(8,2);
 
 export function createPhysics(){
  const world=new R.World({x:0,y:-9.81,z:0});
@@ -39,19 +40,28 @@ export function createPhysics(){
   });
   while(visitors.length>list.length)world.removeCollider(visitors.pop().body,true);
  }
- // Level ground all the way round a worksite of half-width r.
+ // Level ground all the way round a worksite of half-width r. Wrecks
+ // don't touch it, so none can catch on its edge: see wrecks.js.
  function apron(r,far){
   const m=(r+far)/2,t=(far-r)/2;
   for(const [x,z,w,d] of [[m,0,t,far],[-m,0,t,far],[0,m,r,t],[0,-m,r,t]])
-   fixed(R.ColliderDesc.cuboid(w,1,d).setCollisionGroups(GROUND),x,-1,z);
+   fixed(R.ColliderDesc.cuboid(w,1,d).setCollisionGroups(APRON),x,-1,z);
  }
  function body({x,y,z,q,mass,inertia,centre,hulls}){
   const b=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q)
    .setCcdEnabled(true).setAngularDamping(.12)
    .setAdditionalMassProperties(mass,centre,inertia,{x:0,y:0,z:0,w:1}));
-  for(const {points,above} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
-   .setDensity(0).setFriction(.35).setCollisionGroups(above?ABOVE:SOLID),b);
+  for(const {points,above,under} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
+   .setDensity(0).setFriction(above?.2:.35).setCollisionGroups(above?ABOVE:under?UNDER:SOLID),b);
   return b;
  }
- return {setGround,box,visit,apron,body,step:()=>world.step(),free:()=>world.free()};
+ const shapes=b=>Array.from({length:b.numColliders()},(_,i)=>b.collider(i)).filter(c=>c.collisionGroups()!==UNDER);
+ // How far apart two bodies are, up to `far`. Below zero they overlap.
+ function gap(a,b,far=.05){
+  let least=far;
+  for(const p of shapes(a))for(const q of shapes(b)){const c=p.contactCollider(q,far);if(c)least=Math.min(least,c.distance)}
+  return least;
+ }
+ const remove=b=>world.removeRigidBody(b);
+ return {setGround,box,visit,apron,body,gap,remove,step:()=>world.step(),free:()=>world.free()};
 }

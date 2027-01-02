@@ -30,6 +30,8 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `thing/iron-ridge-digger` is how the excavator's arm was left, so that nothing is placed inside it on loading. A bulldozer found overlapping something in a save is moved to the nearest clear spot.
 - `thing/iron-ridge-heap` is the dirt heap across the mine road: `{kg}`. It is written once it differs from its starting weight. When a job is over, dirt still on the truck is counted here.
 
+- `thing/iron-ridge-wrecks` is every loose wreck at Iron Ridge: `{list}`, each with its `type` and `variant`, `x`, `y`, `z` in worksite metres, its rotation `q`, and `rest`, true once it has settled. While the bulldozer is being driven the two are written together, so they can't be loaded inside each other. The key is removed with the last wreck.
+
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.

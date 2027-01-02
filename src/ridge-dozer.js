@@ -6,6 +6,7 @@ import {createGlide} from './glide.js';
 import {createBlade,BLADE} from './blade.js';
 import {ridge,speeds} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
+import {createRidgeWrecks} from './wrecks.js';
 import {CLIMB,clash,freeSpot,scenery,vehicle} from './solids.js';
 
 // The bulldozer at Iron Ridge. It lives in the saved world like the ground.
@@ -33,23 +34,26 @@ export function createRidgeDozer(site=ridge){
   get busy(){return driven()},
   get blade(){return mode},set blade(m){mode=m;if(blade){blade.mode=m;aim()}},get load(){return blade?.load??0},
   get moving(){return !!sim?.moving},get reverse(){return !!sim?.reverse}};
+ // Wrecks live in the same physics as the bulldozer, so they can be shoved.
+ const wrecks=createRidgeWrecks(site,{blocks,around:()=>near(true)});
+ dozer.wrecks=wrecks;
  // Everything it must stay out of, apart from the ground.
  const body=p=>vehicle('bulldozer',p),around=()=>site.space.movers().filter(s=>s.of!=='bulldozer');
  const others=()=>[...around(),...scenery({...site.site,dozer:machine})];
  // Where it can stand, as near as possible to where it is wanted.
  const clear=p=>freeSpot(body,p,others(),{ok:q=>q.x>pad.west&&q.x<pad.east&&q.z>pad.north&&q.z<pad.south})??p;
  // A shade bigger than life, because thirty thousand pounds sinks in a little.
- const near=()=>[...scenery({...site.site,dozer:machine}).filter(s=>s.r&&Math.abs(s.x)<20&&Math.abs(s.z)<20),
-  ...around().map(s=>s.of==='excavator'&&s.r?{...s,lo:s.lo-CLIMB}:s).filter(s=>s.lo<3.2&&s.of!=='heap').map(s=>s.r?{...s,r:s.r+.15}:s)];
+ const near=(parked=false)=>[...scenery({...site.site,dozer:machine}).filter(s=>s.r&&Math.abs(s.x)<20&&Math.abs(s.z)<20),
+  ...(parked?site.space.movers():around()).filter(s=>!s.wreck).map(s=>s.of==='excavator'&&s.r?{...s,lo:s.lo-CLIMB}:s).filter(s=>s.lo<3.2&&s.of!=='heap').map(s=>s.r?{...s,r:s.r+.15}:s)];
  const driven=()=>!!site.job?.dozer&&!site.job.done;
- dozer.ready=site.ready.then(async()=>{
+ dozer.ready=wrecks.ready.then(async()=>{
   const {world}=site;
   try{await world.load([key])}catch{return}
   const r=world.get(key),p=r?.pose,b=r?.body;
   if(!p||!b||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
   machine.pose={...p,speed:0,slip:0,load:0,blade:BLADE.carry,grounded:true};machine.body=b;saved=true;soil=site.soil;
   // An older save can have it standing in something. Move it clear.
-  const at={x:p.x-sx,z:p.z-sz,yaw:p.yaw},hit=clash(body({...at,lift:p.lift}),others(),.12);
+  const at={x:p.x-sx,z:p.z-sz,yaw:p.yaw},hit=clash(body({...at,lift:p.lift}),others().filter(s=>!s.wreck),.12);
   if(hit){const q=clear(at);Object.assign(machine.pose,{x:q.x+sx,z:q.z+sz,yaw:q.yaw,pitch:0,roll:0,lift:soil.height(q.x,q.z)});machine.body={x:q.x,z:q.z,yaw:q.yaw}}
   site.machine=machine;
  });
@@ -59,7 +63,7 @@ export function createRidgeDozer(site=ridge){
   soil=site.soil;revision=soil.revision;
   const ground=soil;
   blade=createBlade(ground,()=>!dozer.crew,machine.pose?.blade);blade.mode=mode;plain=simple;
-  sim=(simple?createGlide:createCrawler)({start:simple&&from.q?{x:from.x,z:from.z,yaw:machine.pose.yaw}:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade,visitors:near,
+  sim=(simple?createGlide:createCrawler)({start:simple&&from.q?{x:from.x,z:from.z,yaw:machine.pose.yaw}:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade,visitors:()=>near(),riders:wrecks.riders,
    free:(a,b)=>{const list=others(),d=clash(body({...b,lift:0}),list)?.depth??0;return d<=.02||d<=(clash(body({...a,lift:0}),list)?.depth??0)+1e-9}});
   show();
  }
@@ -80,7 +84,7 @@ export function createRidgeDozer(site=ridge){
   if(!saved)save();
  }
  function save(){
-  saved=true;since=0;machine.body=sim.save();
+  saved=true;since=0;machine.body=sim.save();if(wrecks.moving)wrecks.save();
   if(site.world.failed)return;
   const {x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}=machine.pose;
   site.world.set(key,{body:machine.body,pose:{x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}});
@@ -99,7 +103,7 @@ export function createRidgeDozer(site=ridge){
  // A character drives it for a job. Close up that is the full 3D machine.
  // Out of sight or sped up, the plain one does the same passes.
  // Boulders and the like stand where the map put them.
- const yard={blocks,pad,home,solids:()=>scenery({...site.site,dozer:machine}).filter(s=>s.x>pad.west-4&&s.x<pad.east+4&&s.z>pad.north-4&&s.z<pad.south+4)};
+ const yard={blocks,pad,home,solids:()=>[...scenery({...site.site,dozer:machine}),...wrecks.wrecks.solids].filter(s=>s.x>pad.west-4&&s.x<pad.east+4&&s.z>pad.north-4&&s.z<pad.south+4)};
  site.rig={yard,park,
   door(){
    const p=machine.pose??{x:home.x+sx,z:home.z+sz,yaw:home.yaw},c=Math.cos(p.yaw),s=Math.sin(p.yaw),side=s>0?-1:1;
@@ -122,6 +126,9 @@ export function createRidgeDozer(site=ridge){
   },
   release(){mode='up';blade.mode='up';blade.guide=null;if(plain){save();sim.free();sim=blade=null}else save()}};
  function tick(dt){
+  const rolling=wrecks.tick(dt);return drive(dt)||rolling;
+ }
+ function drive(dt){
   if(!machine.pose||driven())return false;
   const changed=sim?soil!==site.soil||revision!==site.soil.revision:false;
   if(!sim){

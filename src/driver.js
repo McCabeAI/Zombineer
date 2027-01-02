@@ -15,7 +15,7 @@ export function simulatedWild(item,site=actors.dig){
   const x=item.x-site.x,z=item.z-site.z;
   if(Math.hypot(x,z)<10.5)return true;
   // Driving room around the dig.
-  if((site.dozer||site.cleared)&&Math.abs(x)<17&&z>-11&&z<17)return true;
+  if((site.dozer||site.wrecks||site.cleared)&&Math.abs(x)<17&&z>-11&&z<17)return true;
   if(Math.abs(x)<10.5&&z>0&&z<18&&['tree','pine','fir'].includes(item.type))return true;
  }
  if(!actors.scenery)return false;
@@ -42,6 +42,7 @@ export function eachActor(draw){
  }
  const dozer=actors.dig?.dozer;
  if(dozer)draw(dozer.pose,dozer.type,dozer.variant);
+ for(const w of actors.dig?.wrecks?.list??[])draw(w.pose,w.type,w.variant);
  const p=actors.person;
  // Nine shared poses keep geometry bounded even on a long walk.
  if(p)draw(p,'driver',Math.round(4*Math.sin(p.step||0)));

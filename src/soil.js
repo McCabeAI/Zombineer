@@ -214,6 +214,38 @@ export function createSoil(saved=null){
   settle(fit(i-reach),fit(i+reach),fit(j-reach),fit(j+reach),held);revision++;
   return kg;
  }
+ // Firm earth on a node breaks up under a sharp load. It weighs the same.
+ function crumble(n,h){
+  const d=diggable(n)&&open[n]?Math.min(h,maxDepth-cut[n]):0;if(!(d>0))return 0;
+  const kg=d*area*native;cut[n]+=d;fill[n]+=kg/(area*loose);dugKg+=kg;looseKg+=kg;revision++;return kg;
+ }
+ // Something heavy is lying in loose dirt. `under` maps each node beneath it
+ // to the highest the dirt there may stand. The rest is squeezed out to the
+ // nearest open ground, ahead of it first when it is being pushed along.
+ function squeeze(under,vx=0,vz=0){
+  const speed=Math.hypot(vx,vz),held=new Set();let kg=0,i0=half,i1=-half,j0=half,j1=-half;
+  for(const [n,top] of under)if(fill[n]-cut[n]>top-.06)held.add(n);
+  for(const [n,top] of under){
+   const over=Math.min(fill[n],fill[n]-cut[n]-top);if(!(over>.002))continue;
+   const i=n%size-half,j=Math.floor(n/size)-half;let to=-1,least=Infinity;
+   for(let k=0;k<16;k++){
+    const s=Math.sin(k*Math.PI/8),c=Math.cos(k*Math.PI/8),cost=speed>.03?1.25-.6*(s*vx+c*vz)/speed:1;
+    for(let d=1;d<36&&d*cost<least;d++){
+     const a=Math.round(i+s*d),b=Math.round(j+c*d);if(Math.abs(a)>=half||Math.abs(b)>=half)break;
+     const m=index(a,b);if(held.has(m))continue;
+     if(open[m]){least=d*cost;to=m}
+     break;
+    }
+   }
+   if(to<0)continue;
+   fill[n]-=over;fill[to]+=over;kg+=over*area*loose;
+   for(const m of [n,to]){const a=m%size-half,b=Math.floor(m/size)-half;i0=Math.min(i0,a);i1=Math.max(i1,a);j0=Math.min(j0,b);j1=Math.max(j1,b)}
+  }
+  if(!kg)return 0;
+  const fit=v=>Math.max(-half,Math.min(half,v));
+  settle(fit(i0-5),fit(i1+5),fit(j0-5),fit(j1+5),held);revision++;
+  return kg;
+ }
  // What the blade is leaning on: loose weight, and metres of firm earth.
  function ahead(x,z,yaw,edge){
   let kg=0,firm=0,count=0;
@@ -234,6 +266,6 @@ export function createSoil(saved=null){
   return kg;
  }
  return {size,step,maxDepth,layers:{cut,fill},quoteCut,cutTo,fillTo,pack,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
-  looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,ahead,
+  looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,crumble,squeeze,ahead,
   get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }
