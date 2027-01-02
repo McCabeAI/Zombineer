@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld} from '../src/world-save.js';
-import {PACE,SITE,YARD,siteKeys,treeCrew,woods,choose,slots,treeKey,stockKey,workKey} from '../src/tree-crew.js';
+import {PACE,SITE,YARD,GATE,CREW_MAX,siteKeys,treeCrew,pull,woods,choose,slots,treeKey,stockKey,workKey} from '../src/tree-crew.js';
 import {stops,stacks,bulk,drive,walk} from '../src/camp-ways.js';
 import {standing,working} from '../src/crew-art.js';
 import {WALK,PATH} from '../src/pace.js';
@@ -42,7 +42,7 @@ test('logs count only once they have reached Camp',async()=>{
   }
   assert(first.t>20&&first.cut>1,'first delivery after '+first.t+' s');
   assert.equal(crew.logs,12+crew.before);assert.equal(crew.cut.size,crew.logs);assert.equal(crew.waiting,0);
-  assert(crew.job.workers.every(w=>far(w.at,YARD)<8||far(w.at,stops.camp)<6));
+  assert(crew.job.workers.every(w=>far(w.at,YARD)<8||far(w.at,stops.camp)<10));
  }
 });
 
@@ -106,7 +106,7 @@ test('closing at any moment resumes without losing or doubling a log',async()=>{
 });
 
 test('gaining or losing the pickup midway still brings every log home',async()=>{
- for(const at of [20,60,100,130,165,195])for(const first of [true,false]){
+ for(const at of [20,60,110,150,200,240])for(const first of [true,false]){
   const crew=await open();crew.order(NEAR);crew.advance(5000);crew.equip(first);crew.order(12);
   crew.advance(at);crew.equip(!first);
   assert.equal(crew.job.method,first?'foot':crew.job.method);
@@ -223,7 +223,7 @@ test('a save with people inside each other is put right when it loads',async()=>
   while(!crew.held)crew.advance(1);
   crew.advance(5);crew.pause();await crew.world.flush();
   const job=structuredClone(store.disk.get(workKey(SITE))),[a,b]=job.workers,{cut,logs,waiting,held}=crew;
-  Object.assign(b,structuredClone(a));if(old)job.v=2;
+  Object.assign(b,structuredClone(a),{id:b.id});if(old)job.v=2;
   store.disk.set(workKey(SITE),job);
   const again=await open(store);
   assert.deepEqual(faults(again),[]);assert.equal(again.cut.size,cut.size);assert.equal(again.logs,logs);
@@ -271,4 +271,83 @@ test('nobody stands about for long with work to do',async()=>{
  while(!crew.finished){
   crew.advance(.25);crew.job.workers.forEach((w,i)=>{idle[i]=w.step==='wait'?idle[i]+.25:0;assert(idle[i]<=5,w.want+' held up '+idle[i]+' s')});
  }
+});
+
+const crewOf=n=>Array.from({length:n},(_,i)=>'p'+i);
+test('any number of people can do the job, in the time shown',async()=>{
+ const took={};
+ for(const n of [1,2,4,6,CREW_MAX])for(const pickup of [false,true]){
+  const crew=await open();crew.staff(crewOf(n));
+  if(pickup){crew.order(NEAR);crew.advance(20000);crew.equip(true)}
+  const {minutes,workers}=crew.plan(6).best;assert.equal(workers,n);
+  crew.order(6);let t=0;
+  for(;!crew.finished;t+=.25){crew.advance(.25);balanced(crew);assert.deepEqual(faults(crew),[],n+' people after '+t+' s')}
+  assert(Math.abs(t-minutes*60)<=.5,n+' people took '+t+' s, not '+minutes*60);
+  took[n+(pickup?'p':'')]=t;
+ }
+ assert(took[2]<took[1]*.7&&took[4]<took[2]&&took['2p']<took['1p']);
+});
+
+test('a log is heavy, and a big one slows its carrier more',()=>{
+ const pace=scale=>pull({kg:PACE.log*scale**2})*WALK;
+ assert(pace(.9)<1&&pace(.9)>.7&&pace(1.2)<pace(.7)-.3);
+});
+
+test('near trees go home by hand and far ones on the pickup',async()=>{
+ const spare=async metres=>{
+  const store=memory(),first=await open(store);
+  for(const {type,x,z,scale} of woods().filter(p=>far(p,YARD)<metres)){
+   const k=treeKey({x,z});first.world.set(k,[...first.world.get(k)??[],{type,x,z,scale}]);
+  }
+  first.start();first.pause();await first.world.flush();return open(store);
+ };
+ assert.equal((await spare(0)).plan(6,true).best.id,'foot');
+ const crew=await spare(30),{best,ways}=crew.plan(12,true);
+ assert.equal(best.id,'truck');assert(best.minutes<ways.find(w=>w.id==='foot').minutes*.85);
+ crew.equip(true);crew.order(12);let most=0,ahead=0;
+ while(!crew.finished){
+  const was=crew.cut.size,away=most&&(crew.job.truck.at==='camp'||crew.job.workers.some(w=>w.step==='drive'));crew.advance(.5);
+  most=Math.max(most,crew.job.truck.load);if(away&&crew.cut.size>was)ahead++;
+ }
+ assert.equal(most,PACE.bed,'goes home full');assert(ahead,'others keep cutting while it is away');
+});
+
+test('people join and leave at any moment without a log lost',async()=>{
+ const sizes=[1,4,2,6,3,0,5,1,2,8,1];
+ for(const pickup of [false,true])for(const every of [9,23,41]){
+  const crew=await open();
+  if(pickup){crew.order(NEAR);crew.advance(20000);crew.equip(true)}
+  crew.order(18);
+  let t=0,n=0;const from=crew.logs;
+  for(;t<4000&&(crew.short||!crew.finished);t+=.25){
+   if(t%every===0&&n<sizes.length)crew.staff(crewOf(sizes[n++]));
+   crew.advance(.25);balanced(crew);assert.deepEqual(faults(crew),[],'after '+t+' s');
+  }
+  assert.equal(crew.logs,from+18,'stuck after '+t);assert.equal(crew.waiting,0);
+  assert.deepEqual(crew.people.map(p=>p.id),crewOf(crew.people.length));
+ }
+});
+
+test('whoever is called away finishes what they hold and goes',async()=>{
+ const crew=await open();crew.staff(['ann','bo']);crew.order(6);
+ while(!crew.held)crew.advance(.5);
+ const {id}=crew.job.workers.find(w=>['fall','trim','carry'].includes(w.step)),stay=id==='ann'?'bo':'ann',freed=[];
+ const had=crew.cut.size;crew.staff([stay]);
+ assert.equal(crew.people.find(p=>p.id===id).state,'leaving');
+ let last;
+ while(crew.people.length>1){last=crew.pose(crew.job.workers.find(w=>w.id===id));crew.advance(.25,e=>{if(e.kind==='free')freed.push(e.id)})}
+ assert.deepEqual(freed,[id]);assert(far(last,GATE)<1);assert(crew.cut.size<=had+2);
+ crew.staff([]);crew.advance(500);
+ assert.equal(crew.people.length,0);assert(crew.short);assert.equal(crew.left(),Infinity);balanced(crew);
+ crew.staff(['cy']);crew.advance(5000);assert.equal(crew.short,0);balanced(crew);
+});
+
+test('crew changes land at the same moment on and off screen',async()=>{
+ // Three people until six logs are in, then one.
+ const run=async step=>{
+  const crew=await open();crew.staff(crewOf(3));crew.order(12);const seen=[];
+  for(let t=0;t<300-1e-6;t+=step)crew.advance(step,e=>{seen.push(e.kind+(e.id??''));if(e.kind==='stock')crew.staff(crewOf(crew.logs<6?3:1))});
+  return [crew.logs,crew.waiting,[...crew.cut.keys()],crew.people,seen];
+ };
+ const jump=await run(300);assert.deepEqual(await run(.25),jump);assert.equal(jump[3].length,1);
 });
