@@ -144,7 +144,7 @@ export function createRidgeDozer(site=ridge){
    if(!sim||soil!==site.soil||op.between&&plain===full)
     start(sim&&soil===site.soil?sim.save():machine.body??clear(home),!full);
    for(let left=dt;left>1e-9&&!op.done;left-=1/30){
-    op.drive({machine:sim,blade,stopping});
+    op.drive({machine:op.guard?.(sim)??sim,blade,stopping});
     try{sim.advance(Math.min(left,1/30));keep()}catch(err){rescue(err);if(!sim)return;break}
    }
    if(op.tipped)tow();
