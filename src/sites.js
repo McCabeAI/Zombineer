@@ -190,10 +190,22 @@ export function createSites(home=ridge){
   if(had){had.soil.shut=shut;return had}
   // One body of water for the whole drawing, so a ditch runs from end to end.
   const water=waters.body(stations.length?stations:[st],st)?.view??calm;
-  const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,rig:!!st.rig,world:world(),water,wet:waters.wet,walls:around(st.x,st.z),shut,open:(u,v)=>waysOf(st)?.open(u,v)??true,gate:()=>gate(st)});
+  const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,rig:!!st.rig,world:world(),water,wet:waters.wet,walls:around(st.x,st.z),shut,open:(u,v)=>waysOf(st)?.open(u,v)??true,gate:()=>gate(st),closed:()=>spoken(st)});
   if(st.rig&&digger.at&&digger.at.x===st.x&&digger.at.z===st.z)s.away=false;
   s.managed=home.managed;s.saved=()=>{for(const o of list)if(o!==s&&abs(o.x-s.x)<20.5&&abs(o.z-s.z)<20.5)o.reread();sites.version++};list.push(s);live.unshift({get x(){return s.x},get z(){return s.z},get soil(){return s.soil},site:s});show();
   return s;
+ }
+ // Ground the pickup leaves free: the other spots of the drawing, their heaps,
+ // and the way the excavator takes from one to the next.
+ function spoken(st){
+  const all=project?.stations.some(o=>o===st||o.x===st.x&&o.z===st.z)?project.stations:[],list=[];
+  all.forEach((o,i)=>{
+   if(hypot(o.x-st.x,o.z-st.z)>90)return;
+   if(o.x!==st.x||o.z!==st.z)list.push({x:o.x,z:o.z,r:o.rig?9.3:5});
+   for(const q of o.piles??[])list.push({x:q.x,z:q.z,r:q.r+.6});
+   const a=all[i-1];if(o.rig&&a?.rig){const d=hypot(o.x-a.x,o.z-a.z);for(let k=0;k<d;k+=2)list.push({x:a.x+(o.x-a.x)*k/d,z:a.z+(o.z-a.z)*k/d,r:3.2})}
+  });
+  return list;
  }
  // People come from Camp, along the last stretch of the way.
  function gate(st){
@@ -324,11 +336,22 @@ export function createSites(home=ridge){
  const at=()=>now??home;
  // A job whose next station is still being got ready.
  const between=()=>!!project&&!now,idle={done:false,stopped:false,paused:false,note:'',workers:[],moved:0,progress:0};
- // The pickup only ever stands at Iron Ridge. People on foot can be anywhere.
- const pickup={get here(){return home.pickup.here},get pose(){return home.pickup.pose},get phase(){return home.pickup.phase},get save(){return home.pickup.save},
-  get moving(){return home.pickup.moving||list.some(s=>s.pickup.moving)},get people(){return at().pickup.people},
-  arrive:ids=>now?ids.forEach(id=>now.pickup.enter(id)):home.pickup.arrive(ids),enter:id=>at().pickup.enter(id),park:()=>home.pickup.park(),restore:r=>home.pickup.restore(r),
-  advance(dt,heard){let on=home.pickup.advance(dt,heard);for(const s of list)if(s.pickup.advance(dt,heard))on=true;return on}};
+ // The pickup is at one of the digs, or at none. Its riders wait out of sight
+ // while the next spot is got ready.
+ const everywhere=()=>[home,...list],holder=()=>everywhere().find(s=>s.pickup.phase)??home,far=s=>camp(s)>=NEAR;
+ let coming=null;
+ // The work has moved on, close by. The pickup belongs to the new spot now.
+ function bring(){
+  if(coming&&!between()){at().pickup.arrive(coming);coming=null}
+  const s=holder();if(!now||s===now||s.pickup.phase!=='parked'||hypot(s.x-now.x,s.z-now.z)>=NEAR)return;
+  const given=s.pickup.release();if(given)now.pickup.accept(given);
+ }
+ const pickup={get here(){return holder().pickup.here},get pose(){return holder().pickup.pose},get phase(){return holder().pickup.phase},
+  get save(){const s=holder(),saved=s.pickup.save;return saved&&s!==home?{...saved,at:{x:s.x,z:s.z,rig:s.rigged}}:saved},
+  get moving(){return everywhere().some(s=>s.pickup.moving)},get people(){return at().pickup.people},
+  arrive(ids){if(between())coming=ids;else at().pickup.arrive(ids)},enter:id=>at().pickup.enter(id),park:()=>home.pickup.park(),
+  restore(r){const p=r?.at;if(p&&!(ok(p.x)&&ok(p.z)))throw Error('Damaged pickup');(p?siteAt({...p,marks:[]},[]):home).pickup.restore(r)},
+  advance(dt,heard){bring();let on=false;for(const s of everywhere())if(s.pickup.advance(dt,heard))on=true;return on}};
  const crew=sites.crew={last:null,
   get away(){return !!now},get worksite(){return at()},get site(){return at().site},get soil(){return at().soil},
   // One plan from the first station to the last, so the list sees one job.
@@ -352,20 +375,24 @@ export function createSites(home=ridge){
   },
   staff:n=>between()?0:at().staff(n),
   // The player is done looking at a job that is over.
-  clear(){const s=at();if(!project&&s.job?.done)s.job=s.plan=null;if(!project)crew.last=null},leave:(id,ride)=>at().leave(id,now?false:ride),pickup,
+  clear(){const s=at();if(!project&&s.job?.done)s.job=s.plan=null;if(!project)crew.last=null},leave:(id,ride)=>at().leave(id,ride&&at()===holder()),pickup,
   get speed(){return at().speed},setSpeed:n=>at().setSpeed(n),stop:()=>at().stop(),pause:()=>at().pause(),
   get saving(){return home.saving},get water(){return at().water},get space(){return at().space},
   // Seconds on foot from Camp. None when people simply walk over.
   get trip(){if(!now)return undefined;if(now.rigged&&now.away)return digger.seconds(now);const d=camp(now);return d<NEAR?0:min(30,d/WALK)},
-  // Nobody takes the pickup where it has no road and nowhere to stop.
-  get drives(){return !now},
+  // Whether the pickup can get there. Not known while it is being looked into,
+  // and never for a dig people simply walk over to.
+  get drives(){
+   if(!now)return project?null:true;if(!far(now)||now.rigged&&now.away)return false;
+   if(holder()===now)return true;const {reachable}=now.pickup;if(reachable===undefined)now.pickup.scout();return reachable??null;
+  },
   // Is the excavator still being driven over?
   get fetching(){return due>0||!!now?.rigged&&now.away},
   // Seconds back to Camp when it is within sight.
   get near(){return now&&camp(now)<NEAR?max(1,camp(now)/WALK):1},sites,
   get place(){return project?.id??now?.place??'ridge'},
   // Somebody leaves a dig that is over. True when they ride.
-  desert(place,id,ride){const s=place==='ridge'?home:list.find(s=>s.place===place);return s?s.leave(id,ride&&s===home):false},
+  desert(place,id,ride){const s=place==='ridge'?home:list.find(s=>s.place===place);return s?s.leave(id,ride&&s===holder()):false},
   get managed(){return home.managed},set managed(v){home.managed=v;for(const s of list)s.managed=v}};
  return sites;
 }
