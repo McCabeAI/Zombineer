@@ -52,9 +52,14 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
  }
  // Back straight out the way the machine points, whatever the slope.
  // If backing is what got it stuck, the way out is forward.
- function backup(d=5){
-  const out=pose.stuck&&reverse,k=out?-d:d;
+ // `ok` says how far it may go. False when there is no room at all.
+ function backup(ok=()=>true){
+  const out=pose.stuck&&reverse,at=k=>({x:pose.x-k*Math.sin(pose.yaw),z:pose.z-k*Math.cos(pose.yaw)});
+  let d=5;while(d>=.75&&!ok(at(out?-d:d)))d-=.25;
+  if(d<.75)return false;
+  const k=out?-d:d;
   order({x:pose.x-k*Math.sin(pose.yaw),z:pose.z-k*Math.cos(pose.yaw)},!out,out);
+  return true;
  }
 
  // Is the leading edge up against something solid, rather than the ground?
