@@ -11,9 +11,11 @@ import {faults} from './solid-check.js';
 // other shapes it with the bulldozer.
 const open=async(disk=memory())=>{const w=createWorksite(Promise.resolve(disk)),d=createRidgeDozer(w);await w.ready;await d.ready;d.park();return {w,d}};
 const no=()=>false;
-const north=[4.3,5.3,6.3].map(z=>[{x:-2,z},{x:2,z}]),east=[4.3,5.3,6.3].map(x=>[{x,z:-2},{x,z:2}]);
-const plan=(w,ft=3,lines=north)=>{const c=new Map();for(const [a,b] of lines)paint(c,a,b,.25);
- const p=planRaise(w.soil,c,ft,null,'all',no,ft>2),r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));p.ft=ft;return p};
+// A spot where two are quicker than one with the creek taking some of the room.
+const north=[4.25,5.25,6.25].map(z=>[{x:-2,z},{x:2,z}]),east=[4.3,5.3,6.3,7].map(x=>[{x,z:-2.5},{x,z:2.5}]);
+// `pair` has two people do it even where one would be as quick.
+const plan=(w,ft=3,lines=north,pair=false)=>{const c=new Map();for(const [a,b] of lines)paint(c,a,b,.25);
+ const p=planRaise(w.soil,c,ft,null,'all',no,ft>2),r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60))if(pair&&!p.checking)p.crew.minutes=999;p.ft=ft;return p};
 const dirt=w=>w.soil.looseKg-w.soil.dugKg+(w.job?w.job.machine.bucket+w.job.machine.air:0);
 // Nothing overlaps and no dirt goes missing, checked all the way.
 function run({w,d},until,each=()=>{},limit=40000){
@@ -55,6 +57,18 @@ test('both machines pick up where they were after the game closes',async()=>{
 });
 
 test('the machines never end up waiting for each other on the near side of the tracks',async()=>{
- const g=await open(),{w}=g,p=plan(w,3,east);assert(p.pair);w.begin(p);w.setSpeed(2);w.staff(2);
- run(g,()=>w.job.done,()=>{},12000);assert.equal(w.job.note,'');
+ const g=await open(),{w}=g,p=plan(w,3,east,true);assert(p.pair);w.begin(p);w.setSpeed(2);w.staff(2);
+ run(g,()=>w.job.done,()=>{},16000);assert.equal(w.job.note,'');
+});
+
+test('two people beat one on screen too, by the clock and not only on the card',async()=>{
+ const took=async k=>{const {w,d}=await open(),p=plan(w);w.begin(p);w.setSpeed(1);w.staff(k);let t=0;for(;!w.job.done&&t<20000;t++){w.tick(.05);d.tick(.05)}assert(w.job.done);return {t:t*.2,said:(p.single?.crew??p.crew).minutes,both:p.pair.crew.minutes}};
+ const one=await took(1),two=await took(2);
+ assert(two.t<one.t*.95,'one '+one.t+', two '+two.t);
+ // A minute on the card is 48 seconds of work, after 16 minutes getting started.
+ for(const [t,said] of [[one.t,one.said],[two.t,two.both]])assert(Math.abs(t/((said-16)*48)-1)<.3,'said '+said+', took '+t);
+});
+
+test('a second person is not offered where two would be no quicker',async()=>{
+ const {w}=await open(),p=plan(w,3,[[{x:-3,z:5.25},{x:3,z:5.25}],[{x:-3,z:6.25},{x:3,z:6.25}],[{x:-3,z:4.25},{x:3,z:4.25}]]);w.begin(p);assert(!p.pair);assert.equal(p.crew.most,1);
 });

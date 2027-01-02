@@ -5,7 +5,6 @@ import {bowls,drawn,goal,spare} from './dozer-plan.js';
 // Two people, two machines. One lifts dirt onto the drawn shape with the
 // excavator. The other spreads, shapes and packs it with the bulldozer, and
 // brings more from the far side. They take turns where the arm swings over.
-const RATE=.35; // a load takes 13 to 24 seconds in the makers' tables
 const SPREAD=3000; // kg heaped on the shape before the next load waits its turn
 const area=.0625,{sin,cos,hypot,abs,atan2,PI,max,min}=Math;
 const gap=(a,b)=>hypot(a.x-b.x,a.z-b.z),wrap=a=>atan2(sin(a),cos(a)),bearing=p=>atan2(p.x,p.z);
@@ -98,7 +97,7 @@ export function createFeeder(soil,plan,{lacks,space=null}){
   end(){ending=true},
   advance(dt){
    // Swung back to let the bulldozer by: stay there until it is through.
-   if(!(arm.phase==='yield'&&inside()&&taken(zone)))arm.advance(dt*RATE);
+   if(!(arm.phase==='yield'&&inside()&&taken(zone)))arm.advance(dt);
    since+=dt;
    if(arm.phase==='hold'&&since>.2){since=0;if(ending||proud()<SPREAD){to=choose();if(to){zone=zoneFor(to);arm.send(to);loads++}}}
    if(arm.phase==='idle'&&since>.3){since=0;next()}

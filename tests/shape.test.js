@@ -20,9 +20,11 @@ function draw(soil,strokes){
  return {cells,slopes};
 }
 const open=async(disk=memory())=>{const w=createWorksite(Promise.resolve(disk)),d=createRidgeDozer(w);await d.ready;return {w,d}};
-function plan(w,{cells,slopes},tools='all'){
+// `slow` is as if the excavator alone were far slower, so the bulldozer goes first.
+function plan(w,{cells,slopes},tools='all',slow=false){
  const p=planShape(w.soil,cells,{tools,slopes,busy:()=>false,truck:(q,m)=>w.haulFor(q,m,null),yard:w.rig.yard});
  assert.equal(p.error,undefined);
+ if(slow)p.crew={...p.crew,name:'Slow',minutes:999};
  if(p.checking){const r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));}
  assert(!p.checking&&p.crew.minutes>0);p.ft??=3;return p;
 }
@@ -94,9 +96,8 @@ test('a pile already in line is pushed up with the bulldozer',async()=>{
 });
 
 test('a shaped job carries on after the game closes, with the bulldozer and then with the excavator',async()=>{
- const disk=memory();let {w}=await open(disk);
- const d=draw(w.soil,[-2,-1,0,1,2].map(x=>['raise',3,P(x,4),P(x,6.4)]));
- w.begin(plan(w,d));w.setSpeed(2);const was=dirt(w);
+ const disk=memory();let {w}=await open(disk);const d=draw(w.soil,[['raise',3,P(-4.4,-2),P(-4.4,2)],['raise',3,P(-5.4,-2),P(-5.4,2)],['raise',3,P(-6.4,-2),P(-6.4,2)]]);
+ w.begin(plan(w,d,'all',true));w.setSpeed(2);const was=dirt(w);
  for(const when of [()=>w.job.passes>2,()=>w.job.touching&&!w.boarding&&w.job.machine.phase!=='stow'&&w.job.passes>2]){
   for(let n=0;!when()&&n<9000;n++)w.tick(.05);assert(when()&&!w.job.done);
   await w.settled();const late=!!w.job.touching;({w}=await open(disk));assert(w.job&&!w.job.done);assert.equal(!!w.job.touching,late);
