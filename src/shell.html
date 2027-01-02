@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#233f39"><title>Zombineer · River Valley</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
 <link rel="icon" href="data:,">
 <!-- styles -->
 </head>
@@ -41,25 +41,22 @@
   <button id="leave-drive">Exit test ×</button>
   <div id="terrain-hud" hidden>
    <div class="earth-title">
-    <small>IRON RIDGE</small>
+    <small id="earth-place">IRON RIDGE</small>
     <strong>Terrain editor</strong>
    </div>
-   <section class="earth-card" aria-label="Dig plan">
+   <button id="earth-drive">Drive bulldozer</button>
+   <section class="earth-card" aria-label="Ground plan">
     <div class="earth-mode">
      <div class="earth-tools">
-      <button id="earth-dig" aria-pressed="true">
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l6 6-2 2-6 1 1-7ZM7 16l10-10m-2-2 3-3 5 5-3 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>Dig
-      </button>
+      <button id="earth-raise" aria-pressed="true">Raise</button>
+      <button id="earth-lower" aria-pressed="false">Lower</button>
       <button id="earth-smooth" aria-pressed="false">Smooth</button>
       <button id="earth-erase" aria-pressed="false">Erase</button>
-      <button id="earth-undo" aria-label="Undo last stroke" title="Undo last stroke">
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 5M4 10h10q7 0 7 6t-7 5" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>
-      </button>
       <label class="earth-kit"><select id="earth-kit" aria-label="Available equipment">
        <option value="all">All tools</option><option value="shovels">Shovels</option><option value="hands">No tools</option>
       </select></label>
      </div>
-     <div class="earth-depths" role="group" aria-label="Dig depth"></div>
+     <div class="earth-depths" role="group" aria-label="Depth or height"></div>
     </div>
     <div class="earth-summary">
      <div class="earth-report">
@@ -71,9 +68,12 @@
       <button id="earth-focus" title="Center worksite" aria-label="Center worksite">
        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.6" stroke="currentColor"/><path d="M12 0v8m0 8v8M0 12h8m8 0h8" stroke="currentColor" stroke-width="2.5"/></svg>
       </button>
+      <button id="earth-undo" aria-label="Undo last stroke" title="Undo last stroke">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 5M4 10h10q7 0 7 6t-7 5" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>
+      </button>
       <button id="earth-clear">Clear</button>
       <button id="earth-speed" hidden>4×</button>
-      <button id="earth-run">Start dig</button>
+      <button id="earth-run">Start work</button>
      </div>
     </div>
    </section>
@@ -88,6 +88,20 @@
     <button id="dig-action">Select survivor</button>
     <button id="dig-focus">Focus</button>
     <button id="dig-reset">Reset</button>
+   </div>
+  </div>
+  <div id="ridge-hud" class="drive-hud" hidden>
+   <div class="drive-info">
+    <span id="ridge-stage"></span>
+    <div class="drive-heading"><strong id="ridge-state" aria-live="polite"></strong><span id="ridge-speed"></span></div>
+    <span id="ridge-detail"></span>
+   </div>
+   <div class="drive-actions">
+    <button id="ridge-action">Select survivor</button>
+    <button id="ridge-blade" hidden>Blade up</button>
+    <button id="ridge-back" hidden>Back up</button>
+    <button id="ridge-focus">Focus</button>
+    <button id="ridge-dig">Dig here</button>
    </div>
   </div>
   <div id="dozer-hud" class="drive-hud" hidden>

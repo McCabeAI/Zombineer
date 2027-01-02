@@ -91,7 +91,8 @@ export function dozerEffects(){
   // The overlay sits above the vehicles. Hide prints under the crawler
   // and under any wreck that has been pushed across an earlier pass.
   const cover=[];
-  for(const [vehicle,p] of actors.moved){
+  const ridge=actors.dig?.dozer;
+  for(const [vehicle,p] of [...actors.moved,...ridge?[[ridge,ridge.pose]]:[]]){
    const [w,d]=vehicleSizes[vehicle.type],c=Math.abs(Math.cos(p.yaw)),s=Math.abs(Math.sin(p.yaw));
    const r=(w*c+d*s)/2,h=(w*s+d*c)/2;
    const [left,top]=project({x:p.x-r,z:p.z-h},w>2.35?3.1:2);

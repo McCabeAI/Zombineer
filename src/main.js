@@ -1,6 +1,9 @@
 import {feet,miles,scaleBar} from './units.js';
 import {vehiclePanel} from './vehicle-panel.js';
 import {drivingTest} from './driving.js';
+import {actors,digInView} from './driver.js';
+import {ridge} from './worksite.js';
+import {ridgeDozer} from './ridge-dozer.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
 import {controller,limits} from './camera.js';
@@ -38,6 +41,7 @@ function start(){
  }
  const markConditions=vehiclePanel(invalidate);
  const trial=drivingTest(()=>dims,()=>cycle,invalidate);
+ ridgeDozer.ready.then(()=>{if(!trial.active){actors.dig=ridge.shown;invalidate()}});
  const cycle=controller(canvas,(cam,name,w,h,travel=false)=>{
    dims={cam,name,w,h,travel};dirty=true;
    route.hidden=cam.zoom>.023||travel;
@@ -47,12 +51,20 @@ function start(){
    const bar=scaleBar(cam.zoom,w);
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
- let simulationTime=0;
+ let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
    const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
    cycle(now,dt);
-   const moving=trial.active&&trial.tick(Math.min(.12,(now-simulationTime)/1000));
+   // The crew keeps working wherever the camera is.
+   const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
+   // The crew keeps real time even when the phone draws slowly.
+   ridge.watched=digInView(dims);
+   const dug=ridge.tick(Math.min(5,passed));
+   const worked=ridgeDozer.tick(span)||dug;
+   // The crew has made room for the truck, so the stones there are gone.
+   if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
+   const moving=trial.active&&trial.tick(span)||worked&&digInView(dims);
    simulationTime=now;
    if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
