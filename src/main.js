@@ -106,7 +106,8 @@ function start(){
        }else waiting=false;
        if(!waiting)held=0;
        map=near&&!waiting?detailed:region;
-       layer.style.display=near?'none':'block';
+       // The map stays up until then. Behind it is still the last close view.
+       layer.style.display=map===region?'block':'none';
        map.view(cam,w,h,travel||waiting,waiting);
        if(!trial.active)markConditions(dims);
      }

@@ -189,7 +189,7 @@ export function painter(g){
    g.globalAlpha=min(1,(s-.115)*1.5);
    g.fillStyle=pat(k,colors[k]);g.fillRect(x0,z0,w,h);g.globalAlpha=1;
   }
-  if(overview)yield* canopySteps(g,x0,x1,z0,z1,s,rush);
+  if(overview){g.globalAlpha=+overview;yield* canopySteps(g,x0,x1,z0,z1,s,rush);g.globalAlpha=1}
   yield;
   let blue;
   if(s>.54)blue=pat('water',['#339fb1','#81f5e6','#17678c']);

@@ -3,6 +3,24 @@ import { groundDetail } from './sand-track.js'
 import { landmarks, plots, builtGround } from './landmarks.js'
 import { waterline, extent } from './region.js'
 
+// Between the map's symbols and the real trees one gives way to the other. The
+// trees grow in one by one where they really stand, and the symbols fade.
+// `near` is 1 where the view is close enough for every tree.
+const BLEND=.42
+export function treesIn(near) {
+  if(near>=1)return {real:1,symbols:0}
+  const t=Math.max(0,(near-BLEND)/(1-BLEND)),u=t*t*(3-2*t)
+  // The symbols stay until the trees can do without them, or a wood would be
+  // bald on the way.
+  return {real:u,symbols:1-t*t*t}
+}
+// How much of its full size a tree has. Each has its own turn to come.
+export function grown(x,z,real) {
+  if(real>=1)return 1
+  const n=Math.sin(x*12.9898+z*78.233)*43758.5453,turn=n-Math.floor(n)
+  return Math.max(0,Math.min(1,(real*1.2-turn)/.2))
+}
+
 // Symbols for the regional view. All tile and tree positions are anchored
 // in world space so a drag only exposes new tiles at the edge of the view.
 const N=22, UNIT=14, SIZE=N*UNIT, LIMIT=80
