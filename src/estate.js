@@ -383,20 +383,22 @@ function lakePier(k,l,v){
  }
  deck(0,0,2.4,33);
  deck(-side*4.6,14.45,7.08,4.09);
+ for(const x of [4.6,7.8])for(const z of [12.75,16.15])k.cyl(-side*x,-.75,z,.15,2.5,shadow,7);
  for(let i=0;i<7;i++)for(const s of sides){
   const z=i*5.45-16.3;
-  k.cyl(s*1.09,.57,z,.15,1.15,shadow,7);
+  k.cyl(s*1.09,-.43,z,.15,3.15,shadow,7);
   k.cyl(s*1.09,1.18,z,.19,.12,cream,7);
  }
  if(!covered){
   deck(side*4.27,14.45,6.28,4.09);
+  for(const x of [4.3,7.1])for(const z of [12.75,16.15])k.cyl(side*x,-.75,z,.15,2.5,shadow,7);
   return;
  }
  k.group(side*5.3,0,8.4,0,0,0,()=>{
   deck(0,-5.8,8.41,2.52);
   deck(side*3.65,.84,1.25,11.3);
   for(const s of sides)for(const z of [-6,-.48,5.85]){
-   k.cyl(s*3.72,2.19,z,.19,4.38,oak,7);
+   k.cyl(s*3.72,1.19,z,.19,6.38,oak,7);
    if(!l)k.beam([s*3.72,3.08,z],[s*2.3,4.36,z],.15,.15,p[3]);
   }
   k.group(0,0,0,0,PI/2,0,()=>{

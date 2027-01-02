@@ -1,5 +1,5 @@
 import {mph,speedLabel,feetLeft} from './units.js';
-import {clamp,RISE,RUN,worldAt} from './camera.js';
+import {clamp,RISE,RUN,worldAt,screenAt} from './camera.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {canRun} from './vehicle-mix.js';
 import {wreckMotion} from './crash.js';
@@ -11,6 +11,7 @@ import {actors} from './driver.js';
 import {ridge} from './worksite.js';
 import {ridgeDozer} from './ridge-dozer.js';
 import {ridgeDrive} from './ridge-drive.js';
+import {outingTest} from './outing-test.js';
 import {driveBounds,planTrip} from './drive-route.js';
 import {journey,speedSteps} from './drive-motion.js';
 import {vehicleNames} from './vehicle-speeds.js';
@@ -23,7 +24,7 @@ const labels=vehicleNames;
 const el=id=>document.getElementById(id);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const door=(p,side)=>({x:p.x+side*1.8*Math.cos(p.yaw),z:p.z-side*1.8*Math.sin(p.yaw)});
-const screen=(p,{cam,w,h},height=0)=>[w/2+(p.x-cam.x)*cam.zoom,h/2+((p.z-cam.z)*RISE-height*RUN)*cam.zoom];
+const screen=screenAt;
 const goldRadius=s=>Math.max(12,s*.83);
 const pinOffset=13;
 
@@ -73,7 +74,7 @@ export function drivingTest(view,camera,invalidate){
   return button;
  }
  const common={view,camera,invalidate,target,place,screen,survivorBox,carBox};
- const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common),haul=ridgeDrive(common);
+ const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common),haul=ridgeDrive(common),errand=outingTest(common);
  let trial;
  const survivor=target('Select survivor on map',selectSurvivor);
  const handles=cars.filter(canRun).map(car=>[car,target('Board '+labels[car.type].toLowerCase(),()=>{
@@ -193,6 +194,7 @@ export function drivingTest(view,camera,invalidate){
  };
  el('ridge-dig').onclick=()=>swap(editor,'Terrain editor');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');
+ el('test-crew').onclick=()=>enter(errand,'Send a crew','Whole map');
  el('leave-drive').onclick=()=>{
   trial?.clear();trial=null;actors.dig=ridge.site;
   survivor.hidden=true;

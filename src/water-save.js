@@ -26,13 +26,13 @@ function each(x0,z0,size,use){
 }
 const sound=tile=>tile instanceof Uint16Array&&tile.length===CELLS*2;
 // Without an original, every tile with water in it is kept.
-export function writeWater(world,x0,z0,size,water,original=null){
+export function writeWater(world,x0,z0,size,water,original=null,apart=APART){
  const {depth,qx,qz}=water;
  each(x0,z0,size,(key,pairs)=>{
   const old=world.get(key),tile=sound(old)?old.slice():new Uint16Array(CELLS*2);
   let differs=false;
   pairs((i,m)=>{
-   if(original?Math.abs(depth[i]-original[i])>APART:depth[i]>.0005)differs=true;
+   if(original?Math.abs(depth[i]-original[i])>apart:depth[i]>.0005)differs=true;
    tile[m]=Math.min(65535,Math.round(depth[i]*1000));
    const d=Math.max(.01,depth[i]);
    tile[m+CELLS]=byte(qx[i]/d)|byte(qz[i]/d)<<8;

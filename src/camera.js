@@ -2,6 +2,7 @@ import {extent,routeNodes} from './region.js';
 import {landmarks,populateSites,temporarySites} from './landmarks.js';
 import {CAMP,TOWN} from './valley.js';
 import {groundDetail} from './sand-track.js';
+import {land} from './land.js';
 
 export const PITCH=.686, RISE=Math.sin(PITCH), RUN=Math.cos(PITCH);
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -51,15 +52,59 @@ export function inside(cam,w,h){
  const x=bound(cam.x,west,east,w*.455/s),z=bound(cam.z,north,south,h*.42/(s*pitchAt(s)));
  return {...cam,x,z};
 }
+// The camera looks at a point on the ground. Close up the ground has real
+// height, so what is uphill of that point shows higher on the screen. The
+// map, and phones without 3D graphics, draw the land flat.
+export const relief={flat:false,height:land};
+export const hilly=(zoom,w,h)=>!relief.flat&&w/zoom<315&&h/zoom<245;
 export function worldAt(camera,sx,sy,w,h){
- return {x:camera.x+(sx-w/2)/camera.zoom,z:camera.z+(sy-h/2)/(camera.zoom*pitchAt(camera.zoom))};
+ const {zoom}=camera,x=camera.x+(sx-w/2)/zoom,flat={x,z:camera.z+(sy-h/2)/(zoom*pitchAt(zoom))};
+ if(!hilly(zoom,w,h))return flat;
+ return {x,z:upTo(x,flat.z,relief.height(camera.x,camera.z))};
+}
+// Follow the line of sight down to the first ground it meets. z is where it
+// would cross a level plain at height y. Coming from above every hill, no step
+// is longer than the ground could have risen to meet it, so a crest or a bank
+// in front is never stepped over.
+// `near` is how close, in metres of height, the answer has to be.
+export function upTo(x,z,y,near=.04){
+ const {height}=relief,k=RUN/RISE,over=q=>y+q-height(x,z+q*k),halvings=near>.1?3:14;
+ let q=near>.1?120:200,high=q;
+ for(let n=0;n<600&&q>-200;n++){
+  const gap=over(q);
+  if(gap<=0)break;
+  high=q;q-=Math.max(near,gap/7);
+ }
+ for(let n=0;n<halvings;n++){const m=(q+high)/2;if(over(m)>0)high=m;else q=m}
+ return z+(q+high)/2*k;
+}
+// Where the camera must look for ground point p to sit at a spot on screen.
+// The camera rides on the ground it looks at, so search for the spot where the
+// two agree, nearest to the level-ground answer first.
+function lookFor(p,x,down,y){
+ const miss=z=>z-p.z+down+(y-relief.height(x,z))*RUN/RISE;
+ let z=p.z-down,f=miss(z);
+ for(let k=0;k<6&&Math.abs(f)>.002;k++){z-=f*.8;f=miss(z)}
+ if(Math.abs(f)<=.002)return z;
+ // Too steep to settle that way: walk until it is passed, then halve.
+ let a=p.z-down,b=a;const side=miss(a)>0?-1:1;
+ for(let step=.25;step<1000;step*=1.5){b=a+side*step;if(miss(b)*side>=0)break;a=b}
+ if(side<0)[a,b]=[b,a];
+ for(let k=0;k<30;k++){const m=(a+b)/2;if(miss(m)>0)b=m;else a=m}
+ return (a+b)/2;
+}
+// Screen position of a point `height` metres above the ground under it.
+export function screenAt(p,{cam,w,h},height=0){
+ const up=hilly(cam.zoom,w,h),lift=up?relief.height(p.x,p.z)-relief.height(cam.x,cam.z)+height:height;
+ return [w/2+(p.x-cam.x)*cam.zoom,h/2+((p.z-cam.z)*(up?RISE:pitchAt(cam.zoom))-lift*RUN)*cam.zoom];
 }
 // Recalculate from the last gesture baseline when the number of fingers changes.
 // Client coordinates are relative to the full-screen canvas.
 export function moveCamera(start,from,to,w,h){
  const {min,max}=limits(w,h),zoom=clamp(start.zoom*to.span/from.span,min,max);
  const anchor=worldAt(start,from.x,from.y,w,h);
- return {zoom,x:anchor.x-(to.x-w/2)/zoom,z:anchor.z-(to.y-h/2)/(zoom*pitchAt(zoom))};
+ const x=anchor.x-(to.x-w/2)/zoom,down=(to.y-h/2)/(zoom*pitchAt(zoom));
+ return {zoom,x,z:hilly(zoom,w,h)?lookFor(anchor,x,down,relief.height(anchor.x,anchor.z)):anchor.z-down};
 }
 export function fingers(coords){
  const [a,b]=coords;

@@ -92,7 +92,7 @@ export function excavator(parts,site){
 }
 
 // What the map put there: parked vehicles, rocks, trunks and buildings.
-const standing={tree:[.48,9],pine:[.48,9],fir:[.48,9],rock:[1,1.2],granite:[1.9,2.5],ore:[2.4,2],peak:[8,9],mine:[9,6]};
+export const standing={tree:[.48,9],pine:[.48,9],fir:[.48,9],rock:[1,1.2],granite:[1.9,2.5],ore:[2.4,2],peak:[8,9],mine:[9,6]};
 const near=new Map();
 export function scenery(site,reach=62){
  const key=site.x+','+site.z+','+reach;let all=near.get(key);

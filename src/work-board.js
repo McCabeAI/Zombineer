@@ -1,7 +1,7 @@
 // Joins the town's list to the crews that do the work, and hands the
 // renderers whatever is true at this moment. Runs from the main loop wherever
 // the camera is.
-import {actors} from './driver.js';
+import {actors,digInView} from './driver.js';
 import {createWorld,openStorage} from './world-save.js';
 import {SITE,siteKeys,treeCrew,methods} from './tree-crew.js';
 import {standing,working,makesWay} from './crew-art.js';
@@ -55,14 +55,14 @@ export function workBoard({view,visit,invalidate}){
   town.advance(dt);screen.draw();
   // Who is on the way to the worksite, for the terrain editor.
   const here=ridge.job&&!ridge.present?town.view().list.find(r=>r.id==='ground')?.people??[]:[],short=(ridge.plan?.crew.fewest??1)-here.length,coming=here.find(p=>p.coming);
-  ridge.sent=coming?coming.name+' is on the way':here.length&&short>0?'Waiting for '+short+' more '+(short>1?'people':'person'):'';
+  ridge.sent=coming?coming.name+(here.length>1?' and '+(here.length-1)+' more are':' is')+(ridge.pickup.here?' in the pickup':' on the way'):here.length&&short>0?'Waiting for '+short+' more '+(short>1?'people':'person'):'';
   if(seen!==crew.changes){
    seen=crew.changes;actors.standing=standing(crew);
    if(near(1.2,GROUND.reach+60))invalidate();
   }
-  const active=near(.5);
+  const active=near(.5),there=ridge.pickup.moving&&digInView(view());
   actors.crew=active?working(crew):[];
-  return active;
+  return active||there;
  }
  return {tick,get town(){return town},pauseClock(){last=null}};
 }

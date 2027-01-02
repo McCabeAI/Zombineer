@@ -5,7 +5,8 @@ import {paintScars} from './decay.js';
 import {sheet,swatch} from './landscape.js';
 import {biome,reliefCanvas} from './relief.js';
 import {paintPortCrossings} from './dockside.js';
-import {south as southern,tracks,crossing,channel,bank,coast,lakes,lakeEdge,groundRoads,extent,settlements,sites} from './region.js';
+import {riverBridges} from './river-bridges.js';
+import {south as southern,tracks,crossing,channel,bank,coast,lakes,lakeEdge,spans,groundRoads,extent,settlements,sites} from './region.js';
 import {rng,TAU,tradeTracks} from './valley.js';
 import {paintStreets} from './urban.js';
 import {paintBackroads} from './backroads.js';
@@ -15,6 +16,15 @@ const {sin,cos,max,min,abs,floor,ceil}=Math;
 const {west,east,north,south}=extent;
 const overlap=(x,z,X,Z,box,r)=>min(x,X)<box.x1+r&&max(x,X)>box.x0-r&&min(z,Z)<box.z1+r&&max(z,Z)>box.z0-r;
 const caches=new Map();
+// Close up, a bridge carries its own road, so none is painted on the bed below.
+const decks=[...riverBridges,...spans.map(p=>({...p,length:p.count*8}))];
+function offDecks(g,box){
+ g.beginPath();g.rect(box.x0-20,box.z0-20,box.x1-box.x0+40,box.z1-box.z0+40);
+ for(const {x,z,yaw,length} of decks){
+  g.save();g.translate(x,z);g.rotate(-yaw);g.rect(4-length/2,-5,length-8,10);g.restore();
+ }
+ g.clip('evenodd');
+}
 const scars=scenery.filter(p=>!p.site&&p.variant>=16&&['cottage','highrise','residence','townhouse','barn','market','storefront'].includes(p.type));
 function pattern(g,key,color){
  if(!caches.has(key))caches.set(key,swatch(...color));
@@ -89,7 +99,8 @@ function water(g,box,s,fill){
 function line(g,w,c){g.lineWidth=w;g.strokeStyle=c;g.stroke()}
 function highways(g,box,s){
  const f=1/s;
- g.lineCap='round';g.lineJoin='round';
+ g.save();g.lineCap='round';g.lineJoin='round';
+ if(s>=.6)offDecks(g,box);
  for(let i=tracks.length-1;i>=0;i--){
   const road=tracks[i],trunk=i===0,trail=i===5||i===6;
   if(road===southern.crest&&s>=.13)continue; // elevated deck and apron already rendered
@@ -115,17 +126,7 @@ function highways(g,box,s){
    }
   }
  }
- // A timber road bridge crosses the lower river on the route to the coast.
- if(s>.13 && overlap(2130,8202,2420,8218,box,8)){
-  const x=channel(8210);
-  g.fillStyle='#856043';g.fillRect(x-95,8206,190,8);
-  g.fillStyle='#bf945d';
-  for(let i=-95;i<95;i++)g.fillRect(x+i,8206,.938,8);
-  for(const z of [8205.87,8213.92]){
-   g.fillStyle='#443b32';g.fillRect(x-95,z,190,.24);
-   for(let i=-95;i<=95;i+=5)g.fillRect(x+i,z-.2,.52,.56);
-  }
- }
+ g.restore();
 }
 function lanes(g,box,s,dirt){
  if(s<.055)return;

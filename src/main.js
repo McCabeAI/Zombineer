@@ -7,7 +7,8 @@ import {ridge} from './worksite.js';
 import {ridgeDozer} from './ridge-dozer.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
-import {controller,limits} from './camera.js';
+import {controller,limits,relief,preset,worldAt} from './camera.js';
+import {land} from './land.js';
 import {trip} from './region.js';
 import {trouble} from './trouble.js';
 const route=document.querySelector('#route');
@@ -34,6 +35,7 @@ function start(){
    layer.style.cssText='position:absolute;inset:0;pointer-events:none;display:none';
    canvas.after(layer);
  }
+ relief.flat=useFallback;
  const region=canvasWorld(layer);
  let detailed=null,map=region;
  let lost=false,failed=0,cost=0,slow=0,dirty=true,frame,previous=0,frames=0,since=performance.now(),t=0,dims;
@@ -54,6 +56,8 @@ function start(){
    ruler.textContent=bar.label;ruler.style.width=bar.width+'px';
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
  const crew=workBoard({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
+ // For tests only. Nothing in the game uses it.
+ if(debug)window.zombineer={look:next=>cycle.frame(next),go:name=>cycle.frame(preset(name,dims.w,dims.h),name),land,ridge,get view(){return dims},worldAt:(x,y)=>worldAt(dims.cam,x,y,dims.w,dims.h)};
  let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
@@ -65,7 +69,7 @@ function start(){
      trouble.note('A frame failed',err,ridgeDozer.brief());
      simulationTime=previous=now;dirty=true;
      // The detailed view may be what is broken. Draw the simple one instead.
-     if(++failed>5&&!useFallback){useFallback=true;failed=0}
+     if(++failed>5&&!useFallback){useFallback=relief.flat=true;failed=0}
    }
  }
  const attempt=(what,work)=>{try{return work()}catch(err){trouble.note(what,err,ridgeDozer.brief());return true}};
@@ -101,7 +105,7 @@ function start(){
        slow=now-previous>210?slow+1:0;
        if(slow>=3){
          trouble.note('Drawing was too slow, so it is simpler now','',ridgeDozer.brief());
-         useFallback=true;layer.style.display='block';map=region;
+         useFallback=relief.flat=true;layer.style.display='block';map=region;
          map.view(cam,w,h);gl.getExtension('WEBGL_lose_context')?.loseContext();
        }
      }else slow=0;

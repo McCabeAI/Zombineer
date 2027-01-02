@@ -78,9 +78,9 @@ function samples(points,pose,reverse,walking){
  return path;
 }
 
-export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.random}={}){
+export function journey(route,pose,walking=false,{topKph=60,level=0,random=Math.random,reverse:backwards}={}){
  const {points}=route,first=bearing(points[0],points[1]);
- const reverse=!walking&&route.metres<=8&&Math.cos(first-pose.yaw)<-.55;
+ const reverse=backwards??(!walking&&route.metres<=8&&Math.cos(first-pose.yaw)<-.55);
  const path=samples(points,pose,reverse,walking),end=path.at(-1);
  const steps=walking||reverse?[Math.min(topKph,11.52)]:speedSteps(topKph);
  if(!walking&&topKph<=0)throw Error('Cannot drive an unpowered vehicle');

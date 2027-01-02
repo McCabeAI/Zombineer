@@ -36,9 +36,10 @@ Tap **Work** to see everything that needs doing, in the order it matters to you.
 - Jobs that keep a store full, like wood, have levels: three people at 20% full, one at 80%. Tap the job to change them. A full store lets everyone go until it drops to the high level.
 - People finish the log or bucket in hand before they switch.
 - The nearer of two people who would do about as well goes. When a job needs fewer, whoever is still on the way turns back first. **+** leaves a one-off job that is at least 80% done to finish, if another job can give somebody up.
-- People going to Iron Ridge take the pickup when it is mended, the wood doesn't need it and it beats walking. They leave together, wood is carried by hand until it is back, and whoever comes home last brings it. It comes back sooner if there is wood to cut.
+- People going to Iron Ridge ride in the pickup when it is mended. Whichever of wood and the dig is higher on the list has first call on it. If the wood crew has it, the diggers wait, the crew brings it home and the diggers unload it. At Iron Ridge it drives in along the mine road and parks by the dig, and people get out one at a time. The last of them to go takes it home.
+- A job with the dump truck needs somebody to walk over and drive it, and the others fill it from the heap. The "Test: mend the pickup now" button on the Work screen is for testing only.
 
-`src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
+`src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, `src/ridge-pickup.js` runs the pickup at Iron Ridge, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
 
 ## Cutting wood
 
@@ -140,6 +141,18 @@ At **Town**, follow the farm lane west from Briar’s larger barnyard. A tractor
 
 At **Region → Mine**, look on either side of the entrance for the bulldozer, excavation and dump trucks. In **Lowford Works**, follow the loop west past the crane to see the foundation cut near the houses. The nearer farms in **Alder Brook** and **Fernwick** still have ordinary vehicles. Tractors, combines, implements, excavators, bulldozers, dump trucks and forklifts all sit at least 15 miles from Camp in this layout.
 
+## Send a crew
+
+At Camp, choose **Send a crew** to see how a pickup and its people park anywhere on the map. Tap any spot on the map, or tap **Woods**, **Eastport**, **Iron Ridge** or **Anywhere** to let the game pick a place. The crew drives in, parks itself, gets out, works, gets back in and drives on. When they are parked, tap the map to send them somewhere else.
+
+This is a trial. The digging is a stand-in.
+
+No parking spot is placed by hand. Each spot the pickup fits is priced in seconds for driving in and out, for everybody's walk and for carrying things to and from the tailgate. The cheapest spot wins, so a truck may back in when the load is heavy and tuck in at the curb on a street.
+
+To check parking from the repository root, run `node tests/parking-check.js 5 1`. The first number is how many places to try of each kind, and the second is the random seed. The check sends a pickup to each place and looks at every moment of every drive. It runs slower than the tests, so run it by hand.
+
+Known limits: the pickup cannot enter woods too thick for a truck. The crew does not plan around other people near Camp, so the truck only waits for them to pass. The tree crew and the trips to Iron Ridge still use their own parking.
+
 ## Play offline
 
 Download [index.html](./index.html) using the **Download raw file** button on GitHub. Open the downloaded file in a desktop browser. GitHub's file viewer shows the source. The game includes Three.js, Planck.js and Rapier, their licenses, the styles and all scenery in this one file. It runs offline without a server, an account in the game or other downloads.
@@ -178,6 +191,9 @@ Drag to pan. Pinch to zoom about the two-finger midpoint. A double tap zooms tow
 - `src/shape.js` turns every Raise, Lower and Smooth stroke into one plan and picks who does it. `src/ramp.js` is the bulldozer operator's skill at grading a slope: pushing a pile into it, sweeping in the side ridges, skimming it even and driving up it.
 - `src/solids.js` is the rule that two solid things never share a space. It gives the sizes of people, machines, trucks, rocks and heaps. Nobody may stand under the arm or falling dirt, at any height. Anything that moves asks `worksite.space` first, and waits, goes around or stops when the way is taken. `tests/solids.test.js` runs every kind of job and fails if the drawn parts overlap.
 - `src/haul-truck.js` plans the truck's stop and route and runs its trips to the heap. `src/diggers.js` is any number of people with shovels or bare hands: each digs, carries, puts down and stamps firm their own loads. `src/staffing.js` says how many people a job can use and how long it takes that many. `src/teamwork.js` is two people raising ground with both machines at once: the excavator sets loads on the shape, the bulldozer spreads and packs them, and they take turns where the arm swings over.
+- `src/map-solids.js` measures what stands in the way around any place on the map, from the models drawn there.
+- `src/park.js` finds where a crew leaves its vehicle by pricing every spot that fits, anywhere on the map.
+- `src/outing.js` runs a crew sent to work anywhere on the map: it parks, gets out, works and gets back in.
 - `src/camera.js` owns input and the ground projection shared by both render paths. `?stats` shows local diagnostics. Use `?canvas&stats` or `?gpu&stats` to compare rendering paths where available.
 
 ## Review
