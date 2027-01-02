@@ -61,3 +61,19 @@ test('stock levels have some give at each line',()=>{
  for(const level of [19,21,20,22,24,22,79,80,78,80,76,99,100,95,81,80]){const next=band(level,b,at);if(next!==b)seen.push(next);b=next}
  assert.deepEqual(seen,[0,1,2,1,2,3,2]);
 });
+
+test('the nearer of two equals goes, but never ahead of somebody much better',()=>{
+ const garden=[job('garden','labor')],near={garden:.1},off={garden:1.5};
+ assert.deepEqual(on(settle(garden,[person('a',{labor:5},{far:off}),person('b',{labor:5},{far:near})]),'garden'),['b']);
+ assert.deepEqual(on(settle(garden,[person('a',{labor:7},{far:off}),person('b',{labor:5},{far:near})]),'garden'),['a']);
+ // Two equals with a job each don't cross over.
+ const both=[job('garden','labor'),job('wood','labor')];
+ const now=settle(both,[person('a',{labor:5},{far:{garden:.8,wood:.1}}),person('b',{labor:5},{far:{garden:.1,wood:.8}})]);
+ assert.deepEqual([on(now,'garden'),on(now,'wood')],[['b'],['a']]);
+});
+
+test('when a job needs fewer, somebody still on the way turns back first',()=>{
+ const wood=[job('wood','labor',1)];
+ const now=settle(wood,[person('a',{labor:5},{job:'wood',far:{wood:.8}}),person('b',{labor:5},{job:'wood',far:{wood:.1}})]);
+ assert.deepEqual(on(now,'wood'),['b']);
+});

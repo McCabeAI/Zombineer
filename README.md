@@ -35,6 +35,7 @@ Tap **Work** to see everything that needs doing, in the order it matters to you.
 - **+** sends one more person and **−** sends one away. If nobody is free, **+** takes somebody from the lowest job that can spare one, and the list shows who left which job. **Undo** puts it back. A job with no one left comes off the list, and can be added again from the bottom.
 - Jobs that keep a store full, like wood, have levels: three people at 20% full, one at 80%. Tap the job to change them. A full store lets everyone go until it drops to the high level.
 - People finish the log or bucket in hand before they switch.
+- The nearer of two people who would do about as well goes. When a job needs fewer, whoever is still on the way turns back first. **+** leaves a one-off job that is at least 80% done to finish, if another job can give somebody up.
 
 `src/roster.js` holds the matching rules and nothing else. `src/town.js` holds the people, the jobs and the list, `src/work-list.js` is the screen, and `src/work-board.js` joins them to the crews. The six people, their skills, the water, garden and pickup jobs, how fast stores run down and the trip to Iron Ridge are placeholders.
 

@@ -3,7 +3,9 @@
 //
 // A job is {id, skill, site, want, most}, in the player's order. want is how
 // many people it asks for. most is how many it can use when people are spare.
-// A person is {id, skills, job, site}.
+// A person is {id, skills, job, site, far}. far says how far off each job is, in
+// points of skill: a point and a half at most across Camp, so the nearer of two
+// people who would do about as well goes, and two for the trip to Iron Ridge.
 const STAY=3,TRIP=2;
 export const fit=(p,job)=>p.skills[job.skill]??1;
 
@@ -21,7 +23,8 @@ export function share(jobs,held,left){
 }
 // Near ties go to whoever is already there, then to whoever is close by, so
 // nobody keeps changing their mind. The top of the list wins an even match.
-const worth=(p,job,rank)=>fit(p,job)*(1-.01*rank)+(p.job===job.id?STAY:0)-(p.site!==job.site?TRIP:0);
+export const away=(p,job)=>p.far?.[job.id]??(p.site!==job.site?TRIP:0);
+const worth=(p,job,rank)=>fit(p,job)*(1-.01*rank)+(p.job===job.id?STAY:0)-away(p,job);
 
 // The best people for these places taken together, so a mechanic isn't used up
 // on digging while something lower down needs fixing. Hungarian method.
@@ -47,8 +50,10 @@ function pair(slots,people){
 export function assign(jobs,people){
  const result=new Map(people.map(p=>[p.id,null])),held=new Map();
  for(const job of jobs){
-  // When a job needs fewer people, the best at it stay.
-  const stay=people.filter(p=>p.job===job.id).sort((a,b)=>fit(b,job)-fit(a,job)).slice(0,job.want);
+  // When a job needs fewer people, the best at it stay. Somebody still on
+  // the way turns back before anyone already there has to leave.
+  const use=p=>fit(p,job)-away(p,job);
+  const stay=people.filter(p=>p.job===job.id).sort((a,b)=>use(b)-use(a)).slice(0,job.want);
   for(const p of stay)result.set(p.id,job.id);
   held.set(job.id,stay.length);
  }

@@ -155,3 +155,30 @@ test('the list, the levels and the people come back after closing the game',()=>
  b.town.advance(1);assert.equal(b.town.view().list.filter(r=>r.id==='ground').length,1);
  const broken=createWorld();broken.set('work/town',{v:1,people:'?'});sane(open(broken).town);
 });
+
+test('plus leaves a job that is nearly done to finish',()=>{
+ const {town,ridge:r}=open();
+ // One person on each job, with the pickup at the bottom of the list.
+ town.set('wood',0,1);town.set('water',1,1);town.set('garden',1,1);
+ town.drag('fix',3);r.begin(1);town.advance(1);
+ const pull=done=>{
+  town.state.fixed=done;
+  while(town.view().free.length)town.more('wood');
+  const extra=()=>town.view().list.find(x=>x.people.length>1);
+  let out=null;
+  for(let i=0;i<8&&!out;i++){const m=town.more('wood');if(!m)break;if(m.dropped.length)out=m}
+  assert(out||!extra());const from=out?.dropped[0];if(out)town.undo(out.back);return from;
+ };
+ assert.equal(pull(20),'fix');
+ assert.notEqual(pull(140),'fix');
+});
+
+test('the nearer of two good laborers goes, and the other stays put',()=>{
+ for(const [near,off] of [['june','walt'],['walt','june']]){
+  const c=camp();c.metres=id=>id===near?4:id===off?44:30;
+  const {town}=open(createWorld(),c);
+  for(const id of ['fix','wood','water','garden'])town.drop(id);
+  town.restore('wood');town.set('wood',0,1);
+  assert.deepEqual(names(town,'wood'),[near]);
+ }
+});

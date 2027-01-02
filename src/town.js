@@ -50,7 +50,15 @@ export function createTown(world,camp,ridge,rates=RATES){
   return {id,skill,site,want:limit??n,most};
  };
  const asks=()=>live().map(ask);
- const folk=()=>state.people.map(p=>({...who(p.id),...p}));
+ // How far somebody is from a job, in points of skill. See roster.js.
+ const far=(p,id)=>{
+  const {site}=jobs[id];
+  if(p.site==='road')return 2*(p.to===site?p.trip:rates.trip-p.trip)/rates.trip;
+  return p.site!==site?2:site==='camp'?Math.min(1.5,(camp.metres?.(p.id,id)??0)/30):0;
+ };
+ const folk=()=>state.people.map(p=>({...who(p.id),...p,far:Object.fromEntries(Object.keys(jobs).map(id=>[id,far(p,id)]))}));
+ // A one-off job close to the end is left to whoever is finishing it.
+ const nearly=id=>(id==='fix'?state.fixed/rates.repair:id==='ground'?ridge.job?.progress??(ridge.job?.moved??0)/(ridge.job?.plan?.kg??Infinity):0)>=.8;
  const on=id=>state.people.filter(p=>p.job===id);
 
  function sound(s){
@@ -159,20 +167,21 @@ export function createTown(world,camp,ridge,rates=RATES){
  const canAdd=id=>live().includes(id)&&on(id).length<(id==='ground'?useful():jobs[id].room)&&on(id).length<state.people.length;
  // Somebody free comes first. Failing that, one comes from the lowest job with
  // more than one. With one each, the lowest job gives up its only person and
- // comes off the list. That job's loss counts, so its best person stays.
+ // comes off the list, unless it is nearly done and another can spare somebody.
+ // That job's loss counts, so its best person stays, and so does the distance.
  const good=(p,id)=>who(p.id).skills[jobs[id].skill]??1;
  function more(id){return change(()=>{
   if(!canAdd(id))return false;
-  const others=live().filter(o=>o!==id&&on(o).length).reverse(),from=others.find(o=>on(o).length>1)??others[0];
+  const others=live().filter(o=>o!==id&&on(o).length).reverse(),from=others.find(o=>on(o).length>1)??others.find(o=>!nearly(o))??others[0];
   const spare=state.people.filter(p=>!p.job),pool=spare.length?spare:on(from);
-  const value=p=>good(p,id)-(p.job?.7*good(p,p.job):0),p=pool.reduce((a,b)=>value(b)>value(a)?b:a);
+  const value=p=>good(p,id)-far(p,id)-(p.job?.7*good(p,p.job):0),p=pool.reduce((a,b)=>value(b)>value(a)?b:a);
   number(id,on(id).length+1);p.job=id;
   if(!spare.length&&!on(from).length){lost.push(from);off(from)}
  })}
  function fewer(id){return change(()=>{
   const here=on(id),n=here.length;
   if(n<2){lost.push(id);off(id);return}
-  number(id,n-1);here.reduce((a,b)=>good(b,id)<good(a,id)?b:a).job=null;
+  number(id,n-1);const use=p=>good(p,id)-far(p,id);here.reduce((a,b)=>use(b)<use(a)?b:a).job=null;
  })}
  // Put a job in another place on the list.
  function drag(id,to){return change(()=>{
