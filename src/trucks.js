@@ -107,8 +107,8 @@ export function truck(k,lod,v,damage,type){
    if(near){for(const y of [1.35,2.1,2.85])k.cyl(s*1.03,y,a-.03,.04,.16,M.iron,6);k.box(s*.22,1.8,a-.06,.16,.05,.05,M.chrome,.015);for(let j=-2;j<=2;j++)for(const y of [1.2,2.75])g.bolt(s*1.18,y,mz+j*span*.2,.03,M.steel)}
   }
   if(mid){
-   const hoop=(z,w,o)=>{const q=[[-1.18-o,2.95],[-1.1-o,3.18+o],[-.85,3.34+o],[0,3.45+o],[.85,3.34+o],[1.1+o,3.18+o],[1.18+o,2.95]];return [[z-w],[z+w]].map(([t])=>q.map(([x,y])=>[x,y,t]))};
-   for(let j=-2;j<=2;j++){const z=mz+j*(span-.9)/4;k.skin(hoop(z,.05,.02),near?M.steel:tint(paint,-.25),{out:[0,9,z]})}
+   // Each hoop is a slice of the box itself, a little larger all round.
+   for(let j=-2;j<=2;j++){const z=mz+j*(span-.9)/4,hoop=[1.187,1.09,3.32,.265,.14];g.along([[z-.05,...hoop],[z+.05,...hoop]],near?M.steel:tint(paint,-.25))}
   }
   if(worn)g.blister(-.4,3.43,mz-.8,.3);
  }
