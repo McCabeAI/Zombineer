@@ -7,16 +7,17 @@
 // Move it by changing `line`, `FLOW` and the two headwalls, nothing else.
 //
 // Every gallon is counted: what the drain let in is what is standing here,
-// plus what left by the pipe, plus what soaked into the grass at the edge.
+// plus what left by the pipe, plus what ran off over the land to the east.
 import {createWater} from './water.js';
 import {readWater,writeWater,waterKeys} from './water-save.js';
 import {createKit} from './kit.js';
 
-const N=81,STEP=.25,HALF=40,{min,max,hypot,sqrt,abs}=Math;
-export const FLOW=.06; // m³/s, about 950 US gallons a minute
-// The drain runs on the height of water inside the old mine. Water standing
-// this far above the original ground holds it back altogether.
-const HEAD=.75,PUSH=.5;
+// The water's patch of land is wider than the soil the crew can work.
+const N=121,STEP=.25,HALF=60,SOIL=81,IN=(N-SOIL)/2,{min,max,hypot,sqrt,abs,exp}=Math;
+export const FLOW=.1; // m³/s, about 1,600 US gallons a minute
+// The drain runs on the height of water deep inside the mountain. Only water
+// standing higher than any wall the crew can build would hold it back.
+const HEAD=4,PUSH=1;
 const line=[[-5.9,-6.7],[-4.9,-5.75],[-2.8,-6.1],[-.4,-7.1],[2,-6.9],[3.9,-5.9],[5.7,-6.75]];
 const DEEP=[.34,.56],FLOOR=.34,BANK=.92,KEY='thing/iron-ridge-water';
 const at=(x,z)=>Math.round(x/STEP)+HALF+(Math.round(z/STEP)+HALF)*N;
@@ -28,22 +29,39 @@ for(let i=0;i<line.length-1;i++)for(let k=0;k<12;k++){
  course.push([0,1].map(n=>.5*(2*b[n]+(c[n]-a[n])*t+(2*a[n]-5*b[n]+4*c[n]-d[n])*t*t+(3*b[n]-a[n]-3*c[n]+d[n])*t*t*t)));
 }
 course.push(line.at(-1));
-export const bed=new Float64Array(N*N);
-const normal=new Float32Array(N*N);
+export const bed=new Float64Array(SOIL*SOIL);
+const wide=new Float32Array(N*N),normal=new Float32Array(N*N);
 for(let n=0;n<N*N;n++){
- const x=(n%N-HALF)*STEP,z=(Math.floor(n/N)-HALF)*STEP;
+ const i=n%N,j=Math.floor(n/N),x=(i-HALF)*STEP,z=(j-HALF)*STEP;
  let best=9,s=0;
  course.forEach(([u,v],i)=>{const d=hypot(x-u,z-v);if(d<best){best=d;s=i/(course.length-1)}});
  if(best>=BANK)continue;
  const t=min(1,(BANK-best)/(BANK-FLOOR)),deep=DEEP[0]+(DEEP[1]-DEEP[0])*s;
- bed[n]=Math.round(deep*t*t*(3-2*t)*10000)/10000;
- normal[n]=max(0,bed[n]-deep+.11);
+ const cut=Math.round(deep*t*t*(3-2*t)*10000)/10000;
+ if(i<IN||j<IN||i>=N-IN||j>=N-IN)continue;
+ wide[n]=cut;bed[i-IN+(j-IN)*SOIL]=cut;
+ normal[n]=max(0,cut-deep+.15);
 }
-const near=([x,z],r)=>{const list=[];for(let n=0;n<N*N;n++)if(bed[n]>.25&&hypot((n%N-HALF)*STEP-x,(Math.floor(n/N)-HALF)*STEP-z)<r)list.push(n);return list};
+const near=([x,z],r)=>{const list=[];for(let n=0;n<N*N;n++)if(wide[n]>.25&&hypot((n%N-HALF)*STEP-x,(Math.floor(n/N)-HALF)*STEP-z)<r)list.push(n);return list};
 const mouth=near(line[0],.36),pipe=near(line.at(-1),.36);
-// Bare earth ends here. Past it, grass takes up whatever runs off.
+
+// PLACEHOLDER: the natural lay of the land, in metres. Nothing out there is
+// dead level. The work area is a shallow hollow, lowest to the south-west,
+// with a low way round to the creek's lower end. The land rises a foot all
+// round except to the east, where water that fills the whole hollow runs off.
+// It is too slight to see from above, so only the water knows about it.
+const along=(x,z,path)=>{let d=99;for(let k=1;k<path.length;k++){const [a,b]=path[k-1],[c,e]=path[k],t=min(1,max(0,((x-a)*(c-a)+(z-b)*(e-b))/((c-a)**2+(e-b)**2)));d=min(d,hypot(x-a-t*(c-a),z-b-t*(e-b)))}return d};
+const smooth=t=>{t=min(1,max(0,t));return t*t*(3-2*t)};
+export const lie=new Float32Array(N*N);
+for(let n=0;n<N*N;n++){
+ const x=(n%N-HALF)*STEP,z=(Math.floor(n/N)-HALF)*STEP,r=hypot(x,z);
+ const hollow=.13*exp(-((x+3)**2+(z-2.5)**2)/34),way=.055*exp(-(along(x,z,[[0,4],[5.5,2],[4.6,-5]])**2)/5);
+ const east=x>0?smooth(1-abs(z+1)/3.5):0;
+ lie[n]=(.3*smooth((r-7)/6)+.05*max(0,r-13))*(1-.72*east)-max(hollow,way)-.03*max(0,x-12)*east;
+}
+// Far edge of the patch: the land goes on, and so does the water.
 const rim=[];
-for(let n=0;n<N*N;n++)if(hypot(n%N-HALF,Math.floor(n/N)-HALF)*STEP>9.1&&!bed[n])rim.push(n);
+for(let n=0;n<N*N;n++)if(n%N===0||n%N===N-1||n<N||n>=N*N-N)rim.push(n);
 
 // A stone wall with an iron pipe through it, facing local +Z.
 export const walls=[{x:-6.25,z:-7.04,yaw:.8,scale:1},{x:6.09,z:-7.08,yaw:-.87,scale:1}];
@@ -66,18 +84,18 @@ export const ridgeWaterModels={headwall};
 let settled=null;
 function calm(){
  if(!settled){
-  const w=make(new Float32Array(N*N).map((_,n)=>-bed[n]));w.depth.set(normal);w.inflow(mouth,mouth.map(()=>1),FLOW);w.run(45);
+  const w=make(new Float32Array(N*N).map((_,n)=>lie[n]-wide[n]));w.depth.set(normal);w.inflow(mouth,mouth.map(()=>1),FLOW);w.run(60);
   settled={depth:w.depth.slice(),qx:w.qx.slice(),qz:w.qz.slice()};
  }
  return settled;
 }
-const make=ground=>createWater({nx:N,nz:N,step:STEP,ground,exits:[{nodes:pipe,slope:.02},{nodes:rim,slope:.05}]});
+const make=ground=>createWater({nx:N,nz:N,step:STEP,ground,exits:[{nodes:pipe,slope:.02},{nodes:rim,slope:.03}]});
 
 export function createRidgeWater(){
  const ground=new Float32Array(N*N);
  let water,soil,revision,owed,asleep,shot,watch,rate,version=0;
  const tally={made:0,piped:0,soaked:0};
- const self={size:N,step:STEP,ground,tick,reset,save,restore,keys,audit,
+ const self={size:N,step:STEP,ground,lie,tick,reset,save,restore,keys,audit,
   get depth(){return water.depth},get qx(){return water.qx},get qz(){return water.qz},
   // Changes whenever there is something new to draw.
   get version(){return version},get asleep(){return asleep},get owed(){return owed},get flow(){return rate}};
@@ -92,8 +110,9 @@ export function createRidgeWater(){
   if(next===soil&&next.revision===revision)return;
   soil=next;revision=soil.revision;
   const {cut,fill}=soil.layers;
-  for(let n=0;n<N*N;n++)ground[n]=fill[n]-cut[n];
-  water.exits[0].shut=pipe.reduce((h,n)=>h+ground[n],0)/pipe.length>-.12;
+  ground.set(lie);
+  for(let n=0;n<SOIL*SOIL;n++)ground[n%SOIL+IN+(Math.floor(n/SOIL)+IN)*N]+=fill[n]-cut[n];
+  water.exits[0].shut=pipe.reduce((h,n)=>h+ground[n]-lie[n],0)/pipe.length>-.12;
   water.disturbed();wake();version++;
  }
  function burst(dt){
@@ -127,17 +146,17 @@ export function createRidgeWater(){
  }
  // What is unaccounted for, in m³. Always next to nothing.
  function audit(){const held=water.volume();return {...tally,held,adrift:tally.start+tally.made-tally.piped-tally.soaked-held}}
- function keys(x0,z0){return [...waterKeys(x0,z0,N),KEY]}
+ function keys(x0,z0){return [...waterKeys(x0-IN,z0-IN,N),KEY]}
  function save(world,x0,z0){
   if(!soil?.revision){for(const k of keys(x0,z0))if(world.get(k))world.remove(k);return}
-  writeWater(world,x0,z0,N,water);
+  writeWater(world,x0-IN,z0-IN,N,water);
   world.set(KEY,{made:tally.made,piped:tally.piped,soaked:tally.soaked,start:tally.start,owed});
  }
  function restore(world,x0,z0){
   const r=world.get(KEY);
   if(!r||!['made','piped','soaked','start','owed'].every(k=>Number.isFinite(r[k])))return;
   const before=water.depth.slice();water.depth.fill(0);
-  if(!readWater(world,x0,z0,N,water)){water.depth.set(before);return}
+  if(!readWater(world,x0-IN,z0-IN,N,water)){water.depth.set(before);return}
   for(const k of ['made','piped','soaked','start'])tally[k]=r[k];
   owed=max(0,r.owed);
   // Depths are kept to the millimetre. Put the rounding in the books.

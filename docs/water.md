@@ -18,8 +18,10 @@ An untouched place is not simulated at all while away. On a visit its river is d
 
 `src/ridge-water.js` runs the same solver on the worksite's own soil. It reads `soil.layers`, writes nothing back, and follows `soil.revision`. `src/water-render.js` draws it for both renderers.
 
-- **Source (placeholder, not decided):** an old mine drain feeds a creek at about 950 US gallons a minute. It leaves by a pipe. Water that spills over the site soaks into the grass where the bare earth ends. Dirt over the exit pipe closes it, and water standing 2.5 ft above the original ground stops the drain.
-- **Books:** `audit()` gives what came in, stands here, went down the pipe and soaked away. They must agree to a litre (`tests/ridge-water.test.js`).
+- **Source (placeholder, not decided):** an old mine drain feeds a creek at about 1,600 US gallons a minute. It leaves by a pipe. Dirt over the exit pipe closes it. The drain never stops for anything the crew can build.
+- **Lay of the land (placeholder):** `lie` gives the ground a slight natural shape that only the water reads, from 5 inches below level in a hollow to a foot above it round the outside. Water held back fills the hollow, spreads, and finds the low way round to the lower creek. With the pipe closed it fills the whole bowl and runs off over the low east side. It is not in the soil or the save, and it is too slight to see.
+- **Size:** the water grid is 100 ft across, wider than the 66 ft the crew's soil covers, so land outside the circle behaves like land. Water that leaves that square counts as run off (`soaked` in the code and saves).
+- **Books:** `audit()` gives what came in, stands here, went down the pipe and ran off. They must agree to a litre (`tests/ridge-water.test.js`).
 - **Bed:** the creek bed belongs to the original map. It is added to `cut` after loading and taken off before saving, so untouched ground stores nothing and older saves gain the creek.
 - **Clock:** water uses the site's clock, on or off screen, with or without a job. A slow phone spends at most 6 ms a frame on it and owes the rest. Once the levels stop changing it sleeps until dirt moves.
 - **Saves:** `water/<tx>,<tz>` tiles for depth and speed, and `thing/iron-ridge-water` for the totals.
