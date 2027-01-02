@@ -18,14 +18,14 @@ export const RATE=.19;
 // waiting for a destination, then account for each batch until it lands.
 export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=null,firm=null){
  const state={soil,phase:'idle',arm:{...space?.arm??rest},bucket:0,air:0,fall:[],last:null,repeat:false,
-  from:null,to:null,pace:RATE,stopped:false,notice:'',scoop,send,advance,again,stow,held:0};
+  from:null,to:null,pace:RATE,stopped:false,notice:'',scoop,send,advance,again,stow,held:0,waited:0};
  let taps=0;
- let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload;
+ let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload,detour=null,tried=0;
  // A truck bed stands above the ground.
  const top=p=>bed?.(p)??soil.height(p.x,p.z);
  function begin(phase,seconds,end){
   state.phase=phase;start={...state.arm};duration=seconds;time=0;
-  finish={...start,...end};turn=wrap(finish.yaw-start.yaw);
+  finish={...start,...end};turn=wrap(finish.yaw-start.yaw);detour=null;tried=0;
  }
  function scoop(p,repeat=false){
   if(state.phase!=='idle'||!reachable(p))return false;
@@ -83,8 +83,8 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    ground=top(to);payload=state.bucket;
    begin('tip',.52+Math.sqrt(2*(height-ground)/9.81),{curl:0});
   }else if(state.phase==='tip'&&firm&&firm()){
-   // Press the load firm with the flat of the bucket.
-   taps=8;begin('press',.4,{height:top(to)+.3,curl:.5});
+   // Press the load firm with the flat of the bucket. Less dirt, less pressing.
+   taps=2*Math.max(1,Math.round(4*payload/BUCKET_KG));begin('press',.4,{height:top(to)+.3,curl:.5});
   }else if(state.phase==='press'&&--taps){
    begin('press',taps%2?.42:.38,{height:top(to)+(taps%2?.62:.3)});
   }else if(state.phase==='tip'||state.phase==='press'){
@@ -136,8 +136,25 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
   if(state.phase==='aim'||state.phase==='swing'||state.phase==='stow'){
    const peak=bed&&state.phase!=='swing'?4:state.phase==='aim'?2.35:3.08; // over a truck's sides
    arm.height+=Math.max(0,peak-(start.height+finish.height)/2)*4*t*(1-t);
+   // Up and in early, down and out late, to get past what is in the way.
+   if(detour){const k=Math.min(1,7*t*(1-t));arm.height=Math.max(arm.height,mix(arm.height,detour.peak,k));arm.radius-=Math.max(0,arm.radius-detour.radius)*k}
   }
   if(state.phase==='tip')arm.curl=1-ease(Math.min(1,time/.45));
+ }
+ // Something stands in the way and isn't moving. Higher, closer in or the
+ // other way round: whichever gets all the way there, the shortest first.
+ function around(){
+  if(!['aim','swing','stow','yield'].includes(state.phase))return false;
+  tried++;
+  const was={start,turn,time,detour,duration},{arm}=state,now={...arm},near=wrap(finish.yaw-now.yaw),far=near-Math.sign(near||1)*2*Math.PI;
+  for(const [way,peak,radius] of [[near,3.7,9],[near,3.7,4.2],[far,3.7,9],[far,3.7,4.2]]){
+   start={...now};turn=way;time=0;detour={peak,radius};duration=1+.5*Math.abs(way);
+   let last={...now},ok=true;
+   for(let i=1;i<=30&&ok;i++){const q={...now};state.arm=q;aimAt(q,duration*i/30);ok=space.swing(last,q);last=q}
+   state.arm=arm;Object.assign(arm,now);
+   if(ok){state.held=0;return true}
+  }
+  ({start,turn,time,detour,duration}=was);return false;
  }
  let released=0,landed=0;
  function advance(dt){
@@ -148,7 +165,8 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    aimAt(arm,time+step);
    // The arm waits for anyone or anything in its way.
    if(space&&!space.swing(was,arm)){
-    Object.assign(arm,was);state.held+=dt/rate;
+    Object.assign(arm,was);state.held+=dt/rate;state.waited+=dt/rate;
+    if(state.held>2+tried*4&&around())continue;
     // Each waiting for the other. Swing back over the pit, let it by, then
     // try again.
     if(state.phase==='swing'&&state.held>8){state.held=0;begin('yield',2.5,{...polar(state.from),height:Math.max(2.6,top(state.from)+1.6),curl:1})}
@@ -159,7 +177,7 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    if(state.phase==='tip'){
     pour();
    }
-   if(time>=duration){released=landed=0;next()}
+   if(time>=duration){released=landed=0;if(state.phase!=='yield')state.waited=0;next()}
   }
  }
  return state;

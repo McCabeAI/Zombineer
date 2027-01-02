@@ -12,7 +12,7 @@ import {fixtures} from './ridge-water.js';
 // not it runs on a physics engine. Sizes come from the drawn models.
 // A solid is a circle {x,z,r} or a turned box {x,z,yaw,w,d} in half sizes,
 // standing from lo to hi. `of` names the thing it belongs to.
-const {sin,cos,abs,min,max,hypot,floor}=Math;
+const {sin,cos,abs,min,max,hypot,floor,atan2}=Math;
 export const PERSON=.4;
 const HEAP={x:-25.6,front:13.9};
 const at=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
@@ -110,6 +110,14 @@ export function scenery(site,reach=62){
   near.set(key,all);
  }
  return [...all.filter(s=>!s.wild||!simulatedWild(s.of,site)),...site.water?fixtures:[]];
+}
+
+// Could the excavator put its bucket down here with the arm clear of these?
+// Takes the whole strip of ground under the arm, with the room it always
+// leaves, so it holds for every height the arm works at.
+export function armClear(p,solids){
+ const r=hypot(p.x,p.z)+1.65,yaw=atan2(p.x,p.z),lane={of:'arm',x:r/2*sin(yaw),z:r/2*cos(yaw),yaw,w:.65,d:r/2,lo:-9,hi:9};
+ return !solids.some(s=>depth(lane,s.r?{...s,r:s.r+.4}:{...s,w:s.w+.4,d:s.d+.4})>0);
 }
 
 const rig=createDigger(0,0);
