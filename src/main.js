@@ -92,7 +92,7 @@ function start(){
    if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
    const moving=trial.active&&trial.tick(span)||cutting||worked&&(digInView(dims)||sites.list.length>0);
    simulationTime=now;
-   if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
+   if(dirty||moving||map.busy||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
      if(dirty){
        // Regional scale draws the relief atlas, never kilometres of 3D meshes.

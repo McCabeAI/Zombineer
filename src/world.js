@@ -15,6 +15,7 @@ import {regionChunk} from './wilds.js';
 import {shadows} from './landmarks.js';
 import {scenery} from './scenery.js';
 import {drawn} from './models.js';
+import {modelStore} from './model-store.js';
 import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN,upTo} from './camera.js';
 import {land,footing,slopeAt,waterLevel} from './land.js';
@@ -111,7 +112,7 @@ export function world(canvas){
    // Keep the apron between the map and the contact shadows at .016 m.
    bed.position.set(site.x,land(site.x,site.z)+.008,site.z);
  }
- const chunks=new ChunkCache(500,regionChunk),geos=new Map(),batches=new Map(),rotors=[],smoke=[];
+ const chunks=new ChunkCache(500,regionChunk),batches=new Map(),rotors=[],smoke=[];
  const spot=softSpot();
  const ao=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
    new T.MeshBasicMaterial({map:spot,color:0x19230d,transparent:true,depthWrite:false,opacity:.54}),18432);
@@ -124,13 +125,22 @@ export function world(canvas){
  sparkle.frustumCulled=false;sparkle.renderOrder=2;scene.add(sparkle);
  const rand=rng(380);
  const sparkles=Array.from({length:480},()=>[rand(),rand()*2-1,rand()*17]);
- function model(name,l,v){
-   const key=name+':'+l+':'+v;
-   if(!geos.has(key)){
-    const k=createKit();const chimney=models[name](k,l,v);
-    const geo=k.finish();geos.set(key,{geo,chimney,key});
+ const places=new Map();
+ for(const p of scenery)places.set(p.type+':'+(p.visual??p.variant),[p.type,p.visual??p.variant]);
+ const store=modelStore((name,l,v)=>{const k=createKit(),chimney=models[name](k,l,v);return {geo:k.finish(),chimney}},{all:[...places.values()].filter(([name])=>models[name])});
+ const model=store.get;
+ // Every kind of surface is drawn once, very small, behind the first view.
+ // The graphics chip then prepares it there, not when it first comes up.
+ function warm(){
+   const geo=createKit();geo.box(0,0,0,.01,.01,.01,'#888');const tiny=geo.finish(),group=new T.Group();
+   const glass=m.solid.clone();glass.onBeforeCompile=m.solid.onBeforeCompile;Object.assign(glass,{side:T.FrontSide,transparent:true,alphaTest:.01});
+   for(const mat of [m.solid,glass,ao.material]){
+     const one=new T.Mesh(tiny,mat),many=new T.InstancedMesh(tiny,mat,1);many.setMatrixAt(0,transform(0,0,0,0,1));
+     one.receiveShadow=many.receiveShadow=one.castShadow=many.castShadow=mat===m.solid;if(mat===glass)one.receiveShadow=true;
+     one.frustumCulled=many.frustumCulled=false;group.add(one,many);
    }
-   return geos.get(key);
+   group.position.set(cx,-3,cz);scene.add(group);
+   return ()=>{scene.remove(group);tiny.dispose()};
  }
  function batch(asset,matrix){
    let b=batches.get(asset.key);
@@ -147,17 +157,7 @@ export function world(canvas){
    }
    b.setMatrixAt(b.count++,matrix);
  }
- let zoom=0,cx=0,cz=0,cy=0,need,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null;
- // Building a model can take many frames' worth of time. While the view is
- // still, make the finer and plainer versions of what is in sight, one at a
- // time, so that zooming does not have to.
- const inSight=new Map();let still=false,spare=[];
- function warm(){
-   while(spare.length){
-     const [type,l,v]=spare.pop();
-     if(!geos.has(type+':'+l+':'+v)){model(type,l,v);return}
-   }
- }
+ let zoom=0,cx=0,cz=0,cy=0,need,w=0,h=0,viewWidth=0,viewDepth=0,bounds=null,first=true,cold=true;
  function refresh(){
    const pad=Math.max(1.5,viewWidth*.037);
    const x0=cx-viewWidth/2-pad-18,x1=cx+viewWidth/2+pad+18;
@@ -174,9 +174,10 @@ export function world(canvas){
    const slack=Math.max(3,Math.min(7,viewWidth*.12));
    const xMin=x0-pad-slack,xMax=x1+pad+slack,zMin=z0-pad-slack,zMax=z1+pad+slack;
    bounds={x0:xMin,x1:xMax,z0:zMin,z1:zMax,level,fittings,zoom,visibility,plants};
+   store.begin(first);first=false;
    for(const b of batches.values())b.count=0;
    for(const {mesh} of rotors)scene.remove(mesh);
-   rotors.length=0;smoke.length=0;ao.count=0;inSight.clear();
+   rotors.length=0;smoke.length=0;ao.count=0;
    function add(p,wild){
     const {type,x,z,yaw,variant}=p;
     const edge=p.cull??(p.site?22:0);
@@ -190,8 +191,7 @@ export function world(canvas){
     if(wild&&dug.any&&['bush','flowers','grass','pebble','reed','drybrush'].includes(type)&&dug.at(x,z))return;
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:p.vehicle?fittings:level;
-    const asset=model(type,lod,p.visual??variant);
-    inSight.set(asset.key,[type,p.visual??variant]);
+    const asset=store.pick(type,lod,p.visual??variant);
     const g=standing(p),t=transform(x,(p.y??0)+g.y,z,yaw,s);
     // A parked car sits square on its slope. Trees and buildings stand up.
     if(p.vehicle&&!g.level)t.compose(pos,q.premultiply(leaning(g)),scale);
@@ -199,7 +199,7 @@ export function world(canvas){
     if(Array.isArray(asset.chimney)&&asset.chimney.length===3)smoke.push(new T.Vector3(...asset.chimney).applyMatrix4(t));
     if(axes[type]){
      const {part,pivot,rx=0,rz=0}=axes[type];
-     const rotor=model(part,lod,type==='windTurbine'?variant:0);
+     const rotor=store.pick(part,lod,type==='windTurbine'?variant:0);
      const mesh=new T.Mesh(rotor.geo,m.solid);
      mesh.receiveShadow=true;
      mesh.position.set(...pivot).applyMatrix4(t);
@@ -236,10 +236,8 @@ export function world(canvas){
    sun.shadow.bias=-.000054;
    sc.updateProjectionMatrix();
    renderer.shadowMap.needsUpdate=true;
-   spare=[];for(const l of [0,2,1])for(const [type,v] of inSight.values())spare.push([type,l,v]);
  }
  function view(cam,width,height){
-   still=false;
    if(w!==width||h!==height){
      w=width;h=height;
      renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((soft?780000:2450000)/(w*h))));
@@ -294,6 +292,8 @@ export function world(canvas){
    sea.material.uniforms.time.value=t%1000;
    const site=digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null;
    sites.visit({x:cx,z:cz});if(need&&dug.update(sites.home.world,need,sites.version,sites.home))bounds=null;
+   // What the last frames built is ready to take its place.
+   if(store.tend()){bounds=null;refresh()}
    drawSoil(site);drawWater(site,t);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){
@@ -322,9 +322,11 @@ export function world(canvas){
     }
    }
    sparkle.instanceMatrix.needsUpdate=true;
+   const cool=cold&&warm();cold=false;
    renderer.render(scene,camera);
-   if(still)warm();
-   still=true;
+   if(cool)cool();
  }
- return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:geos.size})};
+ return {view,paint,invalidate:()=>{bounds=null},soft,stats:()=>({...renderer.info.render,chunks:chunks.items.size,models:store.built.size}),
+  // More to build: keep the frames coming.
+  get busy(){return store.busy}};
 }

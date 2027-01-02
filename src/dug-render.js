@@ -10,7 +10,7 @@ import {land} from './land.js';
 const {min,max,floor,ceil,hypot,abs,sqrt}=Math,PAD=6,W=N+1+2*PAD,CELLS=N*N,UNIT=10000,SIZE=81,HALF=40;
 const clamp=t=>t<0?0:t>1?1:t,mix=(a,b,t)=>a+(b-a)*t,mod=(a,n)=>((a%n)+n)%n;
 // How far bare earth shows round the work, in metres.
-const APRON=.55;
+const APRON=.75;
 // A steady number for every spot on the map.
 const speck=(i,j,k)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(k,1274126177);n=Math.imul(n^n>>>13,1103515245);return ((n^n>>>16)>>>0)/4294967296-.5};
 
@@ -84,7 +84,7 @@ function build(mesh,tx,tz,h,f,lie){
   const y=H[k],loosely=F[k],edge=.16*Math.sin(2*x+z)+.1*Math.cos(3*z-x)+.5*fleck;
   const tone=1+.072*Math.sin(x*1.8+z)*Math.cos(z*1.3)+fleck*.215+grain*.095;
   let red=.495*tone,green=.288*tone,blue=.132*tone;
-  const alpha=A[k]<.18?1:clamp((APRON+edge*.5-A[k])*4);
+  const alpha=A[k]<.42?1:clamp((APRON+edge*.5-A[k])*4);
   const below=clamp(-y*7),loose=clamp(loosely*16),built=clamp((y-loosely)*9);
   const s=i>1?H[k-2]:y,e=i<m-2?H[k+2]:y,t=j>1?H[k-2*m]:y,r=j<n-2?H[k+2*m]:y;
   let graded=0;
@@ -162,7 +162,9 @@ export function dugGround(scene,material,grounds){
    const step=cell/NODE;ox=x0*size;oz=z0*size;bits.fill(0);
    for(const p of patches.values())for(let j=0;j<N;j++)for(let i=0;i<N;i++){
     if(mod(i,step)||mod(j,step))continue;const k=i+PAD+(j+PAD)*W;
-    if(abs(p.h[k])>.004||p.f[k]>.004){const a=(p.tx*N+i)/step-ox/cell,b=(p.tz*N+j)/step-oz/cell;if(a>=0&&b>=0&&a<M&&b<M)bits[a+b*M]=255}
+    // The smoothed lip reaches one node past the cut, so the turf opens there too.
+    let open=false;for(let b=-W;b<=W&&!open;b+=W)for(let a=-1;a<2;a++)if(abs(p.h[k+a+b])>.004||p.f[k+a+b]>.004){open=true;break}
+    if(open){const a=(p.tx*N+i)/step-ox/cell,b=(p.tz*N+j)/step-oz/cell;if(a>=0&&b>=0&&a<M&&b<M)bits[a+b*M]=255}
    }
    hole.at.value.set(ox-cell/2,oz-cell/2,1/(cell*M),1);texture.needsUpdate=true;
   }
