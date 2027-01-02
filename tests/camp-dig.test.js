@@ -73,3 +73,16 @@ test('the pickup stays off dug ground, and people go round it',()=>{
 test('there is a way out of Camp from everywhere people can get to',()=>{
  for(let x=-12;x<50;x+=3.7)for(let z=-60;z<12;z+=3.3){const p={x,z};if(walk(p,slots.rest[0],[],true))assert(walk(p,EDGE,[],true),x+','+z)}
 });
+
+test('whoever mends the pickup stands on flat ground beside it when the usual side is piled up',async()=>{
+ const g=await camp(),{crew,town}=g;
+ try{
+  ground.set([{x:4.6,z:-17.2,w:.8,d:1.4,c:1,s:0,rad:1.7}],[]);assert(ground.rough({x:4.3,z:-17.5})&&!ground.rough({x:2.7,z:-15.8}));
+  let mended=0;
+  for(let i=0;i<1500;i++){
+   town.advance(.1);
+   for(const w of crew.job.workers)if(w.stand==='fix'&&w.step==='work'){mended++;assert(!ground.rough(w.at),'stands at '+w.at.x+','+w.at.z)}
+  }
+  assert(mended>50,'mended for '+mended);
+ }finally{g.done()}
+});
