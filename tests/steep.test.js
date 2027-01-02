@@ -24,7 +24,7 @@ test('a steep wall reaches its height, stands steeper than loose dirt and weighs
   const s=createSoil(),p=plan(s,ft);assert.equal(p.error,undefined);
   const job=startFill(s,p);let crew=0;
   for(let n=0;!job.done&&n<90000;n++){job.advance(.1);crew=Math.max(crew,job.helpers?.length??0)}
-  assert(job.done);assert.equal(job.note,'');assert.equal(crew,2);
+  assert(job.done);assert.equal(job.note,'');assert.equal(crew,0,'the bucket does the packing');
   near(s.looseKg-s.dugKg,0,.01);assert(missing(s,p)<p.kg*.04,ft+' ft is short');
   const at=x=>s.height(x,0),high=Math.max(...p.points.map(q=>s.height(q.x,q.z)));
   near(high,ft*.3048,.07);
@@ -32,7 +32,7 @@ test('a steep wall reaches its height, stands steeper than loose dirt and weighs
  }
 });
 
-test('a steep wall has a narrower foot than a loose bank, and packing costs people and time',()=>{
+test('a steep wall has a narrower foot than a loose bank, and packing costs time',()=>{
  const s=createSoil(),steep=plan(s,3),loose=plan(s,3,'all',false);
  const foot=p=>{
   const g=createSoil(),job=startFill(g,plan(g,3,'all',!!p.steep));
@@ -40,7 +40,7 @@ test('a steep wall has a narrower foot than a loose bank, and packing costs peop
   let cells=0;for(let x=-9;x<-3;x+=.25)if(g.height(x,0)>.08)cells++;return cells*.25;
  };
  assert(foot(steep)<foot(loose)-.5,foot(steep)+' vs '+foot(loose));
- assert(steep.crew.workers>loose.crew.workers);assert(steep.crew.minutes>loose.crew.minutes);
+ assert.equal(steep.crew.workers,1);assert(steep.crew.minutes>loose.crew.minutes);
  assert(plan(s,3,'shovels').crew.minutes>steep.crew.minutes*2);
 });
 
