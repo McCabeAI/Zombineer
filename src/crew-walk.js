@@ -21,9 +21,14 @@ export function createHand(soil,from=standby,space=null,who=null){
   }
   return yaw;
  }
+ // Shut in between a machine and a wall: climb over the machine.
+ function over(){
+  const p=space.over?.(person,to);if(!p)return null;
+  Object.assign(person,{x:p.x,z:p.z});return space.path(person,to);
+ }
  const hand={person,inside:false,get walking(){return !!to},
   // Walk to a spot. `turn` is which way to face on arrival.
-  go(p,turn){to=space?space.spot(p,person):p;after=turn;spent=bias=wait=balked=0;path=space?space.path(person,to)??[to]:[to]},
+  go(p,turn){to=space?space.spot(p,person):p;after=turn;spent=bias=wait=balked=0;path=space?space.path(person,to)??over()??[to]:[to]},
   out(p){Object.assign(person,{x:p.x,z:p.z});hand.inside=false},
   advance(dt){
    if(!to){person.variant=0;return}

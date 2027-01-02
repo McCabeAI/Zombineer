@@ -72,7 +72,7 @@ export function crewPickup(k,l,v=0){
 export const crewModels={stump,log,logRack,skids,crewPickup};
 export const crewShadow={stump:[.72,.62],logRack:[3.1,1.5],skids:[1.7,1.3],crewPickup:[1.54,3.07]};
 
-function stacked(site,n,wide){
+export function stacked(site,n,wide){
  const {row,i,a}=lie(n,wide);
  return {type:'log',variant:n%3===0?1:0,x:site.x+a*cos(site.yaw),z:site.z-a*sin(site.yaw),
   y:base+row*pitch*.87,yaw:site.yaw+.035*sin(n*5),scale:1,order:site.z+.02+row*.01+i*.0001};
@@ -111,17 +111,18 @@ function handing(crew,w,p){
  return {yaw:p.yaw+look*min(1,v*2),log:lying({x:from.x+(place.x-from.x)*v,z:from.z+(place.z-from.z)*v,
   lift:1.04+(place.lift-1.04)*v+.75*sin(PI*v),yaw:p.yaw+spin*max(0,2*v-1)})};
 }
+const ease=u=>u*u*(3-2*u);
 // One stroke a turn, from the ready stance and back to it: draw back, pause at
 // the top, strike with gathering speed, rest in the trunk, lift out. A whole
 // number of strokes fits each job, so nothing is cut off midway.
-const ready=.55,ease=u=>u*u*(3-2*u),stance=t=>40+round(24*t)/6;
-function swing(turns){
+export const ready=.55,stance=t=>40+round(24*t)/6;
+export function swing(turns){
  const u=turns%1;
  return stance(u<.44?ready*(1-ease(u/.44)):u<.5?0:u<.67?((u-.5)/.17)**2:u<.75?1:1+(ready-1)*ease((u-.75)/.25));
 }
 const strokes={chop:7,trim:3};
 // Half steps between the drawn poses, in time with the ground covered.
-const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=(s,rate)=>50+round(4+4*sin(s*WALK*rate*STRIDE))/2;
+export const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=(s,rate)=>50+round(4+4*sin(s*WALK*rate*STRIDE))/2;
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
  const atWheel=workers.find(w=>w.step==='drive');

@@ -9,6 +9,7 @@ import {slots,GATE,EDGE} from './tree-crew.js';
 import {fellable} from './crew-trees.js';
 import {errands} from './errands.js';
 import {bodyOf} from './park.js';
+import {PILE} from './wood.js';
 import {PERSON,depth} from './solids.js';
 const {hypot,abs}=Math;
 // As far round the excavator as anything of its job goes.
@@ -45,6 +46,10 @@ export function around(job){
   // People move about. They are waited for, and gone round if they stay.
   for(const q of s.space.movers())if(!q.over&&!q.who&&!q.guest)extra.push(q.r?{x:q.x+s.x,z:q.z+s.z,r:q.r+.3}:{x:q.x+s.x,z:q.z+s.z,yaw:q.yaw,w:q.w+.3,d:q.d+.3});
  }
+ // Stacks of logs, and the bulldozer where somebody left it.
+ for(const p of digs.wood?.piles??[])if(hypot(job.x-p.x,job.z-p.z)<100)extra.push({x:p.x,z:p.z,yaw:p.yaw,...PILE});
+ const d=actors.dozer;if(d&&hypot(job.x-d.x,job.z-d.z)<100)extra.push({x:d.x,z:d.z,r:2.9});
+ const e=actors.rover?.at;if(e&&hypot(job.x-e.x,job.z-e.z)<100)extra.push({x:e.x,z:e.z,r:4.2});
  // And the ground they have still to dig, with the way from spot to spot.
  const todo=digs.project?.stations??[];
  todo.forEach((o,i)=>{
@@ -52,7 +57,7 @@ export function around(job){
   extra.push({x:o.x,z:o.z,r});for(const q of o.piles??[])extra.push({x:q.x,z:q.z,r:q.r+.6});
   if(a){const d=hypot(o.x-a.x,o.z-a.z);for(let k=0;k<d;k+=2)extra.push({x:a.x+(o.x-a.x)*k/d,z:a.z+(o.z-a.z)*k/d,r:3.2})}
  });
- return {extra,height:land,ground:(x,z)=>abs(digs.change(x,z))>.12,gone:p=>gone.has(p)||!!actors.cut?.(p)||makesWay(p)};
+ return {extra,height:land,ground:(x,z)=>abs(digs.change(x,z))>.12,gone:p=>gone.has(p)||!!actors.cut?.(p)||makesWay(p)||!!actors.gone?.(p)};
 }
 // Who and what belongs to other crews and can move: the wood crew with the
 // pickup, and everybody and every machine at the digs.

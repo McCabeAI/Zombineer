@@ -48,7 +48,8 @@ export function createTrips(home,world){
  // It works away from ground it has dug, so it never has to cross it. Each
  // way round is tried until `fits` is happy with one.
  // A piece at a time, so that a phone never stalls on it.
- // `access` turns a strip into a test of the spots to dig it from.
+ // `access` turns a strip into a count, for a spot to dig it from, of the places
+ // next to it for a truck.
  function* rounds(marks,seen,fits,access=null){
   let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
   for(const p of marks){a=min(a,p.x);b=max(b,p.x);c=min(c,p.z);d=max(d,p.z)}
@@ -76,7 +77,7 @@ export function createTrips(home,world){
      const arc=swing(x,z,own,tall);if(arc)best={x,z,score,arc};
     }
     yield;
-    if(picks.length){const fine=access(own,dug);yield;for(const p of picks.sort((p,q)=>p.score-q.score)){const arc=swing(p.x,p.z,own,tall);if(arc&&fine({...p,marks:own,arc})){best={...p,arc};break}}yield}
+    if(picks.length){const count=access(own,dug);yield;let looked=0;for(const p of picks.sort((p,q)=>p.score-q.score)){const arc=swing(p.x,p.z,own,tall);if(!arc||looked++>40)continue;const n=count({...p,marks:own,arc}),score=p.score-.5*min(n,6);if(n&&(!best||score<best.score))best={...p,arc,score}}yield}
     if(!best){good=false;break}
     out.push({x:best.x,z:best.z,marks:own,rig:true,arc:best.arc});dug.push(...own);
    }

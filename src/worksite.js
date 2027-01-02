@@ -4,7 +4,8 @@ import {createSoil,REACH_MIN} from './soil.js';
 import {startDig} from './earthwork.js';
 import {prepare,startFill,startGraded,startPush} from './raise.js';
 import {createHand,standby} from './crew-walk.js';
-import {staffing} from './staffing.js';
+import {staffing as staffDirt} from './staffing.js';
+import {sound,staffClearing,startClearing} from './clearing.js';
 import {pairUp,partWays} from './teamwork.js';
 import {bench} from './diggers.js';
 import {CLIMB,guests,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,leftAt,scenery,vehicle,walkPath,depth} from './solids.js';
@@ -22,7 +23,7 @@ import {land as natural,shore} from './land.js';
 // excavator in the middle, no spoil heap and no dump truck, only the land as
 // it lies and the people who come. See sites.js.
 const heapKey='thing/iron-ridge-heap',armKey='thing/iron-ridge-digger';
-const finite=Number.isFinite;
+const finite=Number.isFinite,staffing=p=>p.fell?staffClearing(p):staffDirt(p);
 const spot=p=>!!p&&finite(p.x)&&finite(p.z);
 
 export const speeds=[1,4,12,48];
@@ -52,6 +53,8 @@ export function createWorksite(opening=openStorage(),place=null){
  let gang=null;
  // People who walk over from a job close by.
  const carried=[];
+ // Others who came along and have nothing to do while one drives a machine.
+ let spare=[];
  // The spoil heap across the road, and the truck while a job needs it.
  const heap={kg:home?HEAP_KG:0};
  let truck=null,clock=0;
@@ -67,12 +70,16 @@ export function createWorksite(opening=openStorage(),place=null){
   let n=0;const {job}=ridge,a=ridge.job?.machine?.arm??arm,k=a.yaw+','+a.radius+','+a.height+','+a.curl;
   if(k!==stillKey){stillKey=k;still=armAt(a)}
   const h=heapAt(heap.kg),list=[...rigged&&!site.away?still:[],...place?.hauler?place.hauler.solids.map(s=>({...s,x:s.x-x,z:s.z-z})):[],...home?[...ridge.truckOut?[]:vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)]:[]];
-  if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
+  if(machine?.pose&&!ridge.lent){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
+  // The bulldozer, when it is out at one of the digs.
+  const out=home?null:actors.dozer;if(out&&Math.hypot(out.x-x,out.z-z)<70)list.push(...vehicle('bulldozer',{...out,x:out.x-x,z:out.z-z,lift:soil.height(out.x-x,out.z-z)},'bulldozer'));
+  const rover=home?null:actors.rover,ra=rover?.at;if(ra&&Math.hypot(ra.x-x,ra.z-z)<70)list.push(...rover.shape({x:ra.x-x,z:ra.z-z,yaw:ra.yaw}));
+  if(job?.solids&&!job.done)list.push(...job.solids());
   if(wrecks)list.push(...wrecks.solids);
   list.push(...yard.solids);
   if(actors.outing.length)list.push(...guests(actors.outing,{x,z}));
   for(const h of [hand,mate,wheel])if(h&&!h.inside&&!h.away)list.push(...person(h.person));
-  for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
+  for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[],...spare.map(h=>h.person)])list.push(...person(p));
   diggers().forEach((p,i)=>list.push(...person(p,'loader'+i)));
   if(!home&&actors.folk)list.push(...folk(actors.folk.now));
   // Another crew at the next dig, or on its way home from it.
@@ -132,6 +139,12 @@ export function createWorksite(opening=openStorage(),place=null){
    // People may wade to get somewhere, but they wait on the bank if they can.
    return (home?null:find(q=>shore(x+q.x,z+q.z).d>.2))??find(()=>true)??p;
   },
+  // The other side of a machine somebody is stuck behind, if that lets them out.
+  over(a,b){
+   if(!movers().some(s=>s.w&&!s.who&&Math.hypot(s.x-a.x,s.z-a.z)<Math.hypot(s.w,s.d)+1))return null;
+   for(const r of [2.5,3.5,4.5,5.5,6.5])for(let i=0;i<12;i++){const t=i*Math.PI/6,q={x:a.x+r*Math.sin(t),z:a.z+r*Math.cos(t)};if(space.stands(q)&&space.path(q,b))return q}
+   return null;
+  },
   path(a,b){
    const solid=walls&&((u,v)=>wall({x:u,z:v})||!dry({x:u,z:v})),by=(k,r)=>[...give(overhead(movers().filter(s=>s.of!==a)),k),...scenery(site).map(s=>s.r?{...s,r:s.r+r}:s)];
    // With room to spare, or failing that the way a squeeze allows.
@@ -142,7 +155,8 @@ export function createWorksite(opening=openStorage(),place=null){
  // How many people the town's list wants here, and whether the work has got to
  // a point where someone can get on or off a machine.
  let want,safe=true,due=false;
- const ridge={rig:null,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id,from){yard.enter(id,from);paint()},recall(id,on){yard.recall(id,on);paint()},drop(id){yard.drop(id);paint()},claim(id){const p=yard.claim(id);if(p)paint();return p},park:yard.park,scout:yard.scout,release(){const g=yard.release();if(g)paint();return g},accept(g){yard.accept(g);paint()},get reachable(){return yard.reachable},restore(r){yard.restore(r);paint()},get trapped(){return yard.trapped},get alone(){return yard.alone},advance(dt,heard,lie){const on=yard.advance(dt,heard,lie);if(on||drew)paint();drew=on;return on},
+ // lent is true while the bulldozer that belongs here is out somewhere.
+ const ridge={rig:null,lent:false,watched:false,managed:false,staff,leave,pickup:{arrive:yard.arrive,enter(id,from){yard.enter(id,from);paint()},recall(id,on){yard.recall(id,on);paint()},drop(id){yard.drop(id);paint()},claim(id){const p=yard.claim(id);if(p)paint();return p},park:yard.park,scout:yard.scout,release(){const g=yard.release();if(g)paint();return g},accept(g){yard.accept(g);paint()},get reachable(){return yard.reachable},restore(r){yard.restore(r);paint()},get trapped(){return yard.trapped},get alone(){return yard.alone},advance(dt,heard,lie){const on=yard.advance(dt,heard,lie);if(on||drew)paint();drew=on;return on},
    get save(){return yard.save},get here(){return yard.here},get pose(){return yard.pose},get phase(){return yard.phase},get moving(){return yard.moving||drew},get people(){return yard.people}},get people(){return want},
   // How many are here, and how long the rest takes that many.
   get present(){const {job,plan}=ridge;return !job||job.done?0:operated(plan)?short()?0:plan.haul?count():(plan.single||plan.crew.touch)&&job.dozer?Math.min(2,count()):1:job.packers?.count??0},
@@ -172,7 +186,7 @@ export function createWorksite(opening=openStorage(),place=null){
   get saving(){return !world.failed},
   // Everyone here moves on to other work close by. World metres.
   hand(){
-   const all=[...gang?.people??[],...hand&&!hand.away?[hand.person]:[],...wheel&&!wheel.inside?[wheel.person]:[]];hand=mate=wheel=null;truck=home?truck:null;for(let q;q=yard.take();)all.push(q);
+   const all=[...gang?.hands??gang?.people??[],...hand&&!hand.away?[hand.person]:[],...spare.map(h=>h.person),...wheel&&!wheel.inside?[wheel.person]:[]];spare=[];hand=mate=wheel=null;truck=home?truck:null;for(let q;q=yard.take();)all.push(q);
    gang=null;if(!ridge.job||ridge.job.done)ridge.job=ridge.plan=null;want=undefined;settle();
    return all.map(p=>({x:p.x+x,z:p.z+z,yaw:p.yaw}));
   },
@@ -180,8 +194,14 @@ export function createWorksite(opening=openStorage(),place=null){
   get manned(){return !!hand&&!hand.away},
   // Which way the arm points before it starts.
   face(yaw){arm={yaw,radius:4.3,height:.9,curl:.4};if(ridge.job&&!ridge.job.done&&ridge.plan){const {plan,job}=ridge;if(!(job.moved>0))ridge.job=Object.assign(work(plan,null,[]),{paused:job.paused,stopped:job.stopped})}},
+  // Whoever is to fetch the excavator walks off. True once they are out of sight.
+  stroll(p,dt){
+   if(!hand||hand.away)return false;if(hand.inside)return true;
+   if(!hand.leaving){hand.leaving=true;hand.go(p)}
+   hand.advance(dt);if(hand.walking){show();return false}hand.inside=true;show();return true;
+  },
   board(){if(hand&&!hand.away)hand.inside=true;paint()},
-  get empty(){return !ridge.keepOpen&&(!hand||hand.away)&&!wheel&&!gang?.people.length&&!yard.people.length&&!yard.phase},
+  get empty(){return !ridge.keepOpen&&(!hand||hand.away)&&!wheel&&!gang?.people.length&&!spare.length&&!yard.people.length&&!yard.phase},
   // Somebody next door has dug on ground that is ours too.
   reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch();written=soil.revision},
   // Save ground a machine has changed, unless a load is in the air.
@@ -212,8 +232,9 @@ export function createWorksite(opening=openStorage(),place=null){
 
  function resume(r){
   const {plan:p}=r;
+  if(p.fell&&!sound(p))throw Error('Damaged job');
   const raised=p.raise&&[p.level,p.source?.grown].every(finite)&&Array.isArray(p.source.pits)&&p.source.pits.every(q=>spot(q)&&finite(q.r)&&finite(q.depth)&&(q.side===undefined||finite(q.side)));
-  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||[p.cuts,p.was].some(l=>l&&!(Array.isArray(l)&&l.every(q=>spot(q)&&finite(q.top))))||[p.bite,p.one,p.share,p.trim,p.sec,p.placed,r.spent,r.high].some(v=>v!==undefined&&!finite(v))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
+  if(p.raise&&!raised||!slope(p.finish)||p.clear&&!(Array.isArray(p.clear)&&p.clear.every(q=>spot(q)&&finite(q.yaw)))||[p.cuts,p.was].some(l=>l&&!(Array.isArray(l)&&l.every(q=>spot(q)&&finite(q.top))))||[p.bite,p.one,p.share,p.trim,p.sec,p.placed,r.spent,r.high].some(v=>v!==undefined&&!finite(v))||p.ramp&&(!slope(p.ramp)||!finite(p.bite)||!p.points.every(q=>finite(q.top)))||!Array.isArray(p.points)||!p.fell&&!p.points.length&&!p.cuts?.length||!p.points.every(q=>spot(q)&&(q.grade===undefined||finite(q.grade))&&(!p.steep||finite(q.top)))||
      !spot(p.to)||![p.kg,p.depth,p.radius,p.ft,r.moved,r.passes,p.crew?.minutes].every(finite)||p.haul&&(!spot(p.haul.stop)||!spot(p.haul.spot)||!r.truck||![p.haul.stop.yaw,p.haul.stop.turn,r.truck.time,r.truck.load].every(finite)))throw Error('Damaged job');
   if(![p.pair,p.single].every(way)||p.pit&&!hole(p.pit)||r.held!==undefined&&!finite(r.held))throw Error('Damaged job');
   if(r.people!==undefined&&!(Array.isArray(r.people)&&r.people.every(q=>spot(q)&&finite(q.load)&&q.load>=0)))throw Error('Damaged job');
@@ -222,14 +243,18 @@ export function createWorksite(opening=openStorage(),place=null){
   ridge.plan=staffing(p);want=finite(r.want)?r.want:undefined;safe=true;ridge.speed=speeds[r.speed]?r.speed:1;
   ridge.job=work(p,r);ridge.job.paused=!!r.paused;if(finite(r.onward?.far)&&finite(r.onward.from))onward(r.onward);
   if(ridge.job.done)save();
-  if(operated(p)){hand=createHand(()=>soil,standby,space);hand.inside=true;if(p.single&&ridge.job.dozer){mate=createHand(()=>soil,standby,space);mate.inside=mate.on=true}if(p.haul&&place?.hauler&&count()>1)place.hauler.manned=true}
+  if(operated(p)){
+   // With the excavator still on its way, they wait here on foot.
+   hand=createHand(()=>soil,site.away?space.spot(standby):standby,space);hand.inside=!site.away;if(p.single&&ridge.job.dozer){mate=createHand(()=>soil,standby,space);mate.inside=mate.on=true}if(p.haul&&place?.hauler&&count()>1)place.hauler.manned=true;
+  }
   show();
  }
  const hole=q=>spot(q)&&finite(q.r)&&finite(q.depth);
  const way=o=>!o||finite(o.crew?.minutes)&&Array.isArray(o.source?.pits)&&o.source.pits.every(hole)&&finite(o.source.grown)&&(!o.pit||hole(o.pit))&&[o.bite,o.one,o.placed,o.sec,o.share,o.trim].every(v=>v===undefined||finite(v));
  const slope=r=>!r||spot(r)&&[r.yaw,r.level,r.run].every(finite);
- const operated=p=>p.crew.name==='Bulldozer'||p.crew.name==='Excavator';
+ const operated=p=>!p.fell&&(p.crew.name==='Bulldozer'||p.crew.name==='Excavator');
  function work(p,saved,about){
+  if(p.fell)return startClearing(soil,p,saved&&{...saved.clearing,people:saved.people},space,about,{x,z,walls,...place.clearing});
   truck=p.haul?place?.hauler?borrowed():createHaul(soil,p,heap,saved?.truck,space):null;
   if(!p.raise)return startDig(soil,p,saved,truck,space,about);
   prepare(p,p.busy);
@@ -255,6 +280,9 @@ export function createWorksite(opening=openStorage(),place=null){
   const {job,plan}=ridge;
   if(wheel?.inside&&!job.done&&!calls(t)&&t.parked()){
    const p=t.at,f=2.1;wheel.out(space.spot({x:p.x-x+.6*Math.sin(p.yaw)+f*Math.cos(p.yaw),z:p.z-z+.6*Math.cos(p.yaw)-f*Math.sin(p.yaw)}));t.manned=false;hand=wheel;wheel=null;hand.on=undefined;hand.go(door(plan));
+  }else if(wheel&&!wheel.inside&&!hand&&!job.done&&!calls(t)){
+   // It needed nobody after all.
+   hand=wheel;wheel=null;hand.on=undefined;hand.go(door(plan));
   }else if(hand&&!hand.away&&!wheel&&calls(t)&&(job.done||!job.stopped)&&(job.done||site.away||hand.inside&&job.waiting&&job.machine.phase==='idle')){
    if(hand.inside)hand.out(space.spot({x:2.3,z:1.9}));wheel=hand;hand=null;wheel.on=false;
   }
@@ -272,10 +300,14 @@ export function createWorksite(opening=openStorage(),place=null){
    if(need||!t.parked()||job?.done&&!t.idle)return false;
    wheel.out(space.spot(door(2.1)));t.manned=wheel.on=false;wheel.go(bench(1),bench(1).yaw);return true;
   }
-  if(need&&t.still&&!wheel.on){wheel.on=true;const p=t.at;wheel.go(door(2.1),p.yaw-Math.PI/2)}
+  if(need&&t.still&&!wheel.on){
+   // Either door will do, whichever they can get to.
+   const p=t.at,side=[2.1,-2.1].find(f=>space.stands(door(f))&&space.path(wheel.person,door(f)))??2.1;
+   wheel.on=side;wheel.go(door(side),p.yaw-Math.sign(side)*Math.PI/2);
+  }
   if(!need&&wheel.on){wheel.on=false;wheel.go(bench(1),bench(1).yaw)}
   if(!wheel.walking)return false;
-  wheel.advance(left);if(wheel.on&&!wheel.walking){if(t.still&&Math.hypot(wheel.person.x-door(2.1).x,wheel.person.z-door(2.1).z)<1.6)t.manned=wheel.inside=true;else wheel.on=false}
+  wheel.advance(left);if(wheel.on&&!wheel.walking){if(t.still&&Math.hypot(wheel.person.x-door(wheel.on).x,wheel.person.z-door(wheel.on).z)<1.6)t.manned=wheel.inside=true;else wheel.on=false}
   return true;
  }
  // Draw the site with nobody at work.
@@ -287,7 +319,8 @@ export function createWorksite(opening=openStorage(),place=null){
   const {job}=ridge;arm=job.machine.arm;
   if(home&&(hauler()||heap.kg!==HEAP_KG))site.cleared=true;
   site.haul(hauler()?.pose??parked(),hauler()?.load??0,heap.kg,ridge.truckOut);
-  site.pose(job.machine,job.done?[]:job.workers,[...[hand,mate,wheel].filter(onFoot).map(h=>h.person),...gang?.people??[],...diggers(),...yard.parts]);
+  site.pose(job.machine,job.done?[]:job.workers,[...[hand,mate,wheel].filter(onFoot).map(h=>h.person),...gang?.people??[],...spare.map(h=>h.person),...diggers(),...yard.parts]);
+  if(job.parts&&!job.done)for(const p of job.parts())site.parts.push({...p,x:p.x+x,z:p.z+z});
  }
  let drew=false;
  const paint=()=>ridge.job?show():settle();
@@ -336,6 +369,7 @@ export function createWorksite(opening=openStorage(),place=null){
    if(plan.was)step.plan.was=plan.was;
    step.touching=!!job.touching;
   }
+  if(plan.fell){for(const k of ['fell','by','stacks','from'])if(plan[k])step.plan[k]=structuredClone(plan[k]);step.clearing=structuredClone(job.save)}
   if(plan.haul){step.plan.haul={...plan.haul};step.truck=truck.save}
   note();
  }
@@ -362,6 +396,7 @@ export function createWorksite(opening=openStorage(),place=null){
   const about=[...[hand,mate].filter(h=>h&&!h.inside&&!h.away).map(h=>({...h.person,load:0,off:true})),...gang?.save??[],...carried.splice(0)].map(({x,z,yaw})=>({x,z,yaw,load:0,off:true}));
   ridge.job=work(plan,null,about);ridge.job.paused=false;gang=ridge.job.packers??gang;
   if(operated(plan)){
+   if(!gang&&!hand&&about.length){const [first,...rest]=about;hand=createHand(()=>soil,first,space);spare=rest.map((q,i)=>{const h=createHand(()=>soil,q,space);h.go(bench(i+1),bench(i+1).yaw);return h})}
    hand??=createHand(()=>soil,gang?.release(true)??space.spot(standby),space);if(hand.inside)hand.out(space.spot(standby,hand.person));
    hand.go(door(plan));
   }else hand=mate=null;
@@ -400,7 +435,7 @@ export function createWorksite(opening=openStorage(),place=null){
  // goes first. True when they ride.
  function leave(id,ride){
   const {job,plan}=ridge,over=!job||job.done;
-  let from=yard.take()??gang?.release();
+  let from=yard.take()??spare.pop()?.person??gang?.release();
   if(!from&&mate&&(over||!mate.on)){from=mate.inside?space.spot({x:2.3,z:1.9}):mate.person;mate=null}
   if(!from&&wheel&&!wheel.inside&&(over||count()<2)){from=wheel.person;wheel=null}
   if(!from&&hand&&!hand.away&&!hand.inside&&(over||short())){from=hand.person;hand.away=true}
@@ -503,8 +538,9 @@ export function createWorksite(opening=openStorage(),place=null){
  // The same steps run on and off screen, so returning never shows a guess.
  function tick(dt){
   const {job}=ridge;posts();
+  for(const h of spare)if(h.walking&&!job?.paused){h.advance(dt*speeds[ridge.speed]);if(job)show()}
   // Nobody starts before the excavator is here.
-  if(rigged&&site.away&&job&&!job.done&&operated(ridge.plan)){if(job.stopped&&!hand?.inside)job.done=true;if(!steer(dt*speeds[ridge.speed]))return false;show();return true}
+  if((rigged&&site.away||ridge.lent)&&job&&!job.done&&operated(ridge.plan)){if(job.stopped&&!hand?.inside)job.done=true;if(!steer(dt*speeds[ridge.speed]))return false;show();return true}
   if(trial){const since=performance.now();do if(!job||job.done||trial.advance(1)){trial=null;break}while(performance.now()-since<4)}
   // Nor before the truck is back, when it is wanted here.
   if(home&&ridge.truckOut&&job&&!job.done&&ridge.plan.haul)return false;

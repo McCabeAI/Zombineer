@@ -63,6 +63,11 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
  const sx=dims.w/2+(site.x-dims.cam.x)*s,sy=dims.h/2+(site.z-dims.cam.z)*s*RISE;
  const corner=(i,j)=>[sx+(i-.5)*step*s,sy+(j-.5)*step*s*RISE-(real?(lift(site,i,j)-base)*RUN*s:0)];
  const index=v=>Math.round(v/step+.5);
+ // Trees that come down first.
+ if(phase==='plan'&&plan.clearing)for(const t of plan.clearing.trees){
+  const [u,v]=project({x:t.x-site.x,z:t.z-site.z}),r=Math.max(5,.9*t.scale*s);
+  g.beginPath();g.ellipse(u,v,r,r*RISE,0,0,Math.PI*2);g.strokeStyle='#382810';g.lineWidth=5;g.stroke();g.strokeStyle='#ff8a3c';g.lineWidth=2.6;g.stroke();
+ }
  if(cells.size){
   // Blue goes up, gold goes down. Deeper colour means a bigger change.
   for(const up of [true,false])for(const big of [false,true]){

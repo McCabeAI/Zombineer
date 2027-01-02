@@ -182,7 +182,7 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
    // A full truck goes, and the excavator waits for it to come back.
    if(!truck.room(BUCKET_KG)){
     // Fold the arm out of the truck's way first.
-    if(space&&!state.waited){state.waited=true;machine.stow(beside(plan.haul.spot))}
+    if(space&&!state.waited){state.waited=true;machine.stow(plan.haul.fold??beside(plan.haul.spot))}
     if(machine.phase==='idle')truck.leave();
     state.waiting=true;return;
    }
