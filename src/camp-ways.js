@@ -46,12 +46,16 @@ function survey(extra){
  },{radius:2.75,rough:OFFROAD});
 }
 
-const {sin,cos,PI,hypot,min,max,floor}=Math;
+const {sin,cos,PI,hypot,min,max,floor,round}=Math;
 // A pickup's place at each end of the run. It faces the way out, so the
 // driver pulls past and backs in, with the bed towards the logs.
 export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.yaw)-s*sin(p.yaw)});
-export const stacks={camp:{x:.6,z:-22.3,yaw:0},woods:{x:28,z:-45.3,yaw:0}};
-export const stops={camp:{x:1,z:-17.5,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1}};
+// In the woods there is one by each group of trees, with room behind it for
+// logs that wait. Found by trying every clear patch the pickup can reach.
+export const stops={camp:{x:1,z:-17.5,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1},
+ west:{x:7,z:-32,yaw:0,turn:1},north:{x:38,z:-58,yaw:PI/2,turn:-1}};
+export const sites=Object.keys(stops).filter(k=>k!=='camp');
+export const stacks={camp:{x:.6,z:-22.3,yaw:0},...Object.fromEntries(sites.map(k=>{const {x,z}=ahead(stops[k],-6.5);return [k,{x,z,yaw:stops[k].yaw}]}))};
 export const door=(p,side=1)=>ahead(p,.2,1.8*side);
 const SWING=5,point=({x,z})=>({x,z});
 function backing({x,z,yaw,turn}){
@@ -63,7 +67,7 @@ function backing({x,z,yaw,turn}){
  return {points,metres:SWING*PI/2};
 }
 const area=survey(walking=>[
- box(stacks.camp.x,stacks.camp.z,stacks.camp.yaw,...bulk.camp),box(stacks.woods.x,stacks.woods.z,stacks.woods.yaw,...bulk.woods),
+ ...Object.entries(stacks).map(([k,p])=>box(p.x,p.z,p.yaw,...bulk[k==='camp'?k:'woods'])),
  ...walking?Object.values(stops).map(p=>box(p.x,p.z,p.yaw,1.04,2.52)):[]]);
 
 // Leave straight, arrive straight, and round off every turn in between.
@@ -87,10 +91,10 @@ function line(from,end,yaw){
 // Record a whole drive once, at the safe cruise of the original driving.
 // Where the truck is then depends only on how long it has been going.
 const TICK=.05,drives=new Map();
-export function drive(to,topKph=130){
- const id=to+topKph;
+export function drive(to,start=to==='camp'?'woods':'camp',topKph=130){
+ const id=[start,to,topKph].join();
  if(drives.has(id))return drives.get(id);
- const from=stops[to==='camp'?'woods':'camp'],goal=stops[to],back=backing(goal);
+ const from=stops[start],goal=stops[to],back=backing(goal);
  const out=line(from,back.points[0],goal.yaw+goal.turn*PI/2);
  const pose={x:from.x,z:from.z,yaw:from.yaw},frames=[{...pose}];
  for(const route of [out,back]){
@@ -108,11 +112,19 @@ export function drive(to,topKph=130){
 }
 
 // Bushes, stones and flowers make way for the stacks and the truck.
-let lane;
+let lane;const lanes=new Map();
 export function makesWay(p){
- if(p.x<-12||p.x>40||p.z>-9||p.z<-50||trunk.has(p.type))return false;
- lane??=['woods','camp'].flatMap(to=>drive(to).path.filter((_,i)=>i%8===0));
- return hypot(p.x-stacks.camp.x,p.z-stacks.camp.z)<5.6||hypot(p.x-stacks.woods.x,p.z-stacks.woods.z)<4.4||[stops.camp,stops.woods].some(s=>{const q=ahead(s,-3.85);return hypot(p.x-q.x,p.z-q.z)<2.6})||lane.some(q=>hypot(p.x-q.x,p.z-q.z)<1.9);
+ if(p.x<-12||p.x>50||p.z>-9||p.z<-68||trunk.has(p.type))return false;
+ if(!lane){
+  lane=true;
+  const cell=q=>round(q.x/2)+','+round(q.z/2);
+  for(const a in stops)for(const b in stops)if(a!==b)drive(b,a).path.forEach((q,i)=>{if(i%8===0){const k=cell(q);if(!lanes.has(k))lanes.set(k,[]);lanes.get(k).push(q)}});
+ }
+ if(hypot(p.x-stacks.camp.x,p.z-stacks.camp.z)<5.6||sites.some(k=>hypot(p.x-stacks[k].x,p.z-stacks[k].z)<4.4))return true;
+ if(Object.values(stops).some(s=>{const q=ahead(s,-3.85);return hypot(p.x-q.x,p.z-q.z)<2.6}))return true;
+ const i=round(p.x/2),j=round(p.z/2);
+ for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(lanes.get((i+a)+','+(j+b))?.some(q=>hypot(p.x-q.x,p.z-q.z)<1.9))return true;
+ return false;
 }
 
 // Quickest way on foot, with the seconds an unloaded walk takes. Null when
@@ -163,20 +175,27 @@ let tall;
 function standing(){
  if(tall)return tall;
  const {west,east,north,south}=campBounds,add=p=>{
-  const n=trunk.has(p.type)?.32*p.scale:p.type==='rock'&&p.scale>1.3?.8*p.scale:0;
+  const n=trunk.has(p.type)?.32*p.scale:p.type==='rock'&&p.scale>1.3?.9*p.scale:0;
   if(n)tall.push({x:p.x,z:p.z,yaw:0,w:n,d:n});
   else if(solid[p.type])tall.push({x:p.x,z:p.z,yaw:p.yaw,w:solid[p.type][0]*p.scale,d:solid[p.type][1]*p.scale,built:true});
  };
  tall=fleet.vehicles.filter(p=>p.x>west-5&&p.x<east+5&&p.z>north-5&&p.z<south+5).map(p=>{const [w,d]=vehicleSizes[p.type];return {x:p.x,z:p.z,yaw:p.yaw,w:w/2,d:d/2,built:true}});
  places.slice(0,campPlaceCount).forEach(add);
  for(let i=floor(west/TILE);i<=floor(east/TILE);i++)for(let j=floor(north/TILE);j<=floor(south/TILE);j++)regionChunk(i,j).forEach(add);
- for(const k of ['camp','woods']){
-  tall.push({...stacks[k],w:bulk[k][0],d:bulk[k][1],built:true},{...stops[k],w:bulk.pickup[0],d:bulk.pickup[1],built:true});
+ for(const k in stops){
+  const [w,d]=bulk[k==='camp'?k:'woods'];
+  tall.push({...stacks[k],w,d,built:true},{...stops[k],w:bulk.pickup[0],d:bulk.pickup[1],built:true});
  }
  return tall;
 }
 // Would a falling tree of this width hit anything built, parked or stacked?
 export const struck=(a,b,r)=>standing().some(s=>s.built&&[0,.25,.5,.75,1].some(t=>toBlock({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},s,[s.w,s.d])<r));
+// Is there room to turn on the spot with a log, from facing one way to
+// either side of it?
+export const roomy=(p,face)=>{
+ const yaw=Math.atan2(face.x-p.x,face.z-p.z),wild=standing().filter(b=>!b.built&&hypot(b.x-p.x,b.z-p.z)<4);
+ return [-1.5,-1,-.5,0,.5,1,1.5].every(a=>{const log=shouldered({x:p.x,z:p.z,yaw:yaw+a});return !wild.some(b=>TIPS.some(t=>toBlock(ahead(log,t),b,[b.w,b.d])<LOG.radius+.03))});
+};
 // The first thing a shouldered log would touch, if any. What stands near each
 // two metre square is worked out once.
 const close=new Map();

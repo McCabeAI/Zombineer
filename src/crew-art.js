@@ -1,6 +1,8 @@
 // What the tree crew leaves in the world and how the workers look while on
 // screen. Reads the crew's data and never changes it.
-import {LOG,ROW,YARD,SITE,PITCH as pitch,PACE,lie,pull} from './tree-crew.js';
+import {LOG,ROW,YARD,PITCH as pitch,PACE,lie,pull,perch} from './tree-crew.js';
+import {driver} from './driver.js';
+import {seats} from './seats.js';
 import {errands} from './errands.js';
 import {stops,stacks,ahead,shouldered} from './camp-ways.js';
 export {makesWay} from './camp-ways.js';
@@ -52,9 +54,14 @@ export function skids(k,l){
   if(l<2)for(const s of [-1,1])k.rod([s*1.38,.05,z],[s*1.48,.62,z],.06,dark,6);
  }
 }
-// The pickup with its logs, as one model so the bed always hides their feet.
-export function crewPickup(k,l,n=0){
+// The pickup with its logs and whoever sits in the bed, as one model so the
+// cab and the sides of the bed hide what is behind them. The variant is the
+// number of logs plus 8 for each bit of a mask of taken places.
+const bedded=(logs,taken)=>logs+8*taken.reduce((m,i)=>m|1<<i,0);
+export function crewPickup(k,l,v=0){
+ const n=v%8,mask=v>>3;
  motorModels.pickup(k,l,0);
+ seats.pickup.places.forEach((p,i)=>{if(mask>>i&1)k.group(p.side,perch(p,n),p.along,0,0,0,()=>driver(k,l,90))});
  const r=LOG.radius*.96;
  for(let i=0;i<n;i++){
   const [x,floor]=bedSpot(i),y=floor+r,c=i%3?bark:dark;
@@ -73,31 +80,31 @@ function stacked(site,n,wide){
 // Everything that stays put. Rebuilt only when a tree or log changes.
 export function standing(crew){
  const still=p=>({variant:0,x:p.x,z:p.z,yaw:p.yaw,scale:1});
- const list=[{...still(YARD),type:'logRack'},{...still(SITE),type:'skids'}];
+ const list=[{...still(YARD),type:'logRack'},...Object.keys(crew.piles).filter(k=>k==='woods'||crew.piles[k]).map(k=>({...still(stacks[k]),type:'skids'}))];
  for(const p of crew.cut.values())
   list.push({type:'stump',variant:p.type==='tree'?0:1,x:p.x,z:p.z,yaw:p.x*7%6,scale:p.scale});
  for(let n=0;n<crew.logs;n++)list.push(stacked(YARD,n,ROW));
- for(let n=0;n<crew.waiting;n++)list.push(stacked(SITE,n,6));
+ for(const k in crew.piles)for(let n=0;n<crew.piles[k];n++)list.push(stacked(stacks[k],n,6));
  return list;
 }
 const bedSpot=n=>{const top=n>=4;return [((top?n-4:n)-(top?1:1.5))*.4,1.255+(top?.345:0)]};
 // Who is putting a log down where, and how soon it lands. Below zero it has
 // landed, but is not counted until they are back where they started.
-const putting=w=>w.step==='stack'?[w.to,w.left]:w.step==='load'?['truck',w.left-(w.total-w.there-PACE.lift)]:w.step==='unload'?['camp',w.left-(w.total-w.there-PACE.lift)]:null;
+const putting=w=>w.step==='stack'?[w.to,w.left]:w.step==='load'||w.step==='unload'?[w.step==='load'?'truck':'camp',w.left-(w.total-w.there-(w.lift??PACE.lift))]:null;
 // A log on its way between somebody's shoulder and a stack or the bed. It
 // rises over the edge and settles where the next log of that pile lies.
 function handing(crew,w,p){
  const mine=putting(w);if(!mine)return null;
  const {truck,workers}=crew.job,bed=n=>{const [x,lift]=bedSpot(min(6,n)),at=stops[truck.at];return {...ahead(at,-1.24,x),lift,yaw:at.yaw}};
  const stack=(pile,n)=>{const {y,...q}=stacked(stacks[pile],n,pile==='camp'?ROW:6);return {...q,lift:y}};
- const spot=(pile,n)=>pile==='truck'?bed(truck.load+n):stack(pile,(pile==='camp'?crew.logs:crew.waiting)+n);
+ const spot=(pile,n)=>pile==='truck'?bed(truck.load+n):stack(pile,(pile==='camp'?crew.logs:crew.piles[pile])+n);
  // Logs land in the order people finish putting them down.
  const turn=()=>workers.filter(o=>{const q=o!==w&&putting(o);return q&&q[0]===mine[0]&&q[1]<mine[1]}).length;
  const lying=q=>({type:'log',variant:0,scale:1,x:q.x,z:q.z,yaw:q.yaw,lift:q.lift,footprint:[.34,1.2,0],handing:true});
- if(mine[1]<=0)return {log:lying(spot(mine[0],turn()))};
+ if(mine[1]<=0)return {log:{...lying(spot(mine[0],turn())),settled:true}};
  let u,place;
  if(w.step==='stack'||p.part>=1){u=w.step==='stack'?p.u:p.part-1;place=spot(mine[0],turn())}
- else if(p.still){u=1-p.part;place=w.step==='load'?stack('woods',crew.waiting):bed(truck.load)}
+ else if(p.still){u=1-p.part;place=w.step==='load'?stack(truck.at,crew.piles[truck.at]):bed(truck.load)}
  else return null;
  const v=u*u*(3-2*u),from=shouldered(p),spin=atan2(sin(2*(place.yaw-p.yaw)),cos(2*(place.yaw-p.yaw)))/2;
  const face=atan2(place.x-p.x,place.z-p.z),look=atan2(sin(face-p.yaw),cos(face-p.yaw));
@@ -117,15 +124,27 @@ const strokes={chop:7,trim:3};
 const gait=s=>round(8*sin(s*WALK*STRIDE))/2,laden=(s,rate)=>50+round(4+4*sin(s*WALK*rate*STRIDE))/2;
 export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
- const driver=workers.find(w=>w.step==='drive');
- if(pickup||truck.load||driver||workers.some(w=>w.task!==undefined)){
-  const {x,z,yaw}=driver?crew.pose(driver):stops[truck.at];
-  parts.push({x,z,yaw,type:'crewPickup',variant:min(7,truck.load)});
+ const atWheel=workers.find(w=>w.step==='drive');
+ const sitting=workers.filter(w=>['sit','ride'].includes(w.step)&&crew.pose(w).bed);
+ if(pickup||truck.load||workers.some(w=>w.seat!==undefined)||workers.some(w=>w.task!==undefined)){
+  const {x,z,yaw}=crew.wheels();
+  parts.push({x,z,yaw,type:'crewPickup',variant:bedded(min(7,truck.load),sitting.map(w=>w.seat)),riders:sitting.map(crew.pose)});
  }
  for(const w of workers){
-  if(w===driver)continue;
+  if(w===atWheel||sitting.includes(w))continue;
   const p=crew.pose(w),{step,tree}=w,at={x:p.x,z:p.z,yaw:p.yaw};
+  // Out of sight in the cab.
+  if(p.cab||p.inside)continue;
   let frame=0;
+  if(p.bed){
+   at.lift=p.lift;at.bed=true;
+   // In front of the pickup it stands on.
+   at.depth=max(p.z,crew.wheels().z)+.1;
+   // Turned to whoever takes the logs, and bending to pass them down.
+   const taker=step==='help'&&workers.find(o=>o.step==='unload'),q=taker&&crew.pose(taker);
+   if(q){at.yaw=atan2(q.x-p.x,q.z-p.z);frame=q.still&&q.part<1?70:0}
+   else if(p.climbing)frame=gait(p.done*.8);
+  }else if(step==='mount'||step==='down')frame=gait(p.done);
   if(['go','fetch','meet','board','home','leave','walk'].includes(step))frame=gait(p.done);
   if(step==='wait'&&p.load)frame=52;
   if(step==='aside')frame=p.load?laden(p.done,pull(w)):gait(p.done);

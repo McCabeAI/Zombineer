@@ -30,16 +30,19 @@ export function drawn(crew){
  }
  let own='log on the ground';
  for(const p of working(crew)){
-  if(p.type==='crewPickup')list.push(...vehicle('pickup',p,'pickup'));
+  if(p.type==='crewPickup'){
+   list.push(...vehicle('pickup',p,'pickup'));
+   for(const r of p.riders)list.push(...person(r,'person '+ ++n).map(s=>({...s,bed:true})));
+  }
   if(p.type==='driver'){
    own='log on the ground';
-   const of='person '+ ++n;list.push(...person(p,of));
+   const of='person '+ ++n;list.push(...person(p,of).map(s=>({...s,bed:p.bed})));
    // A log on the shoulder, above the bed and the stacks.
    if(p.variant>=50&&p.variant<60){const s=Math.sin(p.yaw),c=Math.cos(p.yaw);list.push({of,load:true,x:p.x+.53*c,z:p.z-.53*s,yaw:p.yaw,w:.2,d:1.1,lo:1.04,hi:1.44})}
   }
   // A log being set down clears everyone but whoever holds it. It is on its
   // way into the bed or onto the pile, so those may touch it.
-  if(p.handing)list.push({of:'person '+(n+1),handing:true,x:p.x,z:p.z,yaw:p.yaw,w:.2,d:1.1,lo:p.lift,hi:p.lift+.4});
+  if(p.handing)list.push({of:'person '+(n+1),handing:true,settled:p.settled,x:p.x,z:p.z,yaw:p.yaw,w:.2,d:1.1,lo:p.lift,hi:p.lift+.4});
   else if(p.type==='log')list.push({of:own,x:p.x,z:p.z,yaw:p.yaw,w:.2,d:1.1,lo:0,hi:.4});
   // What a falling tree sweeps through, while it comes down.
   if(p.pitch>.3){const r=Math.sin(p.pitch)*4.6*p.scale;for(let d=1.2*p.scale;d<=r;d+=.6)list.push({of:own='falling tree '+p.x,x:p.x+d*Math.sin(p.yaw),z:p.z+d*Math.cos(p.yaw),r:1.5*p.scale,lo:0,hi:3,tree:true})}
@@ -51,6 +54,10 @@ export function faults(crew){
  return overlaps(drawn(crew)).filter(({a,b})=>{
   const piles=['pickup','log rack','skids'];
   if(a.handing&&piles.includes(b.of)||b.handing&&piles.includes(a.of))return false;
+  // One that has landed is part of the pile the next one is put on.
+  if(a.handing&&b.handing&&(a.settled||b.settled))return false;
+  // People ride in the bed, standing on the load to hand logs down.
+  if(a.bed&&(b.of==='pickup'||b.handing)||b.bed&&(a.of==='pickup'||a.handing))return false;
   // Crowns brush through standing trees. Trunks and people do not.
   const falling=a.tree?b:b.tree?a:null;
   if(falling)return falling.tree||!falling.still;
