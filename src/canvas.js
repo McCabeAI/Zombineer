@@ -2,6 +2,8 @@ import {vehicleShadows} from './fleet.js';
 import {actors,driver,eachActor,simulatedWild,digInView} from './driver.js';
 import {diggerModels} from './digger.js';
 import {soilPatch} from './soil-render.js';
+import {floodedPatch} from './water-render.js';
+import {ridgeWaterModels} from './ridge-water.js';
 import {groundDetail} from './sand-track.js';
 import {orchard} from './orchard.mjs';
 import {paddock} from './paddock.mjs';
@@ -26,7 +28,7 @@ import {RISE,RUN,pitchAt} from './camera.js';
 import {bladeModel} from './dozer-model.js';
 import {raster} from './bake.js';
 import {sheet} from './landscape.js';
-const models={driver,...diggerModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
+const models={driver,...diggerModels,...ridgeWaterModels,...extras,orchard,paddock,market,fallow,...homes,...farm,...works,...grove};
 const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
@@ -157,9 +159,14 @@ export function canvasWorld(canvas){
   }
  }
  const updateSoil=soilPatch();
- let bed;
+ const flood=floodedPatch();
+ let bed,dry,wet=-1,wetAt=0;
  function drawSoil(g,site){
-   const geo=updateSoil(site.soil),ppm=21;
+   let geo=updateSoil(site.soil);const ppm=21,{water}=site;
+   dry=geo??dry;
+   // Drawn in software, so moving water is refreshed a few times a second.
+   if(water&&(geo||wet!==water.version&&performance.now()-wetAt>250)){geo=flood(water,dry);wet=water.version;wetAt=performance.now()}
+   else if(!water&&wet!==-1){geo=dry;wet=-1}
    if(geo){
      const {pixels,width,height,x,y}=raster(geo,0,ppm);
      const c=bed?.c??sheet(width,height);

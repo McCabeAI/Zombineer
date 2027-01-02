@@ -68,6 +68,8 @@ export function landingPoint(soil,plan){
  return null;
 }
 
+const rolls=(soil,p,r)=>{for(let a=0;a<6.28;a+=.4)if(soil.depth(p.x+r*Math.sin(a),p.z+r*Math.cos(a))>.2)return true;return false};
+
 function findBank(soil,plan){
  let best=Infinity,spot;
  const occupied=[];
@@ -75,10 +77,12 @@ function findBank(soil,plan){
   const a=i*Math.PI/24;
   for(const r of [5.9,5.25,6.6,4.25,7.08,3.5]){
    const p={x:Math.sin(a)*r,z:Math.cos(a)*r};
-   const score=distance(p,plan.center)+Math.abs(5.8-r)*1.3+
+   let score=distance(p,plan.center)+Math.abs(5.8-r)*1.3+
     Math.max(0,Math.abs(p.x)+plan.radius-8.3)*2+(p.x< -2&&Math.abs(p.z)<2?1.6:0)+
     Math.max(0,plan.radius+2.5-r)*3+Math.max(0,plan.radius+r-9.7)*3;
    if(score>=best||!fits(soil,plan,p))continue;
+   // The crew won't fill a low place nobody asked them to fill.
+   if(rolls(soil,p,plan.radius)){score+=9;if(score>=best)continue}
    if(soil.height(p.x,p.z)>0){occupied.push(p);continue}
    best=score;spot=p;
   }

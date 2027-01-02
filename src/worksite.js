@@ -7,6 +7,7 @@ import {createHand,standby} from './crew-walk.js';
 import {CLIMB,overhead,armAt,clash,freeSpot,heapAt,heapOf,person,scenery,vehicle,walkPath,depth} from './solids.js';
 import {createHaul,loaders,parked,planHaul,tripMinutes,HEAP_KG} from './haul-truck.js';
 import {createWorld,openStorage,nodeAt} from './world-save.js';
+import {bed,createRidgeWater} from './ridge-water.js';
 
 // Iron Ridge belongs to the world. The editor plans and watches the work,
 // but the ground, the piles and the crew carry on without it.
@@ -16,7 +17,11 @@ const spot=p=>!!p&&finite(p.x)&&finite(p.z);
 
 export const speeds=[1,4,12,48];
 export function createWorksite(opening=openStorage()){
- let world=createWorld(),soil=createSoil(),site=digSite(soil);
+ // The creek bed is part of the original map, so the save never holds it.
+ const water=createRidgeWater();
+ const land=saved=>{const soil=createSoil(saved);bed.forEach((d,n)=>{soil.layers.cut[n]+=d});return soil};
+ const lay=soil=>Object.assign(digSite(soil),{water});
+ let world=createWorld(),soil=land(),site=lay(soil);
  const size=soil.size,x0=nodeAt(x)-(size-1)/2,z0=nodeAt(z)-(size-1)/2;
  // A machine parked here is drawn with the site. See ridge-dozer.js.
  let machine=null;
@@ -76,7 +81,7 @@ export function createWorksite(opening=openStorage()){
   },
   path:(a,b)=>walkPath(a,b,[...give(overhead(movers().filter(s=>s.of!==a)),.17),...scenery(site).map(s=>s.r?{...s,r:s.r+.15}:s)])};
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
- const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,get truck(){return hauler()},
+ const ridge={rig:null,watched:false,job:null,plan:null,speed:1,tick,begin,stop,pause,setSpeed,reset,heap,space,water,rest,get truck(){return hauler()},
   // Seconds the work has been held up by something standing in its way.
   get held(){const {job}=ridge;return Math.max(job&&!job.done?Math.max(job.held??0,job.machine.held??0):0,hauler()?.held??0)},
   // For the planner: can the truck do it, and how long is a trip?
@@ -101,7 +106,7 @@ export function createWorksite(opening=openStorage()){
   if(!storage)return;
   let saved,record;
   try{
-   await world.load([...world.groundKeys(x0,z0,size),key,heapKey,armKey]);
+   await world.load([...world.groundKeys(x0,z0,size),...water.keys(x0,z0),key,heapKey,armKey]);
    const a=world.get(armKey);if(a&&['yaw','radius','height','curl'].every(k=>finite(a[k])))arm=a;
    const left=world.get(heapKey)?.kg;if(finite(left)&&left>=0)heap.kg=left;
    saved=world.readGround(x0,z0,size);record=world.get(key);
@@ -109,7 +114,7 @@ export function createWorksite(opening=openStorage()){
    // Start fresh. Keep the damaged record until the player works here again.
    console.warn('Iron Ridge could not be restored',err);return;
   }
-  if(saved){soil=createSoil(saved);site=digSite(soil)}
+  if(saved){soil=land(saved);site=lay(soil);water.reset();water.restore(world,x0,z0)}
   site.cleared=heap.kg!==HEAP_KG;settle();
   if(record)try{resume(record)}catch(err){
    console.warn('The saved dig could not be resumed',err);ridge.job=ridge.plan=truck=null;settle();
@@ -151,9 +156,10 @@ export function createWorksite(opening=openStorage()){
  // Called only between whole loads, when no soil is in a bucket or the air.
  function save(){
   if(world.failed)return;
-  const {cut,fill}=soil.layers,{job,plan}=ridge;
+  const {fill}=soil.layers,cut=soil.layers.cut.map((d,n)=>d-bed[n]),{job,plan}=ridge;
   try{world.writeGround(x0,z0,size,cut,fill)}
   catch{world.clearGround(x0,z0,size);world.writeGround(x0,z0,size,cut,fill)}
+  water.save(world,x0,z0);
   // Once the job is over, what is on the truck counts as back on the heap.
   const left=heap.kg+(leaving?.load??0)+(job?.done&&truck?truck.load:0);
   if(left!==HEAP_KG||world.get(heapKey))world.set(heapKey,{kg:left});
@@ -205,9 +211,9 @@ export function createWorksite(opening=openStorage()){
  function setSpeed(n){ridge.speed=n;note()}
  function reset(){
   const show=actors.dig===site;
-  arm={...space.arm};ridge.job=ridge.plan=hand=gang=truck=leaving=null;heap.kg=HEAP_KG;soil=createSoil();site=digSite(soil);site.dozer=machine;
+  arm={...space.arm};ridge.job=ridge.plan=hand=gang=truck=leaving=null;heap.kg=HEAP_KG;soil=land();site=lay(soil);water.reset();site.dozer=machine;
   if(show)actors.dig=site;
-  if(!world.failed){world.clearGround(x0,z0,size);world.remove(key);world.remove(heapKey);world.remove(armKey)}
+  if(!world.failed){world.clearGround(x0,z0,size);water.keys(x0,z0).forEach(world.remove);world.remove(key);world.remove(heapKey);world.remove(armKey)}
   settle();
  }
  // The work is finished. The truck still has to drive home and empty itself.
@@ -260,6 +266,16 @@ export function createWorksite(opening=openStorage()){
   show();
   return true;
  }
+ // Water keeps running with or without a job, on the same clock.
+ const crew=ridge.tick;let unsaved=0;
+ ridge.tick=(dt,budget)=>{
+  const flowing=water.tick(soil,dt*speeds[ridge.speed],budget);
+  if(flowing&&soil.revision)unsaved+=dt;
+  if(unsaved>20||unsaved&&water.asleep)rest();
+  return crew(dt);
+ };
+ // Between loads the crew saves the water. After that it saves itself.
+ function rest(){unsaved=0;if(!world.failed&&soil.revision)water.save(world,x0,z0)}
  return ridge;
 }
 export const ridge=createWorksite();

@@ -8,49 +8,52 @@ import {TILE_NODES} from './world-save.js';
 const CELLS=TILE_NODES**2,APART=.06,PACE=50;
 const byte=v=>Math.max(0,Math.min(255,Math.round(v*PACE)+128));
 export const waterKey=(tx,tz)=>'water/'+tx+','+tz;
+const first=n=>Math.floor(n/TILE_NODES),mod=n=>(n%TILE_NODES+TILE_NODES)%TILE_NODES;
 export function waterKeys(x0,z0,size){
  const keys=[];
- for(let z=0;z<size;z+=TILE_NODES)for(let x=0;x<size;x+=TILE_NODES)
-  keys.push(waterKey((x0+x)/TILE_NODES,(z0+z)/TILE_NODES));
+ for(let z=first(z0);z*TILE_NODES<z0+size;z++)for(let x=first(x0);x*TILE_NODES<x0+size;x++)keys.push(waterKey(x,z));
  return keys;
 }
-// x0, z0 and size must sit on tile edges.
+// Any square of nodes will do. It may share its tiles with other water.
 function each(x0,z0,size,use){
  for(const key of waterKeys(x0,z0,size)){
-  const [tx,tz]=key.slice(6).split(',').map(Number);
-  use(key,tx*TILE_NODES-x0+(tz*TILE_NODES-z0)*size);
+  const [tx,tz]=key.slice(6).split(',').map(n=>n*TILE_NODES);
+  use(key,pair=>{
+   for(let z=Math.max(z0,tz);z<Math.min(z0+size,tz+TILE_NODES);z++)for(let x=Math.max(x0,tx);x<Math.min(x0+size,tx+TILE_NODES);x++)
+    pair(x-x0+(z-z0)*size,mod(x)+mod(z)*TILE_NODES);
+  });
  }
 }
-export function writeWater(world,x0,z0,size,water,original){
+const sound=tile=>tile instanceof Uint16Array&&tile.length===CELLS*2;
+// Without an original, every tile with water in it is kept.
+export function writeWater(world,x0,z0,size,water,original=null){
  const {depth,qx,qz}=water;
- each(x0,z0,size,(key,start)=>{
+ each(x0,z0,size,(key,pairs)=>{
+  const old=world.get(key),tile=sound(old)?old.slice():new Uint16Array(CELLS*2);
   let differs=false;
-  const tile=new Uint16Array(CELLS*2);
-  for(let m=0;m<CELLS;m++){
-   const i=start+m%TILE_NODES+(m/TILE_NODES|0)*size;
-   if(Math.abs(depth[i]-original[i])>APART)differs=true;
+  pairs((i,m)=>{
+   if(original?Math.abs(depth[i]-original[i])>APART:depth[i]>.0005)differs=true;
    tile[m]=Math.min(65535,Math.round(depth[i]*1000));
    const d=Math.max(.01,depth[i]);
    tile[m+CELLS]=byte(qx[i]/d)|byte(qz[i]/d)<<8;
-  }
-  const old=world.get(key);
+  });
   if(!differs){if(old)world.remove(key);return}
-  if(!old||tile.some((v,m)=>v!==old[m]))world.set(key,tile);
+  if(!sound(old)||tile.some((v,m)=>v!==old[m]))world.set(key,tile);
  });
 }
 // Lay saved tiles over the original river. Returns how many were found.
 export function readWater(world,x0,z0,size,water){
  const {depth,qx,qz}=water;
  let found=0;
- each(x0,z0,size,(key,start)=>{
+ each(x0,z0,size,(key,pairs)=>{
   const tile=world.get(key);
-  if(!(tile instanceof Uint16Array)||tile.length!==CELLS*2)return;
+  if(!sound(tile))return;
   found++;
-  for(let m=0;m<CELLS;m++){
-   const i=start+m%TILE_NODES+(m/TILE_NODES|0)*size,pace=tile[m+CELLS];
+  pairs((i,m)=>{
+   const pace=tile[m+CELLS];
    depth[i]=tile[m]/1000;
    qx[i]=((pace&255)-128)/PACE*depth[i];qz[i]=((pace>>8)-128)/PACE*depth[i];
-  }
+  });
  });
  return found;
 }

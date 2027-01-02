@@ -96,6 +96,7 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH}){
   }
   for(const p of inlets)depth[p.i]+=p.rate*dt/area;
   for(const e of edge){
+   if(exits[e.id].shut)continue;
    const d=depth[e.i];
    if(d<=DRY)continue;
    const lost=Math.min(d,d*Math.cbrt(d*d)*e.run*r);
@@ -119,7 +120,7 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH}){
  }
  function volume(){let v=0;for(let i=0;i<n;i++)v+=depth[i];return v*area}
  function takeOut(){const o=Array.from(out);out.fill(0);return o}
- return {nx,nz,step,area,depth,qx,qz,ground,run,inflow,volume,takeOut,
+ return {nx,nz,step,area,depth,qx,qz,ground,exits,run,inflow,volume,takeOut,
   // Call after dirt moves. Water stays on its column and finds its own way.
   disturbed(){ticks=0},
   still(){qx.fill(0);qz.fill(0);ticks=0},

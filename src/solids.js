@@ -5,6 +5,7 @@ import {regionChunk} from './wilds.js';
 import {buildings} from './region.js';
 import {fleet,vehicleSizes} from './fleet.js';
 import {simulatedWild} from './driver.js';
+import {fixtures} from './ridge-water.js';
 
 // The one rule for everything with weight: two solid things never share the
 // same space. Whatever moves or places a thing asks here first, whether or
@@ -106,7 +107,7 @@ export function scenery(site,reach=62){
    for(const p of regionChunk(i,j))add(p,true);
   near.set(key,all);
  }
- return all.filter(s=>!s.wild||!simulatedWild(s.of,site));
+ return [...all.filter(s=>!s.wild||!simulatedWild(s.of,site)),...site.water?fixtures:[]];
 }
 
 const rig=createDigger(0,0);
