@@ -14,6 +14,15 @@ const hemmed=(soil,p,r)=>{
  return false;
 };
 const clear=(points,p,r)=>points.every(q=>(q.x-p.x)**2+(q.z-p.z)**2>r*r);
+// On a hillside a heap runs out further on its low side, so it needs more room
+// above a cut than beside or below it.
+const STANDS=.7;
+const holdsOff=(soil,plan,p)=>{
+ if(!soil.lie&&!soil.leans)return clear(plan.points,p,plan.radius+.42);
+ const h=soil.lieAt,gx=(h(p.x-1,p.z)-h(p.x+1,p.z))/2,gz=(h(p.x,p.z-1)-h(p.x,p.z+1))/2,{radius}=plan;
+ if(Math.hypot(gx,gz)<.04)return clear(plan.points,p,radius+.42);
+ return plan.points.every(q=>{const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,z)||1,fall=Math.min(.5,Math.max(0,(x*gx+z*gz)/d));return d>radius*STANDS/(STANDS-fall)+.42});
+};
 const radiusFor=kg=>Math.cbrt(3*kg/(LOOSE_DENSITY*Math.PI*.7));
 
 // Follow the slope to the local crest. Two touching mounds may share
@@ -52,7 +61,7 @@ export function bankTarget(soil,p){
 }
 
 export function fits(soil,plan,p){
- return !!p&&reachable(soil,p)&&!hemmed(soil,p,plan.radius)&&soil.depth(p.x,p.z)<=.1&&clear(plan.points,p,plan.radius+.42);
+ return !!p&&reachable(soil,p)&&!hemmed(soil,p,plan.radius)&&soil.depth(p.x,p.z)<=.1&&holdsOff(soil,plan,p);
 }
 
 // A high crest can exceed the arm's vertical reach. Find the nearest
