@@ -79,3 +79,15 @@ test('a car stops for a digger on the road and carries on when they move',t=>{
  assert.equal(s.title(),'Waiting');s.run(()=>false,2,p=>{close=min(close,hypot(p.x-ROAD.x,p.z-ROAD.z))});assert(close>2.5,'came within '+close);
  there=false;s.run(()=>s.title()==='Arrived',40);assert.equal(s.title(),'Arrived');
 });
+
+test('a taxi left with its front over an edge can back off it, and one that is too far over is told it is stuck',t=>{
+ t.after(flat);
+ const over=(depth,z)=>{
+  shape((a,b)=>b>-4&&b<5?-depth:0);const s=session(t);s.tap({x:ROAD.x,z:ROAD.z+z});
+  s.run(()=>!['Driving','Skidding'].includes(s.title()),60);return s;
+ };
+ const back=s=>{s.tap({x:ROAD.x,z:s.car.z-6});s.run(()=>!['Driving','Skidding','Reversing'].includes(s.title()),30);return s.title()};
+ const s=over(.6,-3);assert(s.car.pitch>.2,'nose down '+s.car.pitch);assert.equal(back(s),'Arrived');assert(s.car.z<ROAD.z-7);el('leave-drive').onclick();
+ const deep=over(1.5,-2),{z}=deep.car;assert.equal(back(deep),'Stuck');assert.match(el('drive-detail').textContent,/Tow it out/);
+ assert(abs(deep.car.z-z)<.5);assert.equal(el('tow-out').hidden,false);
+});

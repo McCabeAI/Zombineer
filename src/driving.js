@@ -19,7 +19,7 @@ import {clash,vehicle} from './solids.js';
 import {live,changeAt} from './lay.js';
 import {sites} from './sites.js';
 import {roughGround} from './rough-ground.js';
-import {roughRide} from './rough-ride.js';
+import {roughRide,slides} from './rough-ride.js';
 import {vehicleNames} from './vehicle-speeds.js';
 
 const {west,east,north,south}=driveBounds;
@@ -74,7 +74,7 @@ export function drivingTest(view,camera,invalidate){
  const taxi=cars.find(p=>p.type==='taxi'&&canRun(p));
  let saved,phase,chosen,walk,ride,following=false,goal,notice,dirty=false;
  const effects=skidEffects();
- let level=0,steps=[],wreck,car,settling=false,waited=0;
+ let level=0,steps=[],wreck,car,settling=false,waited=0,room;
  // Each visible actor has its own native control. Its identity survives a
  // touch without having to infer what was tapped from the camera on release.
  function target(label,activate){
@@ -283,6 +283,11 @@ export function drivingTest(view,camera,invalidate){
   if(!route){goal=null;return set('destination','No clear route. Try a different spot.')}
   goal.near=dist(route.points.at(-1),goal)>.6;
   const start={x:from.x,z:from.z,yaw:from.yaw};
+  // Where a wreck may slide to without ending up in something or somebody.
+  room=(x,z)=>{
+   if(route.clear&&!route.clear(x,z))return false;
+   const crowd=standing(start);return !crowd.length||!clash(shape(chosen,{...start,x,z}),crowd);
+  };
   for(const k of ['lift','pitch','roll','pivot'])if(from[k]!==undefined)start[k]=from[k];
   car=roughRide(start,chosen.type,ground,car?.firm);waited=0;settling=false;
   actors.moved.set(chosen,start);invalidate();
@@ -347,14 +352,15 @@ export function drivingTest(view,camera,invalidate){
    if(car.advance(ride,dt,inWay)){
     level=0;settling=true;
     if(ride.crashed){
-     // A bank stops a sliding wreck like a wall does.
-     const {pose:p,impact}=ride,{clear=()=>true}=impact;
-     goal=null;wreck=wreckMotion(p,{...impact,clear:(x,z)=>clear(x,z)&&rise(x,z)-rise(p.x,p.z)<.35});
+     // A bank stops a sliding wreck like a wall does, and so does whoever
+     // is at work beside it.
+     const {pose:p,impact}=ride,open=slides(p,chosen.type,ground);
+     goal=null;wreck=wreckMotion(p,{...impact,clear:(x,z)=>room(x,z)&&open(x,z)});
      set('impact');
     }else if(car.state==='hit'||car.state==='tipped'){
      goal=null;ride.pose.crashed=true;wreck={kind:car.state==='hit'?'Hit the bank':'Tipped over'};
      set('crashed');
-    }else if(car.state==='stuck'){goal=null;set('stuck')}
+    }else if(car.state==='stuck'){goal=null;set('stuck',ride.reverse?'It can’t back out of here. Tow it out':'')}
     else set('arrived');
    }
    else{
@@ -366,11 +372,11 @@ export function drivingTest(view,camera,invalidate){
   }
   if(phase==='impact'){
    if(wreck.advance(dt)){
-    if(!ride.impact.launch){car=roughRide(ride.pose,chosen.type,ground);settling=true}
+    car=roughRide(ride.pose,chosen.type,ground);settling=true;
     set('crashed');
    }
    else status();
-  }else if(settling&&phase!=='driving')settling=!!car?.settle(dt);
+  }else if(settling&&phase!=='driving')settling=!!car?.settle(dt,room);
   if(following&&changed){
    const p=actors.person??pose(chosen),{cam,w,h}=view();
    let zoom=cam.zoom;

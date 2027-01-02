@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roughGround} from '../src/rough-ground.js';
-import {roughRide} from '../src/rough-ride.js';
+import {roughRide,slides} from '../src/rough-ride.js';
 import {journey} from '../src/drive-motion.js';
 import {vehicleSizes} from '../src/fleet.js';
+import {wreckMotion} from '../src/crash.js';
 import {shaped} from './rough-world.js';
 
 const {abs,max,min,sin,cos}=Math,unit=v=>max(0,min(1,v));
@@ -90,4 +91,26 @@ test('when somebody digs under a parked car it comes down with the ground',()=>{
  let depth=0;const world=()=>shaped((x,z)=>-depth,{x0:-6,x1:6,z0:-6,z1:6}),ground=roughGround(world),pose={x:0,z:0,yaw:0},ride=roughRide(pose,'taxi',ground);
  assert.equal(ride.settle(.1),false);depth=.8;for(let n=0;n<400&&ride.settle(1/60);n++);
  assert(abs(ride.up+.8)<.03,'at '+ride.up);assert(abs(pose.lift)<.03);
+});
+
+test('a car rolled over across a pit or a mound always comes to rest, held up by the ground',()=>{
+ const shapes={pit:(x,z)=>abs(x)<.6&&abs(z)<3?-1.5:0,edge:x=>x>.2?-2.5:0,mound:(x,z)=>1.5*unit(2.2-Math.hypot(x,z))};
+ for(const [name,f] of Object.entries(shapes))for(const type of ['taxi','pickup','boxTruck'])for(const roll of [0,.9,1.4,2.2,3.1])for(const pitch of [0,.5]){
+  const world=shaped(f,{x0:-9,x1:9,z0:-9,z1:9}),pose={x:.3,z:.4,yaw:.5,roll,pitch,lift:.9},ride=roughRide(pose,type,roughGround(()=>world));
+  let t=0;while(t<12&&ride.settle(1/60))t+=1/60;
+  const what=[name,type,roll,pitch].join(' ');assert(t<9.5,what+' still moving');
+  const was={...pose};for(let n=0;n<12;n++)ride.settle(1/60);
+  assert(abs(was.lift-pose.lift)<.15&&abs(was.roll-pose.roll)<.15&&abs(was.pitch-pose.pitch)<.15,what+' was not at rest');
+ }
+});
+
+test('a wreck that slides into a pit or a bank does not end up inside the dirt',()=>{
+ const shapes={pit:(x,z)=>abs(x)<3.5&&z>4&&z<12?-1.2:0,bank:(x,z)=>z>6&&z<9?1.2:0};
+ for(const [name,f] of Object.entries(shapes))for(const type of ['taxi','pickup'])for(const launch of [true,false])for(const speed of [7,18])for(const skid of [.4,-.4]){
+  const world=shaped(f,{x0:-12,x1:12,z0:-4,z1:20}),ground=roughGround(()=>world),pose={x:0,z:0,yaw:.3,skid};
+  const wreck=wreckMotion(pose,{speed,heading:.1,launch,clear:slides(pose,type,ground)});
+  for(let n=0;n<900&&!wreck.advance(1/60);n++);
+  const ride=roughRide(pose,type,ground);let n=0;while(n<900&&ride.settle(1/60))n++;assert(n<600);
+  dry(pose,type,ground,.3);
+ }
 });
