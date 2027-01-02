@@ -20,7 +20,7 @@
 ## Drawing
 
 - `src/ground-mesh.js` draws the land in sheets, finer up close. `src/dug-render.js` draws changed ground over it in 16 m tiles and opens a hole in the sheet below.
-- `src/hillshade.js` lights the slopes in the flat map used for very wide views. That map doesn't show digs.
+- `src/hillshade.js` lights the slopes in the flat map used for very wide views. `src/dug-map.js` draws digs and floods on it.
 
 ## Water
 
