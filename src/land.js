@@ -30,7 +30,16 @@ function runs(z){
 // row at a time, so remember the last answer.
 const once=f=>{let at=NaN,v=0;return z=>z===at?v:(v=f(at=z))};
 const coastAt=once(coast),channelAt=once(channel),bankAt=once(bank),runsAt=once(runs);
-export function waterLevel(x,z){return runsAt(z)*(1-ease(-9000,-1200,x-coastAt(z)))}
+const spread=(x,z)=>runsAt(z)*(1-ease(-9000,-1200,x-coastAt(z)));
+// The river winds toward the coast and back again on its way down, so near the
+// sea it keeps its own level: never higher than it was upstream.
+const FALL=60,START=-72000,own=[];
+for(let z=START,h=Infinity;z<=82000;z+=FALL)own.push(h=min(h,spread(channel(z),z)));
+const ownAt=once(z=>{const u=min(own.length-1.001,max(0,(z-START)/FALL)),i=floor(u);return mix(own[i],own[i+1],u-i)});
+export function waterLevel(x,z){
+ const far=x-coastAt(z),h=spread(x,z);if(far<-12000||far>0)return h;
+ const k=1-ease(60,1500,abs(x-channelAt(z))-bankAt(z));return k>0?mix(h,ownAt(z),k):h;
+}
 
 // Broad country, on a coarse lattice that is filled in as it is visited.
 const STEP=240,coarse=new Map(),mask=new Float32Array(8);
@@ -75,12 +84,13 @@ function hills(x,z,rough,rock,sand){
  }
  // Banks with a top and a foot, where one level of ground gives way to the next.
  const e=noise(x/150-21.3,z/150+4.4)+.14*b,f=noise(x/97+z/300+40,z/97-13);
- h+=(1-.7*sand)*(1-.45*rock)*(6.4*(ease(-.05,.05,e)-.5)*ease(.02,.2,abs(a)+.1)+3.6*(ease(-.056,.056,f-.18)-.3));
+ const banks=(1-.7*sand)*(1-.45*rock)*(6.4*(ease(-.05,.05,e)-.5)*ease(.02,.2,abs(a)+.1)+3.6*(ease(-.056,.056,f-.18)-.3));
  // Round knolls to walk over, and crooked gullies that drain between them.
  const k=ease(.24,.62,noise(x/47-z/190+63,z/47+29));
  const g=1-min(1,abs(noise(x/118+z/260-52,z/118+18)+.22*c)/.18);
  h+=(1-sand)*(3.6*k*(1-.5*rock)-2.6*g*g*(3-2*g)*ease(-.15,.3,noise(x/260+71,z/260)));
- return h*rough;
+ // Hills grow taller in the mountains. Their banks don't grow steeper.
+ return h*rough+banks*min(1,rough);
 }
 
 // Roads, in cells, with how far their levelling reaches.
@@ -135,7 +145,7 @@ for(const p of plots){
 // Everything built on its own, such as a burnt shack up a dirt road.
 const inPad=(x,z,r)=>pads.some(p=>{const u=x-p.x,v=z-p.z;return abs(u*p.c-v*p.s)<p.w-r&&abs(u*p.s+v*p.c)<p.d-r});
 for(const p of scenery){
- if(p.site||['tree','pine','fir','bush','flowers','rock','drybrush'].includes(p.type))continue;
+ if(p.site&&!p.site.startsWith('spur')||['tree','pine','fir','bush','flowers','rock','drybrush'].includes(p.type))continue;
  if(vehicleShadows[p.type]&&!['excavator','bulldozer','dumpTruck'].includes(p.type))continue;
  if(!inPad(p.x,p.z,4))pad(p.x,p.z,5.6*p.scale,5.6*p.scale,16,p.yaw);
 }

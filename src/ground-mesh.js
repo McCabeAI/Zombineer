@@ -31,14 +31,16 @@ function* tile(k,i,j,late){
 export function groundSheet(){
  const geo=new T.BufferGeometry(),sea=new T.BufferGeometry();
  geo.boundingSphere=new T.Sphere(new T.Vector3(),1e7);sea.boundingSphere=geo.boundingSphere;
- let room=0,pos,uv,lie,lay4,wetPos,deep,index,wetIndex;
+ let room=0,pos,uv,lie,lay4,wetPos,deep,index,wetIndex,normal;
  function grow(n){
   if(n<=room)return;room=ceil(n*1.25);
   pos=new T.BufferAttribute(new Float32Array(room*3),3);uv=new T.BufferAttribute(new Float32Array(room*2),2);
   lie=new T.BufferAttribute(new Float32Array(room*4),4);lay4=new T.BufferAttribute(new Float32Array(room*4),4);wetPos=new T.BufferAttribute(new Float32Array(room*3),3);deep=new T.BufferAttribute(new Float32Array(room),1);
   index=new T.BufferAttribute(new Uint32Array(room*6),1);wetIndex=new T.BufferAttribute(new Uint32Array(room*6),1);
+  // Shadows are only drawn on ground that says which way it faces.
+  normal=new T.BufferAttribute(new Int8Array(room*3),3,true);
   for(const g of [geo,sea])g.dispose();
-  geo.setAttribute('position',pos);geo.setAttribute('uv',uv);geo.setAttribute('lie',lie);geo.setAttribute('form',lay4);geo.setIndex(index);
+  geo.setAttribute('position',pos);geo.setAttribute('normal',normal);geo.setAttribute('uv',uv);geo.setAttribute('lie',lie);geo.setAttribute('form',lay4);geo.setIndex(index);
   sea.setAttribute('position',wetPos);sea.setAttribute('deep',deep);sea.setIndex(wetIndex);
  }
  // Heights are stored against `datum`, which the mesh is lifted back by. The
@@ -56,7 +58,7 @@ export function groundSheet(){
     H.set(t.h.subarray(from,from+x1-x0),to);S.set(t.sea.subarray(from,from+x1-x0),to);
    }
   }
-  const P=pos.array,U=uv.array,L=lie.array,F=lay4.array,W=wetPos.array,D=deep.array,I=index.array,J=wetIndex.array;
+  const P=pos.array,U=uv.array,L=lie.array,F=lay4.array,Q=normal.array,W=wetPos.array,D=deep.array,I=index.array,J=wetIndex.array;
   let o=0,q=0;
   for(let j=0,n=0;j<nz;j++){
    if(j&&late())yield;
@@ -66,6 +68,7 @@ export function groundSheet(){
    const a=i?n-1:n,b=i<nx-1?n+1:n,c=j?n-nx:n,e=j<nz-1?n+nx:n;
    // Which way the ground tips here. The rest of its shape comes ready made.
    L[4*n]=(H[b]-H[a])/((b-a)*r);L[4*n+1]=(H[e]-H[c])/((e-c)/nx*r);L[4*n+2]=h;
+   const u=127/Math.sqrt(1+L[4*n]**2+L[4*n+1]**2);Q[3*n]=-L[4*n]*u;Q[3*n+1]=u;Q[3*n+2]=-L[4*n+1]*u;
    W[3*n]=x;W[3*n+1]=S[n]-datum;W[3*n+2]=z;D[n]=S[n]-h;
    if(i===nx-1||j===nz-1)continue;
    const m=n+nx;
@@ -77,7 +80,7 @@ export function groundSheet(){
   }
   shape(k,i0,j0,nx,nz,L,F);
   geo.setDrawRange(0,o);sea.setDrawRange(0,q);
-  for(const a of [pos,uv,lie,lay4,wetPos,deep,index,wetIndex])a.needsUpdate=true;
+  for(const a of [pos,normal,uv,lie,lay4,wetPos,deep,index,wetIndex])a.needsUpdate=true;
   return q>0;
  }
  // Lips, hollows and shade are worked out once per tile, on a grid no finer
@@ -109,8 +112,11 @@ export function openWater(){
     float a=fract(time*.3),b=fract(time*.3+.5);
     float n=mix(strokes(vAt-vec2(.1,1.1)*a+3.1*floor(time*.3)),strokes(vAt-vec2(.1,1.1)*b+5.7*floor(time*.3+.5)),abs(2.*a-1.));
     n=mix(.5,n,fine);
-    vec3 pale=vec3(.337,.706,.729),body=vec3(.180,.569,.663),dark=vec3(.090,.380,.530);
+    vec3 pale=vec3(.337,.706,.729),body=vec3(.180,.569,.663),dark=vec3(.115,.460,.585);
     vec3 c=mix(pale,body,smoothstep(.04,.35,vDeep));c=mix(c,dark,smoothstep(.5,3.2,vDeep)*.75);
+    // From higher up the ripples are too fine to see, so broader ones take over.
+    float far=smoothstep(.05,.2,px)*(1.-smoothstep(.45,.9,px)),s=mix(.5,strokes(vAt*.19-vec2(.02,.22)*time),far);
+    c*=.93+.14*s;c=mix(c,vec3(.45,.80,.82),smoothstep(.58,.74,s)*.3);
     c*=.95+.12*n;c=mix(c,vec3(.604,.902,.886),smoothstep(.66,.74,n)*.5);
     float grade=length(vec2(dFdx(vDeep),dFdy(vDeep)))/max(1e-5,px),wob=.06*noise(vAt*4.+time*.3);
     c=mix(c,vec3(.72,.93,.87),(1.-smoothstep(.07+wob,.16+wob,vDeep/max(grade,.03)))*.8);
