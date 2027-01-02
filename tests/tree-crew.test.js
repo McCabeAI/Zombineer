@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld} from '../src/world-save.js';
 import {PACE,SITE,YARD,GATE,CREW_MAX,siteKeys,treeCrew,pull,woods,choose,slots,treeKey,stockKey,workKey} from '../src/tree-crew.js';
-import {stops,stacks,bulk,drive,walk} from '../src/camp-ways.js';
+import {stops,stacks,sites,bulk,drive,walk} from '../src/camp-ways.js';
 import {standing,working} from '../src/crew-art.js';
 import {WALK,PATH} from '../src/pace.js';
-import {quickest} from '../src/crew-choice.js';
+import {quickest,best,onFoot,riders} from '../src/crew-choice.js';
+import {seats,freeSeats,PERSON_KG} from '../src/seats.js';
 import {actors,simulatedWild} from '../src/driver.js';
 import {fleet,vehicleSizes} from '../src/fleet.js';
 import {box,intersects} from '../src/districts.js';
@@ -136,7 +137,7 @@ test('the pickup drives clear of everything and never spins on the spot',()=>{
 });
 
 test('people find a clear way between Camp, the woods and every tree',()=>{
- for(const a of slots.camp)for(const b of slots.woods)assert(walk(a,b)&&walk(b,a));
+ for(const k of sites)for(const b of slots.piles[k])assert([...slots.camp,...slots.rest,...slots.bed[k]].some(a=>walk(a,b)&&walk(b,a)),k);
  assert.deepEqual(woods(),choose().map(p=>({...p})),'run choose() again and save its answer in crew-trees.js');
  assert(woods().length>=24,woods().length+' trees');
 });
@@ -261,7 +262,7 @@ test('the crew cuts the closest tree it can get a log out of',async()=>{
 });
 
 test('everyone walks at the shared speed',()=>{
- const [a,b]=[slots.rest[0],slots.woods[0]],way=walk(a,b);
+ const [a,b]=[slots.rest[0],slots.piles.woods[0]],way=walk(a,b);
  const metres=way.path.slice(1).reduce((n,p,i)=>n+far(p,way.path[i]),0);
  assert(metres/way.seconds>=WALK*.97&&metres/way.seconds<=PATH*1.01,(metres/way.seconds).toFixed(2));
 });
@@ -324,7 +325,7 @@ test('people join and leave at any moment without a log lost',async()=>{
    crew.advance(.25);balanced(crew);assert.deepEqual(faults(crew),[],'after '+t+' s');
   }
   assert.equal(crew.logs,from+18,'stuck after '+t);assert.equal(crew.waiting,0);
-  assert.deepEqual(crew.people.map(p=>p.id),crewOf(crew.people.length));
+  assert.deepEqual(crew.people.filter(p=>p.state!=='leaving').map(p=>p.id),crewOf(sizes[n-1]));
  }
 });
 
@@ -342,6 +343,15 @@ test('whoever is called away finishes what they hold and goes',async()=>{
  crew.staff(['cy']);crew.advance(5000);assert.equal(crew.short,0);balanced(crew);
 });
 
+test('somebody called back as they reach the gate still comes',async()=>{
+ const crew=await open();crew.staff(['ann','bo']);crew.order(6);crew.advance(5);crew.staff(['ann']);
+ const bo=()=>crew.job.workers.find(w=>w.id==='bo');
+ while(bo().step!=='leave')crew.advance(.25);
+ while(bo().left>.3)crew.advance(.1);
+ crew.staff(['ann','bo']);crew.advance(20);
+ assert.deepEqual(crew.people.map(p=>p.id).sort(),['ann','bo']);assert(!bo().off);
+});
+
 test('crew changes land at the same moment on and off screen',async()=>{
  // Three people until six logs are in, then one.
  const run=async step=>{
@@ -350,4 +360,71 @@ test('crew changes land at the same moment on and off screen',async()=>{
   return [crew.logs,crew.waiting,[...crew.cut.keys()],crew.people,seen];
  };
  const jump=await run(300);assert.deepEqual(await run(.25),jump);assert.equal(jump[3].length,1);
+});
+
+test('people take whichever choice costs least, and share the work of a load',()=>{
+ assert.equal(best([{kind:'walk',cost:onFoot(5)},{kind:'ride',cost:14}]).kind,'walk');
+ assert.equal(best([{kind:'walk',cost:onFoot(15)},{kind:'ride',cost:20}]).kind,'ride');
+ assert.equal(best([null,{kind:'no',cost:Infinity}]),null);
+ const load={seats:2,left:9,there:20,load:7,room:7,each:40,alone:6.5,helped:4.5};
+ assert.equal(riders({...load,crew:1}),1);assert.equal(riders({...load,crew:3}),2);
+ assert.equal(riders({...load,crew:6,left:0,seats:6}),6,'with nothing left to cut everybody rides home');
+});
+
+test('people sit in the cab and the bed, never where logs lie',()=>{
+ const free=o=>freeSeats('pickup',o).map(p=>p.i);
+ assert.deepEqual(free(),[0,1,2,3,4,5],'two in the cab and four in the bed');
+ assert.deepEqual(free({logs:7,kg:7*PACE.log}),[0,1],'a full load leaves the cab');
+ assert(seats.pickup.payload>=7*PACE.log+2*PERSON_KG);
+ assert.deepEqual(free({kg:seats.pickup.payload}),[],'and no more than it can carry');
+ assert(!free({taken:[0,1,3]}).includes(2),'nobody climbs over somebody else');
+});
+
+test('the crew works round the pickup, rides with it and moves on with it',async()=>{
+ const parked=new Set();
+ for(const [n,gone,logs] of [[1,2,20],[2,4,30],[3,14,16],[6,14,12]]){
+  const crew=await open();crew.staff(crewOf(n));crew.order(gone);crew.advance(20000);crew.equip(true);
+  const from=crew.logs;Object.assign(crew.job,{goal:from+logs,method:'truck'});crew.start();
+  let helped=0,bed=0,cab=0,both=0;
+  for(let t=0;t<3000&&!crew.finished;t+=.25){
+   crew.advance(.25);balanced(crew);assert.deepEqual(faults(crew),[],n+' people after '+t+' s');
+   const {workers,truck}=crew.job,driver=workers.find(w=>w.step==='drive'),riders=workers.filter(w=>['drive','ride'].includes(w.step));
+   if(truck.at!=='camp')parked.add(truck.at);
+   assert(!riders.length||driver,'it never rolls without a driver');
+   assert(riders.length*PERSON_KG+truck.load*PACE.log<=seats.pickup.payload);
+   for(const w of riders){assert.equal(w.to,driver.to);const p=seats.pickup.places[w.seat];p.cab?cab++:(bed++,assert(truck.load<=p.logs,'somebody sits where the logs are'))}
+   assert.equal(new Set(workers.filter(w=>w.seat!==undefined).map(w=>w.seat)).size,workers.filter(w=>w.seat!==undefined).length);
+   both+=riders.length>1;helped+=workers.some(w=>w.step==='help')&&workers.some(w=>w.step==='unload');
+   // Out by the trees, nobody strays from where the work is.
+   if(truck.at!=='camp'&&!driver)for(const w of workers)if(w.tree?.site===truck.at)assert(far(w.tree,stops[truck.at])<31);
+  }
+  assert(crew.finished,n+' people got stuck');assert.equal(crew.logs,from+logs);assert.equal(crew.job.truck.at,'camp','the pickup comes home');
+  assert(cab);
+  if(n>1){assert(both,n+' people never rode together');assert(helped,'one hands down while another stacks')}
+  if(n>2)assert(bed,'there is room in the bed');
+ }
+ assert(parked.size>1,'it moves on to other trees');
+});
+
+test('the pickup is never left in the woods when its people are called away',async()=>{
+ for(const at of [3,12,40,90,118,150]){
+  const crew=await open();crew.order(NEAR-6);crew.advance(20000);crew.equip(true);
+  Object.assign(crew.job,{goal:crew.logs+12,method:'truck'});crew.start();
+  crew.advance(at);crew.staff([]);
+  for(let t=0;t<600&&crew.people.length;t+=.25){crew.advance(.25);balanced(crew);assert.deepEqual(faults(crew),[],'left at '+at+', after '+t+' s')}
+  assert.equal(crew.people.length,0,'left at '+at);assert.equal(crew.job.truck.at,'camp','left at '+at);
+  crew.staff(['cy']);crew.advance(5000);assert.equal(crew.short,0);balanced(crew);
+ }
+});
+
+test('a save from before the pickup had seats opens and carries on',async()=>{
+ const store=memory(),crew=await open(store);crew.order(NEAR-6);crew.advance(20000);crew.equip(true);
+ Object.assign(crew.job,{goal:crew.logs+12,method:'truck'});crew.start();
+ while(!crew.job.workers.some(w=>w.step==='drive'))crew.advance(.5);
+ crew.pause();await crew.world.flush();
+ const job=structuredClone(store.disk.get(workKey(SITE))),driver=job.workers.find(w=>w.step==='drive');
+ delete driver.seat;delete driver.from;delete job.trip;delete job.site;driver.to='woods';driver.total=driver.left=drive('woods','camp').seconds;
+ job.workers=job.workers.filter(w=>w===driver);store.disk.set(workKey(SITE),job);
+ const again=await open(store);assert.equal(again.job.workers[0].seat,0);assert.equal(again.logs,crew.logs);
+ again.start();watch(again);assert.equal(again.logs,crew.job.goal);
 });

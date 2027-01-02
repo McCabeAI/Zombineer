@@ -105,18 +105,20 @@ export function driver(k,lod,frame=0){
  // Each work action uses five reusable poses. Keep -4..4 for the driver.
  const action=frame>=10?Math.floor(frame/10):0,t=(frame%10)/4;
  const stride=!action?frame/4:action===3||action===5?2*t-1:0,bob=.035*Math.abs(stride),sides=[-1,1];
- const bend=action===1?.63*(1-t):action===2?1-t:0;
+ const bend=action===1?.63*(1-t):action===2?1-t:action===8?.3+.45*t:0;
  // The whole body goes into an axe stroke: wound up and tall, then turned
  // through and down.
- const hip=.65+bob-.245*bend-(action===4?.05*t:0),back=-.14*bend,lean=.046+.54*bend+(action===4?.27*t-.09:0);
+ // Sitting on a floor, as on the bed of a truck.
+ const seated=action===9;
+ const hip=seated?.2:.65+bob-.245*bend-(action===4?.05*t:0),back=-.14*bend,lean=.046+.54*bend+(action===4?.27*t-.09:0);
  const wound=action===4?.5-.6*t:0;
  const boot='#72472d',sole='#372825',bib='#33586b',denim='#446d81',shirt='#cc4b27',skin='#edaa72';
  const hair='#452a20',band='#b96a1b',gold='#ffba2d',strap='#51342b',pack='#226260';
  const box=(...args)=>k.box(...args),ball=(...args)=>k.ball(...args);
  for(const side of sides){
-  const x=side*.148,z=side*stride*.25,y=Math.abs(stride)*(z<0?.091:.006);
-  if(bend){
-   const knee=[x*1.19,.351,.218*Math.sqrt(bend)];
+  const x=side*.148,z=seated?.52:side*stride*.25,y=Math.abs(stride)*(z<0?.091:.006);
+  if(bend||seated){
+   const knee=seated?[x*1.35,.47,.3]:[x*1.19,.351,.218*Math.sqrt(bend)];
    k.rod([x,hip,back],knee,.136,bib,9);
    ball(...knee,.132,.134,.134,denim);
    k.rod(knee,[x,.18+y,z],.122,bib,9);
@@ -126,7 +128,7 @@ export function driver(k,lod,frame=0){
   k.cyl(x,y+.205,z,.148,.09,boot,9);
  }
  if(action){
-  const hands=action===1?shovel(k,t):action===6?tamper(k,t):action===4?axe(k,t):action===5?shoulderLog(k,stride):action===7?sides.map(s=>[s*.24,1.1,.5]):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
+  const hands=action===1?shovel(k,t):action===6?tamper(k,t):action===4?axe(k,t):action===5?shoulderLog(k,stride):action===7?sides.map(s=>[s*.24,1.1,.5]):seated?sides.map(s=>[s*.21,.6,.34]):sides.map(s=>[s*.207,.128+.716*(1-bend)+bob,.523+.076*bend]);
   if(action===3||action===2&&t>0){
    const [,y,z]=hands[0];
    k.ball(0,y+.044,z,.242,.147,.202,'#714127');
