@@ -142,7 +142,7 @@ export function createHaul(soil,plan,heap,saved=null,space=null){
   else if(phase==='wait'){
    if(over)return go('back');
    // Tip once the last heap has been worked down.
-   if(mode==='in'&&soil.height(spot.x,spot.z)<.7)go('tip');
+   if(mode==='in'&&soil.height(spot.x,spot.z)<.7)go('tip')
   }else if(phase==='tip'){
    if(over)return go('back');
    const kg=min(load,dt/seconds.tip*TRUCK_KG);load-=kg;if(kg>0)soil.dump(spot.x,spot.z,kg);

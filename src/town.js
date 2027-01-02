@@ -86,16 +86,17 @@ export function createTown(world,camp,ridge,rates=RATES){
   if(moved)changes++;
   return moved;
  }
+ const first=()=>entry('ground').on&&(!entry('wood').on||state.order.indexOf('ground')<state.order.indexOf('wood'));
  // Turn the decision into orders. Everyone finishes what is in their hands.
  function send(){
   const {people}=state,at=p=>p.job?jobs[p.job].site:'camp';
+  // Whichever job is higher on the list has first call on the pickup.
+  camp.lend?.(first());
   for(const p of people){
    if(p.site==='camp'&&at(p)==='ridge')camp.leave(p.id);
    // Somebody in the pickup finishes the trip. On foot they turn round.
    if(p.site==='road'&&!p.rode&&p.to!==at(p)){p.to=at(p);p.trip=rates.trip-p.trip}
   }
-  // Whichever job is higher on the list has first call on the pickup.
-  camp.lend?.(entry('ground').on&&(!entry('wood').on||state.order.indexOf('ground')<state.order.indexOf('wood')));
   const local=people.filter(p=>p.site==='camp'&&at(p)==='camp');
   camp.staff(local.filter(p=>p.job==='wood').map(p=>p.id));
   for(const p of local)if(p.job!=='wood')camp.errand(p.id,p.job);
@@ -155,9 +156,9 @@ export function createTown(world,camp,ridge,rates=RATES){
   const ready=going.slice(0,Math.max(0,going.length-Math.max(0,present-staying)));
   // When everybody is leaving they wait for each other, and go together.
   const off=state.pickup==='ridge'&&!staying&&ready.length<going.length?[]:ready;
-  // The pickup goes home with the last of them, or sooner if there is wood to
-  // fetch with it.
-  const rode=off.length>0&&state.pickup==='ridge'&&(on('wood').length>0||!state.people.some(p=>p.site==='ridge'&&!off.includes(p)));
+  // The pickup goes home with the last of them, or sooner if wood is
+  // higher on the list and needs it.
+  const rode=off.length>0&&state.pickup==='ridge'&&(on('wood').length>0&&!first()||!state.people.some(p=>p.site==='ridge'&&!off.includes(p)));
   if(rode&&!ridge.leave)state.pickup='road';
   for(const p of off){
    const near=rode&&!!ridge.leave,rides=ridge.leave?ridge.leave(p.id,rode):rode;
@@ -248,6 +249,7 @@ export function createTown(world,camp,ridge,rates=RATES){
    free:state.people.filter(p=>!p.job).map(p=>({id:p.id,name:who(p.id).name,role:who(p.id).role}))};
  }
  // Camp takes its people back at the spot the save left them.
+ if(ridge.pickup)ridge.managed=true;
  camp.muster(state.people.filter(p=>p.site==='camp').map(p=>p.id));
  // And Iron Ridge has the pickup back where it stood.
  if(ridge.pickup&&(state.yard||state.pickup==='ridge'))try{

@@ -93,10 +93,10 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
  const yard={
   get pose(){return pose()},get here(){return !!truck&&truck.phase!=='due'},get phase(){return truck?.phase??null},get moving(){return moving},
   // Everything of ours that is solid. Somebody climbing in or out leans on it.
-  get solids(){const p=pose();return [...p?body(p):[],...people.filter(q=>!['up','down','in'].includes(q.phase)&&!q.busy).flatMap(q=>person(q.hand.person))]},
+  get solids(){const p=pose();return [...p?body(p):[],...people.filter(q=>q.phase!=='in'&&!q.busy&&!(q.seat!==undefined&&q.phase!=='to'&&q.hand.person.lift>.3)).flatMap(q=>person(q.hand.person))]},
   get people(){return people.map(p=>p.hand.person)},
   // How many have got to the heap, and whether somebody has the dump truck.
-  get loading(){return people.filter(p=>p.post>0&&p.there).length},get driver(){return people.some(p=>p.phase==='in')},get idle(){return people.some(p=>p.phase==='here'||p.phase==='in')},
+  get loading(){return people.filter(p=>p.post>0&&p.there).length},get shovelling(){return people.filter(p=>p.busy).map(p=>p.post-1)},get driver(){return people.some(p=>p.phase==='in')},get idle(){return people.some(p=>p.phase==='here'||p.phase==='in')},
   get parts(){
    const p=pose(),list=people.filter(q=>q.phase!=='in'&&!q.busy).map(q=>q.hand.person);if(!p)return list;
    const bed=truck.riders.filter(r=>!places[r.seat].cab);
@@ -121,7 +121,8 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
   crew(posts,door){
    doorOf=door;
    if(posts)posts.forEach((q,i)=>{
-    if(people.some(p=>p.post===i))return;
+    const mine=people.find(p=>p.post===i);
+    if(mine){if(mine.phase==='here'&&hypot(mine.goal.x-q.x,mine.goal.z-q.z)>.3){mine.goal=q;mine.there=mine.busy=false;mine.hand.go(q,q.yaw)}return}
     const p=people.find(p=>p.phase==='here'&&p.post===undefined);if(!p)return;
     p.post=i;p.there=false;p.goal=q;p.hand.go(q,q.yaw);
    });
@@ -131,7 +132,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
    }
   },
   // While they shovel, the heap's own figures stand in for them.
-  shovel(on){for(const p of people)p.busy=!!on&&p.post>0&&!!p.there&&p.phase==='here'},
+  shovel(spots){for(const p of people){p.busy=!!spots&&p.post>0&&!!p.there&&p.phase==='here';if(p.busy){const {x,z}=spots[p.post-1];Object.assign(p.hand.person,{x,z})}}},
   // Somebody is going home from where they stand.
   leave(id,from,ride){
    if(ride&&truck&&truck.phase==='parked'){
@@ -157,10 +158,12 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
    if(!Array.isArray(r.people)||!r.people.every(p=>spot(p)&&typeof p.id==='string'&&(!['to','up','down'].includes(p.phase)||seat(p))))throw Error('Damaged pickup');
    truck=t?{phase:t.phase,time:t.time,wait:0,held:0,spot:t.spot,plan:t.plan,leg:t.plan&&retrace(t.plan),riders:t.riders}:null;
    people=[];
+   // Somebody halfway in is in, and somebody halfway out is out.
    for(const p of r.people){
-    const q=walker(p.id,p,p.phase);if(p.seat!==undefined)q.seat=p.seat;
+    if(p.phase==='up'){truck.riders.push({id:p.id,seat:p.seat,home:true});continue}
+    const q=walker(p.id,p.phase==='down'?{...entry(truck.spot,p.seat),yaw:p.yaw}:p,p.phase);if(p.seat!==undefined)q.seat=p.seat;
     if(p.phase==='off')off(q);
-    else if(p.phase==='to'||p.phase==='up'){q.phase='to';q.hand.go(entry(truck.spot,q.seat))}
+    else if(p.phase==='to'){q.hand.go(entry(truck.spot,q.seat))}
     else if(p.phase==='in')q.phase='here';
     else if(p.phase==='down'){delete q.seat;q.phase='here';q.late=true}
    }
@@ -245,11 +248,21 @@ export function createRidgePickup({space,soil,site,haul=()=>null}){
   }
   if(p.phase!=='to')return;
   moving=true;
-  const door=entry(truck.spot,p.seat),gap=hypot(me.x-door.x,me.z-door.z);
-  const queue=people.some(q=>q!==p&&q.phase==='up'&&gate(q.seat)===gate(p.seat)),taken=truck.riders.map(r=>r.seat);
-  if(gap<(places[p.seat].cab?.5:1.9)&&!queue&&!hemmed('pickup',p.seat,taken)){p.phase='up';p.time=0;p.from={x:me.x,z:me.z};return}
-  // Something is in the way of the door.
-  if(!hand.walking&&p.time>3&&gap>=.5){p.tries=(p.tries??0)+1;p.time=0;hand.go(door)}
+  // One at a time at each door. At the tailgate they line up behind it.
+  const cab=places[p.seat].cab,reach=q=>hypot(q.hand.person.x-back.x,q.hand.person.z-back.z),back=entry(truck.spot,p.seat);
+  const queue=people.some(q=>q!==p&&q.phase==='up'&&gate(q.seat)===gate(p.seat)),line=cab?0:queue+people.filter(q=>q!==p&&q.phase==='to'&&!places[q.seat].cab&&(reach(q)<reach(p)||reach(q)===reach(p)&&people.indexOf(q)<people.indexOf(p))).length;
+  const gap=reach(p);
+  if(gap<.55&&!queue){
+   // In the bed, whoever is first goes to the front.
+   if(!cab){
+    const seat=freeSeats('pickup',{taken:[...truck.riders.map(r=>r.seat),0,1]})[0].i,other=people.find(q=>q!==p&&q.seat===seat);if(other)other.seat=p.seat;p.seat=seat;
+   }
+   p.phase='up';p.time=0;p.from={x:me.x,z:me.z};return;
+  }
+  if(p.time<1)return;
+  p.time=0;const want=cab?back:ahead(truck.spot,seats.pickup.tailgate-1.15*line);
+  if(!hand.walking&&!line)p.tries=(p.tries??0)+1;
+  if(!p.goal||hypot(p.goal.x-want.x,p.goal.z-want.z)>.3||!hand.walking&&hypot(me.x-want.x,me.z-want.z)>.5){p.goal=want;hand.go(want,cab?undefined:truck.spot.yaw)}
   if(p.tries>10){delete p.seat;off(p);heard({kind:'on foot',id:p.id})}
  }
  return yard;

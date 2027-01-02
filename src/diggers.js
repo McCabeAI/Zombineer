@@ -101,12 +101,15 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
  }
  for(const q of saved??[]){const c=enter(q,q.load);c.bench=bench(crew.length-1);if(!q.load&&q.off){c.phase='off';c.away=true}}
  return {staff,get people(){return people()},get count(){return busy().length},
+  // Whoever still has to put a load down counts as here.
+  get holding(){return crew.filter(c=>!c.away||c.load>0).length},
   // Dirt in people's hands. It is saved with the ground it came from.
   get load(){return crew.reduce((kg,c)=>kg+c.load,0)},
   get save(){return crew.map(({person:p,load,phase,away})=>({x:p.x,z:p.z,yaw:p.yaw,load,...(away||phase==='off')&&{off:true}}))},
   get held(){return still},  get walking(){return crew.some(c=>c.phase==='away')},get leaving(){return over},get gone(){return gone},
   // The work is over. Everyone walks back to the side.
   leave(){over=true;want=0;for(const c of crew){c.away=true;if(!c.load&&c.phase!=='off')away(c)}},
+  only(n){crew.length=Math.min(crew.length,n)},
   // Somebody with nothing in hand leaves for good. Says where they stood.
   release(any=false){
    const c=crew.find(c=>(c.away||over)&&!c.load)??(over||any?crew.find(c=>!c.load)??crew[0]:null);if(!c)return null;
