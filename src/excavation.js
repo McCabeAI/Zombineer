@@ -12,9 +12,10 @@ function reachable(p){
 
 // One job moves a bucket, never a copy of a pile. Retain the load while
 // waiting for a destination, then account for each batch until it lands.
-export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=null){
+export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=null,firm=null){
  const state={soil,phase:'idle',arm:{...space?.arm??rest},bucket:0,air:0,fall:[],last:null,repeat:false,
   from:null,to:null,stopped:false,notice:'',scoop,send,advance,again,stow,held:0};
+ let taps=0;
  let sourceMass,start,duration,time,finish,looseOnly,turn,height,ground,payload;
  // A truck bed stands above the ground.
  const top=p=>bed?.(p)??soil.height(p.x,p.z);
@@ -77,7 +78,12 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
   else if(state.phase==='swing'){
    ground=top(to);payload=state.bucket;
    begin('tip',.52+Math.sqrt(2*(height-ground)/9.81),{curl:0});
-  }else if(state.phase==='tip'){
+  }else if(state.phase==='tip'&&firm&&firm()){
+   // Press the load firm with the flat of the bucket.
+   taps=4;begin('press',.34,{height:top(to)+.3,curl:.5});
+  }else if(state.phase==='press'&&--taps){
+   begin('press',taps%2?.2:.17,{height:top(to)+(taps%2?.62:.3)});
+  }else if(state.phase==='tip'||state.phase==='press'){
    const left=soil.loose(from.x,from.z);
    state.last={from,to,kg:payload,pile:soil.loose(to.x,to.z),left,depth:soil.depth(from.x,from.z)};
    // Don't loop on soil slumping back into the source or merged heaps.

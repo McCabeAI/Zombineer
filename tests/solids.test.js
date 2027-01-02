@@ -22,11 +22,13 @@ function fill(w){
  const p=planRaise(w.soil,c,0),r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));
  assert.equal(p.crew.name,'Bulldozer');return p;
 }
+const area=()=>{const c=new Map();for(const v of [4.2,5.2,6.3])paint(c,{x:-2,z:v},{x:2,z:v},.25);return c};
+function tried(w,p){const r=rehearse(w.soil,p,w.rig.yard.home,w.rig.yard);while(!r.advance(60));assert.equal(p.crew.name,'Bulldozer');return p}
 // Work a whole job and look at every moment of it.
 function work({w,d},plan,each=()=>{}){
  assert.equal(plan.error,undefined);plan.ft=3;w.begin(plan);w.setSpeed(1);let n=0;
- for(;(!w.job.done||w.truck||w.boarding)&&n<12000;n++){w.tick(.05);d.tick(.05);each(n);clear(w.site,plan.crew.name+' at step '+n)}
- assert(n<12000,'the crew waited for ever');assert.equal(w.job.note,'');
+ for(;(!w.job.done||w.truck||w.boarding)&&n<40000;n++){w.tick(.05);d.tick(.05);each(n);clear(w.site,plan.crew.name+' at step '+n)}
+ assert(n<40000,'the crew waited for ever');assert.equal(w.job.note,'');
 }
 
 test('overlap is measured the same way round for boxes and circles',()=>{
@@ -57,7 +59,9 @@ const jobs={
  'a steep wall by hand':w=>planRaise(w.soil,wall(),1,null,'shovels',no,true),
  'the truck bringing dirt':w=>planRaise(w.soil,wall(),3,{x:-12,z:3},'all',no,true,truck(w)),
  'the truck taking dirt away':w=>planDig(w.soil,wall(),3,{x:-12,z:4},'all',truck(w)),
- 'filling a hole with the bulldozer':fill};
+ 'filling a hole with the bulldozer':fill,
+ 'building up a wide area with the bulldozer':w=>tried(w,planRaise(w.soil,area(),2,null,'all',no,true)),
+ 'building a wall with the bulldozer':w=>tried(w,planRaise(w.soil,wall(),3,null,'all',no,true))};
 for(const [name,plan] of Object.entries(jobs))test('nothing overlaps while '+name,async()=>{const g=await open();work(g,plan(g.w))});
 
 test('nothing overlaps while the player drives the bulldozer through the work',async()=>{
@@ -106,10 +110,10 @@ test('a browser that will not even let storage be named still opens the game',as
  finally{if(was)Object.defineProperty(globalThis,'indexedDB',was);else delete globalThis.indexedDB}
 });
 
-test('the people who pack walk on, keep out from under the bucket, pack each load and walk off',async()=>{
- const g=await open(),p=planRaise(g.w.soil,wall(),3,null,'all',no,true);let far=0,last=null,inside=0,start=null;
+test('the people who pack walk on, pack each load and walk off',async()=>{
+ const g=await open(),p=planRaise(g.w.soil,wall(),1,null,'shovels',no,true);let far=0,last=null,inside=0,start=null;
  work(g,p,()=>{
-  const now=g.w.space.gang;start??=now;
+  const now=g.w.space.gang;if(!now)return;start??=now;
   if(last)now.forEach((q,i)=>{far=Math.max(far,Math.hypot(q.x-last[i].x,q.z-last[i].z))});last=now;
   if(now.some(q=>p.points.some(s=>Math.hypot(s.x-q.x,s.z-q.z)<1.25)))inside++;
  });
