@@ -160,7 +160,7 @@ export function roughRide(pose,type,ground,firm={x:pose.x,z:pose.z,yaw:pose.yaw}
  }
  // Nobody is driving. Let it come to rest. Returns true while it moves.
  function settle(dt,free=()=>true){
-  if(!on){if(!near(0))return false;start()}
+  const felt=near(0);if(!on){if(!felt)return false;start()}
   u=0;
   for(acc+=dt;acc>=STEP-1e-10;acc-=STEP){
    // Metal on dirt takes the spin out of a wreck, more of it as time goes on.
@@ -169,7 +169,7 @@ export function roughRide(pose,type,ground,firm={x:pose.x,z:pose.z,yaw:pose.yaw}
   }
   lost=false;
   if(!near(0)&&level()){clean();return false}
-  show();if(still<.3)return true;calm=vy=wp=wr=0;return false;
+  show();if(still<.3)return true;calm=still=vy=wp=wr=0;return false;
  }
  return ride;
 }

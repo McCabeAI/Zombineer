@@ -2,7 +2,7 @@ import {walls} from './ridge-water.js';
 
 // A temporary driving session overlays the original fleet. Vehicle identity
 // is the key, so leaving the test restores the exact original arrangement.
-export const actors={person:null,moved:new Map(),scenery:null,dig:null,
+export const actors={person:null,moved:new Map(),rolling:null,scenery:null,dig:null,
  // The tree crew. Trees already cut, what stands in their place, and the
  // workers while they are on screen.
  cut:null,standing:[],crew:[],

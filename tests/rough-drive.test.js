@@ -14,6 +14,7 @@ const {nodeAt}=await import('../src/world-save.js');
 const {fleet}=await import('../src/fleet.js');
 const {canRun}=await import('../src/vehicle-mix.js');
 const {screenAt}=await import('../src/camera.js');
+const {clash,vehicle}=await import('../src/solids.js');
 
 const {min,max,abs,hypot}=Math;
 const taxi=fleet.groups.cars.find(p=>p.type==='taxi'&&canRun(p)&&p.x>driveBounds.west&&p.x<driveBounds.east&&p.z>driveBounds.north&&p.z<driveBounds.south);
@@ -90,4 +91,35 @@ test('a taxi left with its front over an edge can back off it, and one that is t
  const s=over(.6,-3);assert(s.car.pitch>.2,'nose down '+s.car.pitch);assert.equal(back(s),'Arrived');assert(s.car.z<ROAD.z-7);el('leave-drive').onclick();
  const deep=over(1.5,-2),{z}=deep.car;assert.equal(back(deep),'Stuck');assert.match(el('drive-detail').textContent,/Tow it out/);
  assert(abs(deep.car.z-z)<.5);assert.equal(el('tow-out').hidden,false);
+});
+
+test('a car left on ground that is then dug away or piled up stays on top of it',t=>{
+ t.after(flat);flat();const s=session(t);s.tap(ROAD);s.run(()=>s.title()!=='Driving',60);assert(['Arrived','Parked nearby'].includes(s.title()));
+ for(const h of [-.4,-1,0,.5,1.2]){
+  shape((x,z)=>abs(x)<4&&abs(z)<5?h:0);s.run(()=>false,6);
+  const p=s.car,y=at(p.x,p.z)+(p.lift??0);assert(abs(y-h)<.05,h+' car at '+y);assert(abs(p.pitch??0)<.05&&abs(p.roll??0)<.05);
+ }
+});
+
+test('a sliding wreck stops short of a crew at work and ends up clear of them',t=>{
+ t.after(flat);flat();const {random}=Math;t.after(()=>{Math.random=random});
+ const hit=(p,l)=>clash(vehicle('taxi',{x:p.x,z:p.z,yaw:p.yaw},'car').map(s=>({...s,lo:-9,hi:9})),l,.03);
+ // `crew` appears where the slide goes once it has begun.
+ function crash(crew,faster,luck){
+  Math.random=()=>luck;const s=session(t);for(let n=0;n<faster;n++)el('faster').onclick();
+  s.tap({x:ROAD.x,z:ROAD.z+50});s.run(()=>!['Driving','Skidding'].includes(s.title()),40);
+  const from={...s.car},who=crew&&{x:crew.x,z:crew.z,soil:{revision:0,layers:{cut:new Float64Array(6561),fill:new Float64Array(6561)}},site:{space:{movers:()=>[-.6,.6].map(x=>({of:x,x,z:0,r:.4,lo:0,hi:1.75}))}}};
+  const people=who?[-.6,.6].map(x=>({of:x,x:who.x+x,z:who.z,r:.4,lo:-9,hi:9})):[];if(who)live.unshift(who);
+  const before=hit(from,people);let worst=0;s.run(()=>s.title()!=='Spinout'&&/Get out/.test(el('drive-detail').textContent),12,p=>{worst=Math.max(worst,hit(p,people)?.depth??0)});s.run(()=>false,4,p=>{worst=Math.max(worst,hit(p,people)?.depth??0)});
+  const end={...s.car},title=s.title();if(who)live.splice(live.indexOf(who),1);el('leave-drive').onclick();return {from,end,title,before,worst};
+ }
+ let tried=0,bad=[];
+ for(const [faster,luck] of [[3,.02],[4,.02],[4,.1]]){
+  const a=crash(null,faster,luck),dx=a.end.x-a.from.x,dz=a.end.z-a.from.z,d=hypot(dx,dz);assert(d>3);
+  for(const k of [.4,.55,.7,.85,1,1.15,1.3])for(const side of [-2.2,-1,0,1,2.2]){
+   const c={x:a.from.x+dx*k+side*dz/d,z:a.from.z+dz*k-side*dx/d},b=crash(c,faster,luck);if(b.before)continue;
+   tried++;if(b.worst)bad.push([faster,luck,k,side,b.worst.toFixed(2)].join(' '));
+  }
+ }
+ assert(tried>90);assert.deepEqual(bad,[]);
 });
