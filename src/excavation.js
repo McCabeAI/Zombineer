@@ -83,8 +83,8 @@ export function excavation(soil=createSoil(),take=null,drop=null,bed=null,space=
    ground=top(to);payload=state.bucket;
    begin('tip',.52+Math.sqrt(2*(height-ground)/9.81),{curl:0});
   }else if(state.phase==='tip'&&firm&&firm()){
-   // Press the load firm with the flat of the bucket.
-   taps=8;begin('press',.4,{height:top(to)+.3,curl:.5});
+   // Press the load firm with the flat of the bucket. Less dirt, less pressing.
+   taps=2*Math.max(1,Math.round(4*payload/BUCKET_KG));begin('press',.4,{height:top(to)+.3,curl:.5});
   }else if(state.phase==='press'&&--taps){
    begin('press',taps%2?.42:.38,{height:top(to)+(taps%2?.62:.3)});
   }else if(state.phase==='tip'||state.phase==='press'){
