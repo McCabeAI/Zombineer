@@ -39,7 +39,7 @@ export function waterPatch(fine=0){
   if(!geo){
    geo=new T.BufferGeometry();out=new Float32Array(n*n);mark=new Uint8Array(n*n);wet=new Float32Array(n*n);flat=new Float32Array(n*n);
    const add=(name,k)=>{const a=new T.BufferAttribute(new Float32Array(m*m*k),k);a.setUsage(T.DynamicDrawUsage);geo.setAttribute(name,a)};
-   add('position',3);add('flow',2);add('deep',1);add('wet',1);add('show',1);add('own',1);
+   add('position',3);add('flow',2);add('deep',1);add('wet',1);add('show',1);add('own',1);add('usual',1);
    geo.setIndex(new T.BufferAttribute(new Uint32Array((m-1)*(m-1)*6),1).setUsage(T.DynamicDrawUsage));
    geo.boundingSphere=new T.Sphere(new T.Vector3(),half*1.5);
   }
@@ -56,7 +56,7 @@ export function waterPatch(fine=0){
    const q=(i>>1)+(j>>1)*n,r=q+(i&1),s=(j&1)*n;
    return dirt(i,j)+(lie[q]+lie[r]+lie[q+s]+lie[r+s])/4;
   };
-  const box=levels(water,out,mark,(x,z)=>soil(2*x,2*z)-(relief?lie[x+z*n]:0),lie),{position:p,flow,deep,wet:rim,show,own}=geo.attributes;
+  const box=levels(water,out,mark,(x,z)=>soil(2*x,2*z)-(relief?lie[x+z*n]:0),lie),{position:p,flow,deep,wet:rim,show,own,usual}=geo.attributes;
   geo.setDrawRange(0,0);
   if(!box)return geo;
   // How much of the ground round each node is under water. Half means shore.
@@ -80,7 +80,8 @@ export function waterPatch(fine=0){
    // carries on past it.
    const away=max(Math.abs(p.array[3*k]),Math.abs(p.array[3*k+2])),e=clamp((away-half+2)/1.8);
    own.array[k]=rest?((rest[q]>0)+(rest[r]>0)+(rest[s]>0)+(rest[t]>0))/4:0;
-   show.array[k]=rest&&rest[q]>0?1:1-e*e*(3-2*e);
+   usual.array[k]=rest&&rest[q]>.02&&water.restX?Math.hypot(water.restX[q],water.restZ[q])/rest[q]:0;
+   show.array[k]=water.open||rest&&rest[q]>0?1:1-e*e*(3-2*e);
   }
   let o=0;const index=geo.index.array;
   for(let j=c;j<d;j++)for(let i=a;i<b;i++){
@@ -89,7 +90,7 @@ export function waterPatch(fine=0){
    index[o++]=k;index[o++]=k+m;index[o++]=k+1;index[o++]=k+1;index[o++]=k+m;index[o++]=k+m+1;
   }
   geo.setDrawRange(0,o);geo.index.needsUpdate=true;
-  for(const q of [p,flow,deep,rim,show,own])q.needsUpdate=true;
+  for(const q of [p,flow,deep,rim,show,own,usual])q.needsUpdate=true;
   return geo;
  };
 }
@@ -97,10 +98,12 @@ export function waterPatch(fine=0){
 // Flat painted colour, a pale rim at the shore and short glints that drift
 // with the current, as on the rivers of the map.
 export function waterMaterial(){
- return new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0}},
-  vertexShader:`attribute vec2 flow;attribute float deep,wet,show,own;varying vec2 vFlow,vAt;varying float vDeep,vWet,vShow,vOwn;
-   void main(){vOwn=own;vShow=show;vFlow=flow;vDeep=deep;vWet=wet;vAt=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`precision highp float;uniform float time;varying vec2 vFlow,vAt;varying float vDeep,vWet,vShow,vOwn;
+ return new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0},
+  // Where finer water takes over: middle and half width.
+  holes:{value:[0,1,2,3].map(()=>new T.Vector3())}},
+  vertexShader:`attribute vec2 flow;attribute float deep,wet,show,own,usual;varying vec2 vFlow,vAt;varying float vDeep,vWet,vShow,vOwn,vUsual;
+   void main(){vUsual=usual;vOwn=own;vShow=show;vFlow=flow;vDeep=deep;vWet=wet;vAt=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`precision highp float;uniform float time;uniform vec3 holes[4];varying vec2 vFlow,vAt;varying float vDeep,vWet,vShow,vOwn,vUsual;
    float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -110,10 +113,11 @@ export function waterMaterial(){
    void main(){
     float shore=vDeep;
     if(shore<=0.)discard;
+    for(int k=0;k<4;k++)if(all(lessThan(abs(vAt-holes[k].xy),vec2(holes[k].z))))discard;
     float speed=length(vFlow);vec2 way=vFlow/max(speed,.001),go=way*min(speed*1.3,.9);
     float a=fract(time*.4),b=fract(time*.4+.5),f=abs(2.*a-1.);
     vec2 pa=vAt-go*a*2.5+3.1*floor(time*.4),pb=vAt-go*b*2.5+5.7*floor(time*.4+.5);
-    float n=mix(strokes(pa),strokes(pb),f),moving=smoothstep(mix(.10,1.,vOwn),mix(.3,1.7,vOwn),speed);
+    float n=mix(strokes(pa),strokes(pb),f),odd=mix(speed,abs(speed-vUsual),vOwn),moving=smoothstep(mix(.10,.8,vOwn),mix(.3,1.6,vOwn),odd);
     // A river running as it always has looks like the map's own. See openWater.
     float u=fract(time*.3),w=fract(time*.3+.5);
     n=mix(n,mix(strokes(vAt-vec2(.1,1.1)*u+3.1*floor(time*.3)),strokes(vAt-vec2(.1,1.1)*w+5.7*floor(time*.3+.5)),abs(2.*u-1.)),vOwn*(1.-moving));
@@ -130,7 +134,7 @@ export function waterMaterial(){
     float bank=1.-smoothstep(.05+wob,.11+wob,shore/max(grade,.02));
     float edge=1.-smoothstep(.50+wob,.62+wob,vWet);
     c=mix(c,vec3(.702,.918,.867),max(bank,edge)*.75);
-    float fast=smoothstep(.9,1.8,speed);c=mix(c,vec3(.86,.96,.94),fast*smoothstep(.42,.6,n)*.8);
+    float fast=smoothstep(.9,1.8,odd);c=mix(c,vec3(.86,.96,.94),fast*smoothstep(.42,.6,n)*.8);
     gl_FragColor=vec4(c,smoothstep(0.,.01,shore)*mix(.66,.95,smoothstep(.01,.13,shore))*vShow);
    }`});
 }

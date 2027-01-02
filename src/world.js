@@ -95,16 +95,19 @@ export function world(canvas){
  // The same wherever a dig has set the map's own water moving.
  const running=new Map();
  function drawWaters(t){
-  const {list}=sites.waters;
-  for(const [b,r] of running)if(!list.includes(b)){scene.remove(r.mesh);r.mesh.geometry.dispose();running.delete(b)}
+  const {list,fars}=sites.waters,all=[...fars,...list];
+  for(const [b,r] of running)if(!all.includes(b)){scene.remove(r.mesh);r.mesh.geometry.dispose();if(b.view.size)r.mesh.material.dispose();running.delete(b)}
   const away=sea.material.uniforms.away.value;let n=0;
-  for(const b of list){
-   const seen=b.water.touched&&n<4&&Math.abs(b.x-cx)<b.half+viewWidth/2&&Math.abs(b.z-cz)<b.half+viewDepth/2+8;
+  for(const b of all){
+   // A wide window is drawn first, with the finer ones cut out of it.
+   const wide=!!b.view.size,w=wide?b.view:b.water,inWide=!wide&&fars.includes(b.far);
+   const seen=w.touched&&(inWide||n<4)&&Math.abs(b.x-cx)<b.half+viewWidth/2&&Math.abs(b.z-cz)<b.half+viewDepth/2+8;
    let r=running.get(b);if(r)r.mesh.visible=seen;if(!seen)continue;
-   if(!r){r={mesh:new T.Mesh(new T.BufferGeometry(),flowing.material),patch:waterPatch()};r.mesh.renderOrder=-.4;r.mesh.frustumCulled=false;scene.add(r.mesh);running.set(b,r)}
-   const geo=r.patch(b.water,null);if(geo)r.mesh.geometry=geo;
-   r.mesh.position.set(b.x,b.water.datum+.01,b.z);flowing.material.uniforms.time.value=t%1000;
-   away[n++].set(b.x-sea.position.x,b.z-sea.position.z,b.half);
+   if(!r){const mat=wide?waterMaterial():flowing.material;r={mesh:new T.Mesh(new T.BufferGeometry(),mat),patch:waterPatch()};r.mesh.renderOrder=wide?-.41:-.4;r.mesh.frustumCulled=false;scene.add(r.mesh);running.set(b,r)}
+   const geo=r.patch(w,null);if(geo)r.mesh.geometry=geo;
+   r.mesh.position.set(b.x,w.datum+.01,b.z);r.mesh.material.uniforms.time.value=flowing.material.uniforms.time.value=t%1000;
+   if(wide){const {value}=r.mesh.material.uniforms.holes,own=list.filter(o=>o.far===b&&o.water.touched);for(let k=0;k<4;k++)own[k]?value[k].set(own[k].x-b.x,own[k].z-b.z,own[k].half):value[k].set(0,0,0)}
+   if(!inWide)away[n++].set(b.x-sea.position.x,b.z-sea.position.z,b.half);
   }
   for(;n<4;n++)away[n].set(0,0,0);
  }
