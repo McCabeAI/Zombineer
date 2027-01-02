@@ -31,6 +31,8 @@ function site(job){
  return {extra,gone:p=>gone.has(p)||!!actors.cut?.(p),clear};
 }
 // Would the pickup be on top of somebody from another crew?
+// Who and what belongs to other crews, for going round.
+const others=()=>actors.crew.flatMap(q=>q.type==='crewPickup'?[{x:q.x,z:q.z,yaw:q.yaw,w:bulk.pickup[0]+.4,d:bulk.pickup[1]+.4}]:q.type==='driver'?[{x:q.x,z:q.z,r:.9}]:[]);
 const truck=bodyOf('pickup');
 const busy=p=>actors.crew.some(q=>{
  const big=q.type==='crewPickup';if(!big&&q.type!=='driver')return false;
@@ -39,7 +41,7 @@ const busy=p=>actors.crew.some(q=>{
 });
 
 export function outingTest({view,camera,invalidate,screen}){
- const hud=el('hud'),out=createOuting({site,busy});
+ const hud=el('hud'),out=createOuting({site,busy,others});
  let following=true,shown='',tries=0,wanted=null,seen=0;
  const say=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s};
  function frame(p,wide=34){

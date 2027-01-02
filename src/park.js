@@ -321,6 +321,17 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
  }
  return {error:why(land,job),choices:spots.length,ms:(globalThis.performance?.now()??0)-began};
 }
+// Only the way out from where a vehicle stands now.
+export function* seekWayOut(land,pose,{type='pickup',home={x:0,z:0}}={}){
+ const b={...body(type),gap:TIGHT};
+ for(const roadless of [false,true]){
+  const gates=gatesOf(land,b,home,roadless);if(!gates.length)continue;
+  const field=spread(land,4,gates,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);yield;
+  const way=yield* route(land,b,field,gates,pose,false,Infinity,12000);
+  if(way&&clean(land,b,way.runs))return way.runs;
+ }
+ return null;
+}
 // The same, all at once. seekParking() can be spread over frames.
 export function findParking(...args){const search=seekParking(...args);for(;;){const {done,value}=search.next();if(done)return value}}
 // Ways to face that look right beside what is already there.

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {surroundings} from '../src/map-solids.js';
-import {findParking,timed,ahead} from '../src/park.js';
+import {findParking,timed,ahead,bodyOf} from '../src/park.js';
 import {createOuting} from '../src/outing.js';
 import {waterline} from '../src/region.js';
 import {vehicleSizes} from '../src/fleet.js';
@@ -103,4 +103,16 @@ test('on a hillside the truck parks close to level and keeps off ground too stee
 
 test('a crew feels its way into thick woods, and out again',()=>{
  const r=inspect({x:-7911.744862794876,z:13610.319148283452});assert(!r.error,r.error);assert.deepEqual(r.faults,[]);
+});
+
+test('a truck drives round somebody who stays in its way, both coming and leaving',()=>{
+ const man={x:1e6,z:0},half=bodyOf('pickup'),off=p=>{const dx=man.x-p.x,dz=man.z-p.z,c=cos(p.yaw),s=sin(p.yaw);return hypot(Math.max(0,abs(dx*c-dz*s)-half.w),Math.max(0,abs(dx*s+dz*c)-half.d))};
+ const trip=createOuting({busy:p=>off(p)<.7,others:()=>[{...man,r:.9}]});let near=9,held=0;
+ const step=()=>{trip.tick(1/30);if(trip.truck)near=Math.min(near,off(trip.truck));held=trip.held?held+1:0;assert(held<1500,'still waiting, '+trip.phase)};
+ const block=leg=>{const p=leg.at(leg.seconds*.45);man.x=p.x;man.z=p.z};
+ trip.send({x:28,z:-44});while(trip.phase!=='coming')step();
+ block(trip.plan.into);while(trip.phase!=='working')step();
+ man.x=1e6;trip.recall();while(trip.phase!=='leaving')step();
+ block(trip.plan.away);while(trip.phase!=='idle')step();
+ assert(near>.3,'passed '+near.toFixed(2)+' m from them');
 });
