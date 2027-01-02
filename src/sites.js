@@ -12,7 +12,7 @@ import {grid,cellsFor} from './earthwork.js';
 import {planShape} from './shape.js';
 import {surroundings} from './map-solids.js';
 import {createSiteWater} from './site-water.js';
-import {land} from './land.js';
+import {land,shore} from './land.js';
 import {actors} from './driver.js';
 import {WALK} from './pace.js';
 import {EDGE} from './tree-crew.js';
@@ -78,6 +78,7 @@ export function createSites(home=ridge){
   const order=[...out.entries()].sort(([a],[b])=>{const ja=floor(a/nx),jb=floor(b/nx);return ja-jb||(ja%2?b%nx-a%nx:a%nx-b%nx)});
   return order.map(([,marks])=>{const b=box(marks);return {x:b.x,z:b.z,marks}});
  }
+ const waysOf=st=>st.marks.length?waysFor(st):null;
  const local=(st,l=st.marks)=>cellsFor(l.map(p=>({x:round((p.x-st.x)/NODE)*NODE,z:round((p.z-st.z)/NODE)*NODE,top:p.top})),NODE);
  // Spots a pile or a pit may not use: things that stand here, deep water, and
  // every other mark of the same drawing.
@@ -86,10 +87,49 @@ export function createSites(home=ridge){
   for(const o of stations)if(o!==st)for(const p of o.marks)marks.add(grid(round((p.x-st.x)/NODE),round((p.z-st.z)/NODE)));
   return (u,v)=>taken(w,st.x+u,st.z+v)||wading(st.x+u,st.z+v)||marks.size>0&&marks.has(grid(round(u/NODE),round(v/NODE)));
  }
+ // Where somebody can get to on foot from the work itself. A spot across the
+ // river or behind a wall is no use to them, however close it is. Null when
+ // there is no way in at all.
+ const ways=new Map();
+ function waysFor(st){
+  const key=st.x+','+st.z+','+st.marks.length;let way=ways.get(key);
+  if(way!==undefined&&way?.version===sites.version)return way;
+  const w=around(st.x,st.z),half=66,n=2*half+1,step=.5,wet=shore(st.x,st.z).d<50,area=new Int16Array(n*n),sizes=[0],edge=[false],votes=[0];
+  const ok=new Int8Array(n*n).fill(-1),free=(i,j)=>{
+   const k=j*n+i;if(ok[k]<0){const x=st.x+(i-half)*step,z=st.z+(j-half)*step,c=w.at(x,z);ok[k]=+(c>=0&&w.berth[c]>=.42&&!(wet&&wading(x,z,changeAt(world(),x,z))))}
+   return ok[k]>0;
+  };
+  // Spread out from every spot beside a mark.
+  for(const m of st.marks){
+   const i0=round((m.x-st.x)/step)+half,j0=round((m.z-st.z)/step)+half;
+   for(let u=-2;u<3;u++)for(let v=-2;v<3;v++){
+    const i=i0+u,j=j0+v;if(i<0||j<0||i>=n||j>=n||!free(i,j))continue;
+    let id=area[j*n+i];
+    if(!id){
+     id=sizes.length;sizes.push(0);edge.push(false);votes.push(0);const open=[j*n+i];area[open[0]]=id;
+     while(open.length){
+      const k=open.pop(),a=k%n,b=(k-a)/n;sizes[id]++;if(!a||!b||a===n-1||b===n-1)edge[id]=true;
+      for(const [c,d] of [[a+1,b],[a-1,b],[a,b+1],[a,b-1]])if(c>=0&&d>=0&&c<n&&d<n&&!area[d*n+c]&&free(c,d)){area[d*n+c]=id;open.push(d*n+c)}
+     }
+    }
+    votes[id]++;
+   }
+  }
+  let best=0;for(let i=1;i<sizes.length;i++)if(edge[i]&&(!best||votes[i]>votes[best]))best=i;
+  const open=(u,v)=>{const i=round(u/step)+half,j=round(v/step)+half;return i<0||j<0||i>=n||j>=n||area[j*n+i]===best};
+  // The spot they can reach that is closest to the one asked for.
+  const nearest=p=>{
+   let q=null,least=Infinity;
+   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k++)if(area[k]===best){const u=(i-half)*step,v=(j-half)*step,d=(u-p.x)**2+(v-p.z)**2;if(d<least){least=d;q={x:u,z:v}}}
+   return q;
+  };
+  way=best?{open,nearest,version:sites.version}:null;ways.set(key,way);if(ways.size>12)ways.delete(ways.keys().next().value);return way;
+ }
  // What a station takes. Worked out again when its turn comes, because the
  // ones before it may have spilled onto it.
  function planAt(st,stations,{bank=null,slopes=[],tools='shovels'}={},soil=null){
-  const shut=shutFor(st,stations);soil??=soilAt(st.x,st.z,shut);
+  const way=waysFor(st);if(!way)return {points:[],kg:0,error:'Nobody can walk in there'};
+  const block=shutFor(st,stations),shut=(u,v)=>block(u,v)||!way.open(u,v);soil??=soilAt(st.x,st.z,shut);
   return planShape(soil,local(st),{bank,tools,slopes,busy:p=>shut(p.x,p.z)});
  }
  // The whole drawing: one plan, or the sum of several.
@@ -108,17 +148,17 @@ export function createSites(home=ridge){
  // --- Doing the work --------------------------------------------------------
  function near(x,z,r=100){return list.filter(s=>abs(s.x-x)<r&&abs(s.z-z)<r)}
  function siteAt(st,stations){
-  const shut=shutFor(st,stations),had=list.find(s=>s.x===st.x&&s.z===st.z);
+  const block=shutFor(st,stations),way=st.marks.length?waysFor(st):null,shut=way?(u,v)=>block(u,v)||!way.open(u,v):block,had=list.find(s=>s.x===st.x&&s.z===st.z);
   if(had){had.soil.shut=shut;return had}
   const water=nearWater(st.x,st.z)?createSiteWater(st):calm;
-  const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,world:world(),water,walls:around(st.x,st.z),shut,gate:()=>gate(st)});
+  const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,world:world(),water,walls:around(st.x,st.z),shut,open:(u,v)=>waysOf(st)?.open(u,v)??true,gate:()=>gate(st)});
   s.managed=home.managed;s.saved=()=>{for(const o of list)if(o!==s&&abs(o.x-s.x)<20.5&&abs(o.z-s.z)<20.5)o.reread();sites.version++};list.push(s);live.unshift({get x(){return s.x},get z(){return s.z},get soil(){return s.soil},site:s});show();
   return s;
  }
  // People come from Camp, along the last stretch of the way.
  function gate(st){
-  const d=camp(st);if(d<NEAR)return {x:EDGE.x-st.x,z:EDGE.z-st.z};
-  return {x:(EDGE.x-st.x)*24/d,z:(EDGE.z-st.z)*24/d};
+  const d=camp(st),k=d<33?1:(d<NEAR?32:24)/d,p={x:(EDGE.x-st.x)*k,z:(EDGE.z-st.z)*k};
+  return waysOf(st)?.nearest(p)??p;
  }
  // Put the ground back the way the map made it.
  function flatten(stations){

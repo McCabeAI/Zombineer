@@ -31,7 +31,7 @@ export function createWorksite(opening=openStorage(),place=null){
  // The creek bed is part of the original map, so the save never holds it.
  const water=home?createRidgeWater():place.water??calm;
  // Nobody works standing in deep water.
- const walls=place?.walls,wall=p=>{if(!walls)return false;const k=walls.at(x+p.x,z+p.z);return k>=0&&walls.berth[k]<.42};
+ const walls=place?.walls,wall=p=>{if(!walls)return false;const k=walls.at(x+p.x,z+p.z);return k>=0&&walls.berth[k]<.42||place.open?.(p.x,p.z)===false};
  const dry=p=>home||!wading(x+p.x,z+p.z,soil.height(p.x,p.z));
  const land=saved=>{if(!home)return Object.assign(createSoil(saved,{inner:0,lie:nature.lie,beyond:(u,v)=>changeAt(world,x+u,z+v)}),{shut:place.shut??null});const soil=createSoil(saved);bed.forEach((d,n)=>{soil.layers.cut[n]+=d});return soil};
  // Loose wrecks lying here. See wrecks.js.
