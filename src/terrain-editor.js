@@ -10,6 +10,7 @@ import {planShape,smooth} from './shape.js';
 import {place} from './ramp.js';
 import {dozerEffects} from './dozer-effects.js';
 import {bankTarget} from './bank.js';
+import {armClear} from './solids.js';
 import {drawPlan} from './terrain-overlay.js';
 
 const el=id=>document.getElementById('earth-'+id);
@@ -29,7 +30,7 @@ const duration=m=>m<60?Math.ceil(m)+' min':(m/60).toFixed(1)+' h';
 export function terrainEditor({view,camera,screen,invalidate}){
  const hud=document.getElementById('terrain-hud'),leave=document.getElementById('leave-drive');
  const kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
- let site,phase,cells,edges,bank,stroke,handle,plan,job,mode,notice,dirty,asking=false,trial=null,following=false;
+ let site,phase,cells,edges,bank,stroke,handle,plan,job,mode,notice,dirty,asking=false,trial=null,following=false,blocked=false;
  // Each tool remembers its own height. Every mark carries the height it was
  // drawn at, so one job can hold any mix of them.
  const size={raise:3,lower:3};
@@ -94,6 +95,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
     'Use two fingers to pan.';
    if(plan.haul&&crew)info='Tools: dump truck ('+plan.haul.trips+(plan.haul.trips===1?' load':' loads')+'), '+names.join(', ')+'  ·  '+crew.workers+' people';
    if(plan.error&&plan.to)info='Drag the red marker to another spot.';
+   if(blocked&&crew)info='A wreck is in the excavator’s way. '+info;
    if(mode==='erase'&&cells.size&&!notice)info='Drag over the marks to erase them.';
    const row=mode==='raise'?levels:depths;
    choices.forEach((b,i)=>{
@@ -143,7 +145,11 @@ export function terrainEditor({view,camera,screen,invalidate}){
    else plan={points:[],kg:0,error:''};
    return update();
   }
-  plan=planShape(site.soil,cells,{bank,tools:kit.value,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p)||ridgeDozer.wrecks.overlaps(p),truck,slopes,yard:ridge.rig?.yard});
+  const wrecks=ridgeDozer.wrecks.wrecks.solids,past=p=>armClear(p,wrecks),shape=(tools,busy)=>planShape(site.soil,cells,{bank,tools,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p)||ridgeDozer.wrecks.overlaps(p)||busy&&!past(p),truck,slopes,yard:ridge.rig?.yard});
+  plan=shape(kit.value,wrecks.length>0&&kit.value==='all');
+  // Where a wreck keeps the excavator's arm out, people with shovels still fit.
+  const shut=p=>p.crew&&!['Shovels','Hands'].includes(p.crew.name)&&[...p.points,...p.cuts??[],...p.to&&!p.haul?[p.to]:[]].some(q=>!past(q));
+  blocked=wrecks.length>0&&shut(plan);if(blocked)plan=shape('shovels');
   // Nobody digs under a parked machine or buries it.
   const covered=by=>[...plan.points,...plan.cuts??[]].some(p=>by.overlaps(p))||!plan.even&&!plan.source?.pits.length&&plan.to&&by.overlaps(plan.to,plan.radius*.8);
   const why=plan.error?'':covered(ridgeDozer)?'The bulldozer is in the way. Move it first.':covered(ridgeDozer.wrecks)?'A wreck is in the way.':'';
