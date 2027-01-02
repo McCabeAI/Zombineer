@@ -65,8 +65,12 @@ function rockBank(k,l,v){
  for(let i=0;i<15;i++){
   const x=11*cos(i*1.32)*(.5+r()*.7),z=10*sin(i*1.32);
   const size=2+r()*3;
-  k.group(x,0,z,0,i,0,()=>k.cyl(0,size*.68,0,size*1.2,size*1.4,
-    ['#948874','#aea387','#857c76'][i%3],6,0,i,.14,.54*size));
+  const stone=['#948874','#aea387','#857c76'][i%3];
+  k.group(x,0,z,0,i,0,()=>{
+   k.cyl(0,size*.68,0,size*1.2,size*1.4,stone,6,0,i,.14,.54*size);
+   // A foot under each rock, down into the water.
+   k.cyl(0,-.6,0,size*1.2,1.6,stone,6,0,i);
+  });
  }
  k.group(0,0,0,0,v,0,()=>gravel(k,l,v,undefined,8.5));
 }
@@ -96,12 +100,13 @@ function crestRamp(k,l,v){
 }
 function sluice(k,l,v){
  const spill=v>0&&v<=3,flow=v===2||v===3;
- k.box(0,7,0,16.05,14,7,v%2?stone:'#c9bda7');
- k.box(0,3.05,4.5,16,6.1,3,concrete);
+ k.box(0,5.75,0,16.05,16.5,7,v%2?stone:'#c9bda7');
+ k.box(0,1.8,4.5,16,8.6,3,concrete);
  k.box(0,14.64,0,16,2.2,7.28,cap);
  for(const s of [-1,1]){
   k.box(s*7.52,7.45,6.25,.94,14.9,8.3,concrete,0,-.28);
   k.box(s*7.52,8.28,8.78,1.02,16.6,.85,cap,0,-.52);
+  k.box(s*7.52,-1,7,.94,2.4,8,concrete);
  }
  if(spill){
   k.box(0,9,3.74,13.1,8.2,.94,dark);
@@ -110,13 +115,13 @@ function sluice(k,l,v){
   k.box(0,13.45,4.88,13,.56,.65,ochre);
   if(flow){
    const a=v===2?10.35:9.96;
-   k.quad([-5.86,a,4.35],[-5.86,.1,18.3],[5.86,.1,18.3],[5.86,a,4.35],'#51bdd2');
+   k.quad([-5.86,a,4.35],[-5.86,-.46,18.3],[5.86,-.46,18.3],[5.86,a,4.35],'#51bdd2');
    const r=rng(752+v);
    for(let i=0;i<24;i++){
     const x=-5.6+r()*11.2;
-    k.rod([x,a+.1,4.4],[x,.08,18.3],.05+r()*.22,i%3?'#a4efe9':foam,5);
-    k.ball(x,.43+r()*.66,18.2+r()*3,1.28,.63+r()*.61,1.56,foam,7);
-    if(i%3===0)k.ball(x+.15,.27,23+r()*4,.45,.37,.75,'#a6ebdf',7);
+    k.rod([x,a+.1,4.4],[x,-.46,18.3],.05+r()*.22,i%3?'#a4efe9':foam,5);
+    k.ball(x,-.14+r()*.66,18.2+r()*3,1.28,.63+r()*.61,1.56,foam,7);
+    if(i%3===0)k.ball(x+.15,-.36,23+r()*4,.45,.37,.75,'#a6ebdf',7);
    }
   }
   for(const q of [-1,1]){
@@ -146,10 +151,10 @@ function penstock(k,l,v){
    k.ball(2.94*cos(f),y+2.8*sin(f),z+.98*sin(f),.18,.17,.18,cream,5);
   }
  }
- k.box(0,1.5,6,6.45,3,3.65,concrete);
+ k.box(0,.25,6,6.45,5.5,3.65,concrete);
 }
 function valveHouse(k,l){
- k.box(0,9,5.4,11,18,5.5,stone);
+ k.box(0,7.75,5.4,11,20.5,5.5,stone);
  k.box(0,13.4,8.2,8.4,5.6,.24,steel);
  for(let n=-2;n<=2;n++)k.box(n*1.69,13.4,8.43,.18,5.66,.27,cream);
  k.box(0,18.65,5,12.7,1.54,7.67,rust,.46);
@@ -157,7 +162,7 @@ function valveHouse(k,l){
 }
 function turbineHall(k,l){
  // Apron extends out over the tailrace. One empty span exposes the trusswork.
- k.box(0,1,0,41,2,23,concrete);
+ k.box(0,-.25,0,41,4.5,23,concrete);
  k.box(0,5.5,0,38,9.65,20,'#b15939');
  k.box(0,2.21,0,39,.68,21,cap);
  k.box(0,10,0,39,.64,21,cream);

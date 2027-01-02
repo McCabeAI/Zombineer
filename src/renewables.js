@@ -101,7 +101,7 @@ function runner(k,l){
  });
 }
 function generator(k,l){
- k.box(22,.36,0,18,.76,18,stone);
+ k.box(22,-.38,0,18,2.24,18,stone);
  k.box(22,.83,0,17.8,.23,17.8,enamel);
  k.box(23,4.21,-.44,14,6.64,13.8,enamel,l<2?.51:0);
  k.box(23,1.67,-.44,14.22,1.54,14,shade);
@@ -139,7 +139,7 @@ function generator(k,l){
 function streamFrame(k,l){
  generator(k,l);
  for(const x of [-14.75,-10.5,0,10.5]){
-  k.box(x,.94,0,x<-12?4.5:1.43,1.95,15,stone);
+  k.box(x,-.05,0,x<-12?4.5:1.43,3.93,15,stone);
   k.box(x,1.8,0,x<-12?4.8:1.6,.42,15.67,enamel);
   k.box(x,2.69,0,1.58,1.73,3.34,shade);
   k.cyl(x,2.98,0,1.17,1.73,teal,10,0,0,PI/2);
@@ -154,9 +154,9 @@ function streamFrame(k,l){
  // Small eddies leave the open races downstream.
  for(const s of [-1,1])for(let j=0;j<10;j++){
   const x=s*(1.45+.84*j),z=3.1+sin(j*7.1);
-  k.ball(x,.02,z,.7,.14+.12*cos(j),1.1,'#a4e8d8',6);
-  if(l<2)k.ball(x+.13,.06,z+.56,.49,.24+.14*sin(j),.68,'#e1fff5',6);
-  k.box(x,.038,z+2.36,.24,.048,2.15+sin(j),'#9cebdd',0,0,.06*s);
+  k.ball(x,-.48,z,.7,.14+.12*cos(j),1.1,'#a4e8d8',6);
+  if(l<2)k.ball(x+.13,-.44,z+.56,.49,.24+.14*sin(j),.68,'#e1fff5',6);
+  k.box(x,-.46,z+2.36,.24,.048,2.15+sin(j),'#9cebdd',0,0,.06*s);
  }
 }
 function streamRotor(k,l){
