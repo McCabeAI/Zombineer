@@ -123,7 +123,7 @@ export function createWorksite(opening=openStorage(),place=null){
   path(a,b){
    const solid=walls&&((u,v)=>wall({x:u,z:v})||!dry({x:u,z:v})),by=(k,r)=>[...give(overhead(movers().filter(s=>s.of!==a)),k),...scenery(site).map(s=>s.r?{...s,r:s.r+r}:s)];
    // With room to spare, or failing that the way a squeeze allows.
-   return walkPath(a,b,by(.17,.15),solid)??(walls?walkPath(a,b,by(.13,-.02),solid,{cell:.2,pad:0}):null);
+   return walkPath(a,b,by(.17,.15),solid)??(walls?walkPath(a,b,by(.155,-.02),solid,{cell:.2,pad:0}):null);
   }};
  const yard=createRidgePickup({space,soil:()=>soil,site:()=>site,haul:()=>truck,height:natural,...!home&&{gate:()=>place.gate?.()??{x:13,z:13},camp:{x:0,z:0},closed:place.closed}});
  // rig is the bulldozer, set by ridge-dozer.js. watched is set by main.js.
@@ -169,9 +169,11 @@ export function createWorksite(opening=openStorage(),place=null){
   board(){if(hand&&!hand.away)hand.inside=true;paint()},
   get empty(){return (!hand||hand.away)&&!gang?.people.length&&!yard.people.length&&!yard.phase},
   // Somebody next door has dug on ground that is ours too.
-  reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch()},
+  reread(){const saved=world.readGround(x0,z0,size),{cut,fill}=soil.layers;if(saved){cut.set(saved.cut);fill.set(saved.fill)}else{cut.fill(0);fill.fill(0)}soil.touch();written=soil.revision},
   // Save ground a machine has changed, unless a load is in the air.
-  keep(){if(!ridge.job||ridge.job.done)save()},
+  // Not when nothing has moved here: a dig next door may hold dirt it hasn't
+  // written down yet, and would be set back to the last save.
+  keep(){if((!ridge.job||ridge.job.done)&&(soil.revision!==written||world.get(key)))save()},
   settled:()=>world.flush()};
 
  ridge.ready=opening.then(async storage=>{
@@ -245,9 +247,9 @@ export function createWorksite(opening=openStorage(),place=null){
   const left=heap.kg+(leaving?.load??0)+(job?.done&&truck?truck.load:0);
   if(home&&(left!==HEAP_KG||world.get(heapKey)))world.set(heapKey,{kg:left});
   if(job&&home)world.set(armKey,{yaw:arm.yaw,radius:arm.radius,height:arm.height,curl:arm.curl});
-  record(job,plan);ridge.saved?.();
+  record(job,plan);written=soil.revision;ridge.saved?.();
  }
- let step;
+ let step,written=-1;
  function record(job,plan){
   if(!job||job.done){world.remove(key);return}
   const {points,to,kg,depth,radius,graded,crew,ft}=plan;

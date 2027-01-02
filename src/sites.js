@@ -228,7 +228,7 @@ export function createSites(home=ridge){
   const water=waters.body(stations.length?stations:[st],st)?.view??calm;
   const s=createWorksite(Promise.resolve(world().failed?null:true),{x:st.x,z:st.z,rig:!!st.rig,world:world(),water,wet:waters.wet,walls:around(st.x,st.z,34,!!st.rig),shut,open:(u,v)=>waysOf(st)?.open(u,v)??true,gate:()=>gate(st),closed:()=>spoken(st)});
   if(st.rig&&digger.at&&digger.at.x===st.x&&digger.at.z===st.z)s.away=false;
-  s.managed=home.managed;s.saved=()=>{for(const o of list)if(o!==s&&abs(o.x-s.x)<20.5&&abs(o.z-s.z)<20.5)o.reread();sites.version++};list.push(s);live.unshift({get x(){return s.x},get z(){return s.z},get soil(){return s.soil},site:s});show();
+  s.managed=home.managed;s.saved=()=>{for(const o of list)if(o!==s&&abs(o.x-s.x)<20.5&&abs(o.z-s.z)<20.5)o.reread();sites.version++};list.push(s);s.loaded=false;s.ready.then(()=>{s.loaded=true;sites.version++;show()});live.unshift({get x(){return s.x},get z(){return s.z},get soil(){return s.soil},site:s});show();
   return s;
  }
  // Ground the pickup leaves free: the other spots of the drawing, their heaps,
@@ -343,7 +343,7 @@ export function createSites(home=ridge){
  sites.version=0;sites.load=load;
  const visit=p=>{if(awake)waters.visit(p).then(found=>{if(found)sites.version++})};
  sites.visit=visit;
- function show(){actors.digs=list.map(s=>s.site);if(crawl)actors.digs.push(crawl.site)}
+ function show(){actors.digs=list.filter(s=>s.loaded).map(s=>s.site);if(crawl)actors.digs.push(crawl.site)}
  function tick(dt,budget,view){
   // It comes home when somebody wants it there, and when it is not needed out.
   if(digger.at&&!now&&!project&&!due&&home.job&&!home.job.done&&needs(home.plan)){due=digger.seconds(home);depart()}
