@@ -5,6 +5,8 @@
 - **Levels:** the sea is zero. The river falls from 96 m in the north to the sea, level through each lake (`waterLevel`).
 - **Hills** are worn flat along roads. Towns, yards and buildings stand on level pads.
 - **Changed ground:** `lay.js` adds the cut and fill from the world save, or from a worksite that is open. Use `lay(world, x, z)` for the ground as it is now, `changeAt` for the difference alone and `footing` for where a foot or wheel rests, which on a bridge is the deck.
+- **Decks:** `decks.js` gives the height of the road on a bridge or the dam. Whatever drives or walks there stands on that.
+- **Steep roads:** the pass at (-31200, -15800) is cut and banked so it climbs 8% at most (`notch` in `land.js`).
 - **Worksites** keep dirt as a difference from the natural height, so the digging code is the same on a slope and on the flat. `groundAt(x, z)` gives the lie of the land round a site.
 
 ## Worksites anywhere

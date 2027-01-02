@@ -8,7 +8,7 @@
 //  3. Level pads, so every town, yard and building stands on even ground.
 //  4. Beds and banks for the river, the lakes and the sea.
 import {climate,noise,mountains} from './relief.js';
-import {channel,bank,coast,lakes,waterline,eachLink,groundRoads,settlements,sites,nearCamp} from './region.js';
+import {channel,bank,coast,lakes,waterline,eachLink,groundRoads,settlements,sites,nearCamp,tracks} from './region.js';
 import {plots,byways,wheelRuts} from './landmarks.js';
 import {scenery} from './scenery.js';
 import {vehicleShadows} from './fleet.js';
@@ -179,6 +179,46 @@ function levelled(x,z){
  return most===1?sum/total:total?mix(open(x,z),sum/total,most):open(x,z);
 }
 
+// Where the country is too steep for a road, the road is cut into the hill on
+// the way up and banked out from it on the way down, so that it never climbs
+// faster than GRADE. Only this one, over the mountains west of Northpine.
+const GRADE=.078,NOTCH=20,notches=new Map();
+for(const path of [tracks[25]]){
+ const line=[];let run=0;
+ for(let j=1;j<path.length;j++){
+  const [x,z]=path[j-1],[u,v]=path[j],l=hypot(u-x,v-z),n=max(1,ceil(l/NOTCH));
+  for(let k=0;k<n;k++){const a=mix(x,u,k/n),b=mix(z,v,k/n);line.push({x:a,z:b,s:run+l*k/n,h:levelled(a,b)})}
+  run+=l;
+ }
+ // Halfway between the highest and the lowest road that is gentle enough.
+ const bound=(pick,way)=>{
+  const o=line.map(p=>p.h),n=o.length,step=k=>way*GRADE*(line[k].s-line[k-1].s);
+  for(let k=1;k<n;k++)o[k]=pick(o[k],o[k-1]+step(k));
+  for(let k=n-2;k>=0;k--)o[k]=pick(o[k],o[k+1]+step(k+1));
+  return o;
+ };
+ const low=bound(min,1),high=bound(max,-1);
+ line.forEach((p,k)=>{p.by=(low[k]+high[k])/2-p.h});
+ line.forEach((p,k)=>{
+  // Its slopes run out further the deeper it goes.
+  if(!line.slice(max(0,k-5),k+6).some(q=>abs(q.by)>.05))return;
+  p.wide=max(55,3.4*abs(p.by));
+  for(let i=cellOf(p.x-p.wide-8);i<=cellOf(p.x+p.wide+8);i++)for(let j=cellOf(p.z-p.wide-8);j<=cellOf(p.z+p.wide+8);j++){
+   const id=idOf(i,j);let l=notches.get(id);if(!l)notches.set(id,l=[]);l.push(p);
+  }
+ });
+}
+function notch(x,z){
+ const list=notches.get(idOf(cellOf(x),cellOf(z)));if(!list)return 0;
+ let sum=0,total=0,rest=1;
+ for(const p of list){
+  const r=hypot(x-p.x,z-p.z),d=max(0,r-8)/p.wide;if(d>=1)continue;
+  // Shared out among the nearest few, so the road has no steps along it.
+  const k=1-d*d*(3-2*d),w=k*Math.exp(-r*r/900);sum+=w*p.by;total+=w;rest*=1-k;
+ }
+ return total?sum/total*(1-rest):0;
+}
+
 // Signed distance to the nearest water's edge in true metres, and how deep
 // that water gets. Negative is wet.
 const edge={d:0,deep:0};
@@ -206,7 +246,7 @@ export const shore=(x,z)=>{const {d,deep}=shoreline(x,z);return {d,deep}};
 export function land(x,z){
  const {d,deep}=shoreline(x,z),level=waterLevel(x,z);
  if(d<=0)return level-.04-deep*bedShape(-d/(deep*2.6));
- let h=levelled(x,z);
+ let h=levelled(x,z)+notch(x,z);
  // A low bank meets the water, steeper where the land behind is high.
  if(d<70){
   const top=level+.06+.5*ease(0,1.6,d)+d*.012;

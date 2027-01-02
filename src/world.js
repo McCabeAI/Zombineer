@@ -23,6 +23,7 @@ import {openWater} from './ground-mesh.js';
 import {dugGround} from './dug-render.js';
 import {sites} from './sites.js';
 import {changeAt} from './lay.js';
+import {standingOn} from './decks.js';
 
 const models={...drawn,driver,...diggerModels,...crewModels,...ridgeWaterModels,...turbineParts};
 const axes={
@@ -297,7 +298,7 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
-     const base=on!==undefined?on:bare?land(x,z):footing(x,z)+(dug.any?changeAt(sites.home.world,x,z):0);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
+     const base=on!==undefined?on:bare?land(x,z):standingOn(x,z)+(dug.any?changeAt(sites.home.world,x,z):0);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
      const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
      const size=grounded||bed?1:1/(1+.09*lift);

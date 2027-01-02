@@ -43,11 +43,14 @@ function lakeSpan(k,l,v){
  // Each span rests on a pier that goes down into the lake.
  k.box(0,-.22,0,1.3,.44,7.3,'#d2bea0');
  for(const z of [-2.5,2.5])k.cyl(0,-2.6,z,.55,4.5,'#ad967b',l?6:10);
- k.box(0,.064,0,8,.15,7.1,'#5a6366');
- for(const i of [-2,2])k.box(i,.149,0,1.82,.02,.14,cream);
+ // At either end of the bridge the deck comes down to meet the road.
+ const out=v===1?-1:v===2?1:0;
+ k.box(-out*1.3,.064,0,out?5.4:8,.15,7.1,'#5a6366');
+ if(out)k.beam([out*1.4,.064,0],[out*4,-.065,0],.15,7.1,'#5a6366');
+ for(const i of [-2,2])if(i!==2*out)k.box(i,.149,0,1.82,.02,.14,cream);
  for(const side of [-1,1]){
   const z=3.28*side;
-  k.box(0,.3,z,8,.42,.48,'#d2bea0');
+  k.box(0,out?.24:.3,z,8,out?.54:.42,.48,'#d2bea0');
   k.box(0,1.24,z,8,.2,.27,orange);
   k.box(0,.7,z,8,.09,.18,dark);
   for(let i=-3;i<4;i+=2)k.box(i,.8,z,.16,1,.2,dark);

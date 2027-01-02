@@ -97,6 +97,12 @@ function crestRamp(k,l,v){
   if(s*q>0)k.tri(a,b,c,stone);else k.tri(c,b,a,stone);
  }
  crestRoad(k,0,7.79,Math.hypot(16.4,56),angle,l);
+ // The asphalt runs on to the road below, and a post ends each parapet.
+ k.beam([q*27.2,.23,0],[q*29.2,-.04,0],.1,5.85,'#565c5d');
+ for(const s of [-1,1]){
+  k.box(q*28,.85,3.34*s,.95,1.7,.72,stone);
+  k.box(q*28,1.78,3.34*s,1.12,.2,.88,ochre);
+ }
 }
 function sluice(k,l,v){
  const spill=v>0&&v<=3,flow=v===2||v===3;
