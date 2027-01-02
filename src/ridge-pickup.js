@@ -93,7 +93,7 @@ export function createRidgePickup({space,soil,site,haul=()=>null,gate:way=()=>at
   // Everything of ours that is solid. Somebody climbing in or out leans on it.
   get solids(){const p=pose();return [...p?body(p):[],...people.filter(q=>q.phase!=='in'&&!q.busy&&!(q.seat!==undefined&&q.phase!=='to'&&q.hand.person.lift>.3)).flatMap(q=>person(q.hand.person)),
    // Where somebody getting in or out stands, kept free until they are done.
-   ...p?people.filter(q=>q.phase==='up'||q.phase==='down').flatMap(q=>steps(p,q.seat,entry(p,q.seat)).flatMap(a=>person({...q.hand.person,...a,lift:0},q.hand.person))):[]]},
+   ...p?people.filter(q=>q.phase==='up'||q.phase==='down').flatMap(q=>steps(p,q.seat,q.phase==='up'&&q.from||entry(p,q.seat)).flatMap(a=>person({...q.hand.person,...a,lift:0},q.hand.person))):[]]},
   get people(){return people.map(p=>p.hand.person)},
   // How many have got to the heap, and whether somebody has the dump truck.
   get loading(){return people.filter(p=>p.post>0&&p.there).length},get shovelling(){return people.filter(p=>p.busy).map(p=>p.post-1)},get driver(){return people.some(p=>p.phase==='in')},get idle(){return people.some(p=>p.phase==='here'||p.phase==='in')},

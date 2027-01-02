@@ -93,8 +93,14 @@ export function createWorksite(opening=openStorage(),place=null){
   free(now,next){
    // Give way to somebody about to come by, but never dither in their path.
    const soon=next[0].who&&!home&&actors.folk?folk(actors.folk.soon):[];
-   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site,62,me)]:all,.15),d=clash(next,others)?.depth??0;
-   if(me.who&&wall(me)&&!wall(now[0]))return false;
+   const of=next[0].of,all=movers().filter(s=>s.of!==of),me=next[0],others=give(me.who?[...soon.length&&!clash(now,soon)?soon:[],...overhead(all),...scenery(site,62,me)]:all,.15);
+   if(me.who){
+    if(wall(me)&&!wall(now[0]))return false;
+    // Thing by thing. Close to one of them is no leave to walk into another.
+    for(const o of others){const d=depth(me,o);if(d>.02&&d>depth(now[0],o)+1e-9)return false}
+    return true;
+   }
+   const d=clash(next,others)?.depth??0;
    return d<=.02||d<=(clash(now,others)?.depth??0)+1e-9;
   },
   near:(p,r,of)=>movers().some(s=>s.of!==of&&s.of!=='heap'&&s.of!=='excavator'&&depth({x:p.x,z:p.z,r,lo:0,hi:2},s)>0),
