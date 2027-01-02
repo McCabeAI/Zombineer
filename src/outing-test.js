@@ -93,7 +93,7 @@ export function outingTest({view,camera,invalidate,screen}){
  function tap(u,v){const {cam,w,h}=view();if(cam.zoom<.4)return false;send(worldAt(cam,u,v,w,h));return true}
  function covered(p){
   const land=out.plan?.land;if(!p||!land)return false;
-  let n=0;for(let d=1;d<12;d+=.5){const k=land.at(p.x,p.z+d);if(k>=0&&(land.wall[k]||land.shade[k]))n++}
+  let n=0;for(let d=1;d<18;d+=.5){const k=land.at(p.x,p.z+d);if(k>=0&&(land.wall[k]||d<10&&land.shade[k]))n++}
   return n>5;
  }
  function draw(g,dims,ring,pin){
