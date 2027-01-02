@@ -104,7 +104,10 @@ export function roadsNear(x,z,reach){
 // the ground itself is too rough or too wet.
 export const CELL=.25;
 const VERGE=3;
-export function surroundings({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground}={}){
+// Measuring a town for the first time takes a moment, so it can be spread over
+// frames: step through survey(), or call surroundings() to have it at once.
+export function surroundings(...args){const work=survey(...args);for(;;){const {done,value}=work.next();if(done)return value}}
+export function* survey({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>false,ground}={}){
  const n=2*ceil(reach/CELL)+1,west=x-(n-1)/2*CELL,north=z-(n-1)/2*CELL;
  const wall=new Uint8Array(n*n),bar=new Uint8Array(n*n),shade=new Uint8Array(n*n);
  const col=v=>round((v-west)/CELL),row=v=>round((v-north)/CELL);
@@ -131,9 +134,11 @@ export function surroundings({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>f
  };
  const i0=floor((x-reach)/TILE),i1=floor((x+reach)/TILE),j0=floor((z-reach)/TILE),j1=floor((z+reach)/TILE);
  for(let i=i0-SPREAD;i<=i1+SPREAD;i++)for(let j=j0-SPREAD;j<=j1+SPREAD;j++){
-  for(const p of still(i,j))if(!gone(p))model(p);
+  for(const p of still(i,j))if(!gone(p)){const fresh=shapes.size;model(p);if(shapes.size>fresh)yield}
   if(i>=i0-1&&i<=i1+1&&j>=j0-1&&j<=j1+1)for(const p of regionChunk(i,j))if(!SOFT.has(p.type)&&!gone(p))model(p);
+  yield;
  }
+ yield;
  const cars=[];
  for(const p of new Set([...fleet.vehicles,...moved.keys()])){
   if(gone(p))continue;
@@ -143,6 +148,7 @@ export function surroundings({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>f
  for(const s of extra)s.r?disc(s,s.r,1):slab(s,s.w,s.d);
  // Roads, as seconds a metre, and how near the middle of one a cell is.
  const roads=roadsNear(x,z,reach*1.5),pace=new Float32Array(n*n),middle=new Float32Array(n*n).fill(9),lie=new Float32Array(n*n).fill(9),off=new Float32Array(n*n).fill(9);
+ yield;
  for(const l of roads){
   const dx=l.u-l.x,dz=l.v-l.z,long=dx*dx+dz*dz||1;
   const r=l.r+VERGE,yaw=Math.atan2(dx,dz),a=max(0,col(min(l.x,l.u)-r)),b=min(n-1,col(max(l.x,l.u)+r)),c=max(0,row(min(l.z,l.v)-r)),d=min(n-1,row(max(l.z,l.v)+r));
@@ -155,13 +161,14 @@ export function surroundings({x,z},reach=64,{moved=new Map(),extra=[],gone=()=>f
    pace[k]=max(pace[k],l.speed);middle[k]=min(middle[k],gap/l.r);
   }
  }
+ yield;
  // Water, except where a road crosses it. The shore is smooth, so look every metre.
  for(let j=0;j<n;j+=4)for(let i=0;i<n;i+=4){
   const wet=waterline(west+i*CELL,north+j*CELL)<1,rough=ground?.(west+i*CELL,north+j*CELL);
   if(wet||rough)for(let b=-2;b<2;b++)for(let a=-2;a<2;a++){const u=i+a,v=j+b,k=v*n+u;if(u>=0&&v>=0&&u<n&&v<n&&(rough||!pace[k])){bar[k]=1;if(wet)wall[k]=1}}
  }
- // The edge of the square is unknown ground.
- return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room:distance(bar,n),berth:distance(wall,n),
+ yield;const room=distance(bar,n);yield;const berth=distance(wall,n);
+ return {x,z,n,west,north,reach,wall,bar,shade,pace,middle,lie,roads,cars,room,berth,
   at:(u,v)=>{const i=col(u),j=row(v);return i<0||j<0||i>=n||j>=n?-1:j*n+i},point:k=>({x:west+k%n*CELL,z:north+floor(k/n)*CELL})};
 }
 

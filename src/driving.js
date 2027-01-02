@@ -11,6 +11,7 @@ import {actors} from './driver.js';
 import {ridge} from './worksite.js';
 import {ridgeDozer} from './ridge-dozer.js';
 import {ridgeDrive} from './ridge-drive.js';
+import {outingTest} from './outing-test.js';
 import {driveBounds,planTrip} from './drive-route.js';
 import {journey,speedSteps} from './drive-motion.js';
 import {vehicleNames} from './vehicle-speeds.js';
@@ -73,7 +74,7 @@ export function drivingTest(view,camera,invalidate){
   return button;
  }
  const common={view,camera,invalidate,target,place,screen,survivorBox,carBox};
- const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common),haul=ridgeDrive(common);
+ const port=dozerTest(common),mine=digTest(common),editor=terrainEditor(common),haul=ridgeDrive(common),errand=outingTest(common);
  let trial;
  const survivor=target('Select survivor on map',selectSurvivor);
  const handles=cars.filter(canRun).map(car=>[car,target('Board '+labels[car.type].toLowerCase(),()=>{
@@ -193,6 +194,7 @@ export function drivingTest(view,camera,invalidate){
  };
  el('ridge-dig').onclick=()=>swap(editor,'Terrain editor');
  el('test-dig').onclick=()=>enter(mine,'Iron Ridge excavator test','Excavation site');
+ el('test-crew').onclick=()=>enter(errand,'Send a crew','Whole map');
  el('leave-drive').onclick=()=>{
   trial?.clear();trial=null;actors.dig=ridge.site;
   survivor.hidden=true;

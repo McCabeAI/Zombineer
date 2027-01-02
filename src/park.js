@@ -24,7 +24,7 @@ function body(type){
  const [w,d]=vehicleSizes[type],n=ceil(d/w*1.6),half=w/2,step=d/n;
  return {w:half,d:d/2,r:hypot(half,step/2),spots:Array.from({length:n},(_,i)=>-d/2+step*(i+.5))};
 }
-const fits=(land,b,p,gap=GAP)=>{
+const fits=(land,b,p,gap=b.gap??GAP)=>{
  const s=sin(p.yaw),c=cos(p.yaw);
  for(const f of b.spots){const k=land.at(p.x+f*s,p.z+f*c);if(k<0||land.room[k]<b.r+gap+.05)return false}
  return true;
@@ -92,7 +92,7 @@ const rate=(land,k)=>(land.pace[k]?1/land.pace[k]:1/ROUGH)*(1+.5*max(0,2.4-land.
 // the same search, run outwards from the exact place to park. A truck can follow
 // any track the other way round, so arriving is leaving with time reversed.
 const HEADINGS=32,FACING=Array.from({length:24},(_,i)=>i*TAU/24-PI);
-function route(land,b,field,gates,start,arriving,limit=Infinity,most=3000){
+function* route(land,b,field,gates,start,arriving,limit=Infinity,most=3000,spent={n:0}){
  const nodes=[],heap=[],seen=new Map(),sign=arriving?-1:1;
  const key=(p,g)=>(round(p.x-land.west)*400+round(p.z-land.north))*80+((round(p.yaw/TAU*HEADINGS)%HEADINGS+HEADINGS)%HEADINGS)*2+(g>0?1:0);
  const guess=p=>{const t=field.at(p),way=field.slope(p);return t===Infinity?Infinity:t+(way===null?0:3*(1-cos(p.yaw-way-(arriving?PI:0))))};
@@ -122,7 +122,7 @@ function route(land,b,field,gates,start,arriving,limit=Infinity,most=3000){
  push({p:start,g:0,gear:0,turn:0,line:[start],from:null});
  let n,end=null,count=0;
  while(heap.length&&count<most){
-  n=pop();
+  n=pop();if(count%120===119)yield;
   if(end&&n.f>=end.total||n.f>limit)break;
   const id=key(n.p,n.gear);if(seen.has(id)&&seen.get(id)<=n.g)continue;seen.set(id,n.g);count++;
   if(count%4===1||field.at(n.p)<6){
@@ -144,6 +144,7 @@ function route(land,b,field,gates,start,arriving,limit=Infinity,most=3000){
    push({p,g,gear,turn,line,back,from:n});
   }
  }
+ spent.n+=count;
  if(!end)return null;
  // Put the pieces together in the order they are driven.
  const runs=[];let node=end.node;
@@ -205,21 +206,26 @@ function gatesOf(land,b,home,roadless){
 const why=(land,job)=>{const k=land.at(job.x,job.z);return land.wall[k]&&land.berth[land.at(job.x,job.z)]===0&&!land.pace[k]?'blocked':'cut off'};
 // loads is how many times somebody walks between the tailgate and the work
 // with something heavy. work is {x,z,r}, with r the room the work itself needs.
-export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0,z:0},within=45,tries=24,clear=()=>true}={}){
- const b=body(type),job={r:2,...work},began=globalThis.performance?.now()??0;
+export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0,z:0},within=45,tries=24,clear=()=>true,start=null}={}){
+ const b={...body(type),gap:GAP},job={r:2,...work},began=globalThis.performance?.now()??0;
  // Everyone's walk from the work.
  const ring=[];for(let u=-job.r-1;u<=job.r+1;u+=.5)for(let v=-job.r-1;v<=job.r+1;v+=.5)if(hypot(u,v)<=job.r+1)ring.push({x:job.x+u,z:job.z+v});
  const feet=spread(land,2,ring,k=>land.berth[k]>=PERSON-.06?1/WALK:Infinity);
- const spots=[];
- for(const roadless of [false,true]){
+ const spots=[];yield;
+ // By road if there is one, then across country, then squeezing through.
+ for(const [roadless,gap] of [[false,GAP],[true,GAP],[false,.02]]){
+  b.gap=gap;
   const gates=gatesOf(land,b,home,roadless);if(!gates.length)continue;
-  const wheels=spread(land,4,gates,k=>land.room[k]>=b.w+GAP?rate(land,k):Infinity);
-  spots.length=0;
+  const doorsIn=start?[{...start,cost:0}]:gates;
+  const wheels=spread(land,4,gates,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);
+  // Coming from close by, the way in starts where the truck stands now.
+  const near0=start?spread(land,4,doorsIn,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity):wheels;
+  spots.length=0;yield;
   const R=min(within,land.reach-12);
-  for(let u=-R;u<=R;u++)for(let v=-R;v<=R;v++){
+  for(let u=-R;u<=R;u++,yield)for(let v=-R;v<=R;v++){
    const x=job.x+u,z=job.z+v,gap=hypot(u,v);if(gap>R||gap<job.r+b.w+.3)continue;
    const reach=wheels.at({x,z}),walk=feet.at({x,z});if(reach===Infinity||walk===Infinity||walk*WALK>within)continue;
-   if(!fits(land,{spots:[0],r:b.w},{x,z,yaw:0}))continue;
+   if(!fits(land,{spots:[0],r:b.w,gap:b.gap},{x,z,yaw:0}))continue;
    const here=[];
    for(const yaw of [...FACING,...along(land,{x,z})]){const q={x,z,yaw},s=judge(land,b,feet,job,q,people,loads,reach);if(s&&clear(q))here.push(s)}
    // The best few ways to face here are enough to go on.
@@ -228,23 +234,23 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
   }
   if(!spots.length)continue;
   spots.sort((p,q)=>p.cost-q.cost);
-  let pick=null,tried=0;const near=[];
+  let pick=null,tried=0;const spent={n:0};const near=[];
   for(const s of spots){
-   if(pick&&s.cost>=pick.cost||tried>=tries)break;
+   if(pick&&s.cost>=pick.cost||tried>=tries||spent.n>5000)break;
    if(pick&&s.cost+s.least>=pick.cost)continue;
    // Its neighbours do much the same, so look further apart.
    if(near.some(q=>hypot(q.x-s.x,q.z-s.z)<(pick?2.2:1.2)&&abs(turnBy(q.yaw-s.yaw))<.3))continue;
    near.push(s);tried++;
    yield;
-   const room=(pick?.cost??Infinity)-s.cost,away=route(land,b,wheels,gates,s,false,(room-s.least/2)/1.2);if(!away)continue;
+   const room=(pick?.cost??Infinity)-s.cost,away=yield* route(land,b,wheels,gates,s,false,(room-s.least/2)/1.2,3000,spent);if(!away)continue;
    yield;
-   const into=route(land,b,wheels,gates,s,true,room-away.seconds*1.2);if(!into)continue;
+   const into=yield* route(land,b,near0,doorsIn,s,true,room-away.seconds*1.2,3000,spent);if(!into)continue;
    pick=best([pick,{...s,into,away,cost:s.cost+into.seconds+away.seconds*1.2}]);
   }
   if(pick){
    const {x,z,yaw,into,away,cost,tail,door}=pick;
    return {spot:{x,z,yaw},into:into.runs,away:away.runs,from:into.gate,to:away.gate,cost,tail,door,tried,choices:spots.length,
-    roadless,walk:feet.at(tail)*WALK,ms:(globalThis.performance?.now()??0)-began};
+    roadless,start:!!start,walk:feet.at(tail)*WALK,ms:(globalThis.performance?.now()??0)-began};
   }
  }
  return {error:why(land,job),choices:spots.length,ms:(globalThis.performance?.now()??0)-began};

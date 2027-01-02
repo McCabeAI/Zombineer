@@ -184,16 +184,16 @@ aside button{font-size:14px;padding:0 17px;min-height:40px}
 }
 
 /* Eastport test. Restore the normal controls on exit. */
-#test-drive,#test-dozer,#test-dig,#leave-drive{
+#test-drive,#test-dozer,#test-dig,#test-crew,#leave-drive{
  position:absolute;right:var(--right);top:max(14px,env(safe-area-inset-top));min-width:116px;
  z-index:1;border-radius:14px;font-size:14px;padding:0 12px;border:2px solid #172e30
 }
 #test-drive{top:calc(max(14px,env(safe-area-inset-top)) + 56px)}
-#test-drive,#test-dozer,#test-dig,#dozer-action,#dig-action,#ridge-action,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
+#test-drive,#test-dozer,#test-dig,#test-crew,#dozer-action,#dig-action,#ridge-action,#pick-survivor{color:#432b1c;text-shadow:0 1px #fff3;
  background:linear-gradient(#ffe580,#ffb331);box-shadow:inset 0 1px #ffffc5,inset 0 -3px #c77619,0 3px #112728}
 #test-dozer svg{width:27px}
 #test-drive svg{width:23px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
-main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :is(nav,#vehicles,#test-drive,#test-dozer,#test-dig,#condition-marks,#route){display:none}
+main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig,#test-crew),.testing :is(nav,#vehicles,#test-drive,#test-dozer,#test-dig,#test-crew,#condition-marks,#route){display:none}
 #drive-test{position:absolute;inset:0;z-index:2}
 #drive-field{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab}
 #drive-field:active{cursor:grabbing}
@@ -214,12 +214,12 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
  background:linear-gradient(150deg,#2b5351,#152f30 85%);pointer-events:auto
 }
 .drive-info{padding:0 4px 11px;display:grid;gap:4px}
-#drive-stage,#dozer-stage,#dig-stage,#ridge-stage{color:#ffcf63;font-size:11px;letter-spacing:1.25px;font-weight:900;text-transform:uppercase}
-#drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:18px;font-weight:850;letter-spacing:-.3px}
-#drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
+#drive-stage,#dozer-stage,#dig-stage,#ridge-stage,#crew-stage{color:#ffcf63;font-size:11px;letter-spacing:1.25px;font-weight:900;text-transform:uppercase}
+#drive-instruction,#dozer-state,#dig-state,#ridge-state,#crew-state{font-size:18px;font-weight:850;letter-spacing:-.3px}
+#drive-detail,#dozer-detail,#dig-detail,#ridge-detail,#crew-detail{font-size:13px;color:#deeee2;font-variant-numeric:tabular-nums}
 .drive-actions{display:flex;gap:6px}
 .drive-actions button{flex:1;font-size:14px;border-radius:10px;min-height:42px}
-#ridge-hud .drive-actions button{flex:1 1 auto;padding:0 6px;min-width:0}
+#crew-hud .drive-actions button,#ridge-hud .drive-actions button{flex:1 1 auto;padding:0 6px;min-width:0}
 #overview-drive{flex:1.25}
 #pick-survivor{flex:1.45;line-height:1.05}
 .testing #zoom,.testing #ruler{bottom:calc(var(--bot) + 158px)}
@@ -232,15 +232,15 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
 }
 @media(max-height:540px){
  .drive-hud{padding:6px 8px}
- #drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:15px}
- #drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:12px}
+ #drive-instruction,#dozer-state,#dig-state,#ridge-state,#crew-state{font-size:15px}
+ #drive-detail,#dozer-detail,#dig-detail,#ridge-detail,#crew-detail{font-size:12px}
  #leave-drive{top:9px}
  #test-drive{top:62px}
 }
 @media(max-width:365px){
- #drive-instruction,#dozer-state,#dig-state,#ridge-state{font-size:16px}
- #drive-detail,#dozer-detail,#dig-detail,#ridge-detail{font-size:12px}
- #test-drive,#test-dozer,#test-dig,#leave-drive{min-width:97px;padding:0 7px;font-size:12px}
+ #drive-instruction,#dozer-state,#dig-state,#ridge-state,#crew-state{font-size:16px}
+ #drive-detail,#dozer-detail,#dig-detail,#ridge-detail,#crew-detail{font-size:12px}
+ #test-drive,#test-dozer,#test-dig,#test-crew,#leave-drive{min-width:97px;padding:0 7px;font-size:12px}
  .drive-actions button{font-size:12px;padding:0 2px}
 }
 
@@ -296,7 +296,7 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
 }
 
 #test-dozer{top:calc(max(14px,env(safe-area-inset-top)) + 110px)}
-#test-dozer,#test-drive,#test-dig{width:123px;padding:0 6px}
+#test-dozer,#test-drive,#test-dig,#test-crew{width:123px;padding:0 6px}
 #dozer-speed,#dig-load,#ridge-speed{font-size:14px;color:#79f5c4;font-variant-numeric:tabular-nums}
 #dozer-action,#dig-action,#ridge-action{flex:1.3;line-height:1.1}
 :is(#dozer-hud[data-moving=true] #dozer-action,#ridge-hud[data-moving=true] #ridge-action){background:linear-gradient(#ec8952,#c7442a);box-shadow:inset 0 1px #ffc08e,inset 0 -3px #983c24;color:white;text-shadow:0 2px #812919}
@@ -306,7 +306,7 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
  :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-info{min-width:0}
  :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions{flex-shrink:0}
  :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions button{flex:none}
- .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud):not([hidden])) #ruler{bottom:calc(var(--bot) + 104px)}
+ .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud,#crew-hud):not([hidden])) #ruler{bottom:calc(var(--bot) + 104px)}
 }
 @media(min-width:600px) and (max-width:725px){
  :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
@@ -317,19 +317,19 @@ main:has(#route:not([hidden])) :is(#test-drive,#test-dozer,#test-dig),.testing :
  :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-info{padding-bottom:0}
  :is(#dozer-hud,#dig-hud,#ridge-hud) .drive-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}
  :is(#dozer-hud,#dig-hud,#ridge-hud) button{min-height:35px;font-size:12px;min-width:62px}
- .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud):not([hidden])) #zoom{right:5px;bottom:12px}
- .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud):not([hidden])) #ruler{bottom:115px}
+ .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud,#crew-hud):not([hidden])) #zoom{right:5px;bottom:12px}
+ .testing:has(:is(#dozer-hud,#dig-hud,#ridge-hud,#crew-hud):not([hidden])) #ruler{bottom:115px}
 }
 @media(max-height:540px){
  #test-dozer{top:62px;right:calc(var(--right) + 129px)}
 }
 @media(max-width:365px){
- #test-dozer,#test-drive,#test-dig{width:108px}
+ #test-dozer,#test-drive,#test-dig,#test-crew{width:108px}
 }
 
 /* Keep the three trial shortcuts together, above zoom on short phones. */
 #test-dig{top:calc(max(14px,env(safe-area-inset-top)) + 164px)}
-#test-dig svg{width:29px}
+#test-dig svg,#test-crew svg{width:29px}
 #dig-load{white-space:nowrap;margin-left:auto}
 #dig-action{min-width:92px}
 #dig-hud[data-repeat=true] #dig-action{background:linear-gradient(#ec8952,#c7442a);color:white;text-shadow:0 2px #812919}
@@ -432,8 +432,8 @@ main:has(#terrain-hud:not([hidden],[data-phase=plan])) #ruler{bottom:calc(var(--
  main:has(#terrain-hud:not([hidden])) #ruler{bottom:calc(var(--bot) + 113px)}
 }
 
-#ridge-hud .drive-actions button{padding:0 3px;white-space:nowrap}
-@media(max-width:480px){#ridge-hud .drive-actions button{font-size:12px;min-width:0}}
+#crew-hud .drive-actions button,#ridge-hud .drive-actions button{padding:0 3px;white-space:nowrap}
+@media(max-width:480px){#crew-hud .drive-actions button,#ridge-hud .drive-actions button{font-size:12px;min-width:0}}
 
 /* The list of work. Jobs run top to bottom in the player's order. */
 #work-open{
@@ -489,3 +489,8 @@ body:not(.working) main:has(#terrain-hud[data-phase=work]:not([hidden])) #work-o
 @media(max-width:365px){#work-open{width:108px}.job-icon{display:none}.job .job-grip{min-width:34px}}
 @media(max-height:540px){#work-open{top:62px;right:calc(var(--right) + 387px)}}
 @media(prefers-reduced-motion:reduce){.job{transition:none}}
+
+/* Send a crew anywhere. */
+#test-crew{left:var(--edge);right:auto;top:calc(max(14px,env(safe-area-inset-top)) + 54px);width:134px}
+#crew-hud .drive-actions button{font-size:13px}
+@media(max-height:540px){#test-crew{top:62px}}
