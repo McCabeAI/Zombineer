@@ -115,9 +115,11 @@ export function createWorld(storage=null){
 
 // IndexedDB keeps typed arrays as they are and writes single tiles. Private
 // windows and some previews refuse it, so the game must run without it.
-export function openStorage(factory,wait=3000){
+export function openStorage(factory,wait=6000){
  return new Promise(resolve=>{
-  const timer=setTimeout(()=>resolve(null),wait);
+  // Counted in short turns, so a phone that is still busy starting the game
+  // doesn't give up on its saves.
+  let left=20,timer;const turn=()=>{timer=setTimeout(()=>--left>0?turn():resolve(null),wait/20)};turn();
   const done=value=>{clearTimeout(timer);resolve(value)};
   try{
    // Some previews throw on the mere mention of indexedDB.
