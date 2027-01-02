@@ -781,8 +781,10 @@ function labor(state,supply,site,pace,wrote=()=>{},guests=()=>[]){
  }
  // Back from a trip. False while somebody is standing in the way.
  function arrive(id){
-  const w={id,task:null,step:'idle',left:0,total:0,at:{...EDGE}};
-  if(blocker(w,{step:'idle',total:0}))return false;
+  // A step or two along when the usual spot is taken or dug up.
+  const free=p=>!guests().some(g=>dist(g.at,p)<1)&&!ground.rough(p),at=[[0,0],[1.3,0],[-1.3,0],[0,-1.3],[2.6,0],[1.3,-1.3],[-1.3,-1.3],[-2.6,0],[2.6,-2],[4,0]].map(([x,z])=>({...EDGE,x:EDGE.x+x,z:EDGE.z+z})).find(p=>free(p)&&clearSpot(p));
+  const w={id,task:null,step:'idle',left:0,total:0,at:at??{...EDGE}};
+  if(!at&&guests().some(g=>dist(g.at,EDGE)<1)||blocker(w,{step:'idle',total:0}))return false;
   state.job.workers.push(w);next(w,state.job.workers.length-1);return true;
  }
  const resting=()=>!state.job.coming.length&&state.job.workers.every(w=>w.step==='idle');

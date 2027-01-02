@@ -127,6 +127,8 @@ function way(a,b,inWay,sure){
  const id=[a.x,a.z,b.x,b.z,...inWay.flatMap(o=>[o.x,o.z,o.w])].map(n=>n.toFixed(2)).join()+(sure?'!':'');
  if(walks.has(id))return walks.get(id);
  let from=area.doorstep(a,true,inWay),trip=null;
+ // Stopped half way round a corner, brushing against it. One step clears it.
+ if(sure&&!from)for(let n=0;n<24&&!from;n++)from=area.doorstep(ahead({...a,yaw:n*PI/4},.2+.2*floor(n/8)),true,inWay);
  const to=from&&area.doorstep(b,true,inWay);
  const near=to&&hypot(from.x-to.x,from.z-to.z)<.01;
  if(to&&!near){
