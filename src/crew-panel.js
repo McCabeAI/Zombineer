@@ -3,7 +3,7 @@
 // the renderers whatever is true at this moment.
 import {actors} from './driver.js';
 import {createWorld,openStorage} from './world-save.js';
-import {SITE,siteKeys,treeCrew,methods} from './tree-crew.js';
+import {SITE,YARD,siteKeys,treeCrew,treeKey,workKey,woods,methods} from './tree-crew.js';
 import {standing,working,makesWay} from './crew-art.js';
 import {pitchAt} from './camera.js';
 
@@ -11,7 +11,7 @@ import {pitchAt} from './camera.js';
 const GROUND={x:13,z:-35,reach:36},amounts=[6,12,24,48];
 const el=id=>document.getElementById(id);
 const many=(n,one)=>n+' '+one+(n===1?'':'s');
-const about=minutes=>minutes<1?'under a minute':'about '+Math.round(minutes)+' min';
+const about=minutes=>minutes===Infinity?'nobody on it':minutes<1?'under a minute':'about '+Math.round(minutes)+' min';
 export function crewPanel({view,visit,invalidate}){
  const card=el('crew'),open=el('tree-crew'),run=el('crew-run'),other=el('crew-other'),close=el('crew-close'),kit=el('crew-kit');
  let crew=null,last=null,seen=-1,watching=false,left=0,news='',newsTime=0,sure=0,told='';
@@ -46,7 +46,17 @@ export function crewPanel({view,visit,invalidate}){
  };
  const more=n=>()=>{pick=Math.max(0,Math.min(amounts.length-1,pick+n));rethink();update()};
  el('crew-less').onclick=more(-1);el('crew-more').onclick=more(1);
- kit.onchange=()=>{crew.equip(kit.value==='pickup');rethink();update()};
+ // For testing only. The last choice starts with the trees nearest the rack
+ // already gone, since those are quickest by hand.
+ kit.onchange=()=>{
+  const near=kit.value==='far'&&crew.finished?woods().filter(p=>!crew.has(p)&&Math.hypot(p.x-YARD.x,p.z-YARD.z)<20):[];
+  if(near.length){
+   for(const {type,x,z,scale} of near){const k=treeKey({x,z});crew.world.set(k,[...crew.world.get(k)??[],{type,x,z,scale}])}
+   const {job}=crew,{world}=crew;world.set(workKey(SITE),structuredClone(job));
+   crew=treeCrew(world);crew.world=world;left=crew.cut.size;seen=-1;
+  }
+  crew.equip(kit.value!=='');rethink();update();
+ };
  other.onclick=()=>{
   if(!watching)return go();
   // Starting over deletes saved work, so it takes a second tap.
