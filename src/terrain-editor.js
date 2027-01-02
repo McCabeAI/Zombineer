@@ -139,10 +139,11 @@ export function terrainEditor({view,camera,screen,invalidate}){
    else plan={points:[],kg:0,error:''};
    return update();
   }
-  plan=planShape(site.soil,cells,{bank,tools:kit.value,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p),truck,slopes,yard:ridge.rig?.yard});
+  plan=planShape(site.soil,cells,{bank,tools:kit.value,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p)||ridgeDozer.wrecks.overlaps(p),truck,slopes,yard:ridge.rig?.yard});
   // Nobody digs under a parked machine or buries it.
-  if(!plan.error&&([...plan.points,...plan.cuts??[]].some(p=>ridgeDozer.overlaps(p))||!plan.even&&!plan.source?.pits.length&&plan.to&&ridgeDozer.overlaps(plan.to,plan.radius*.8)))
-   Object.assign(plan,{error:'The bulldozer is in the way. Move it first.',crew:null,checking:false});
+  const covered=by=>[...plan.points,...plan.cuts??[]].some(p=>by.overlaps(p))||!plan.even&&!plan.source?.pits.length&&plan.to&&by.overlaps(plan.to,plan.radius*.8);
+  const why=plan.error?'':covered(ridgeDozer)?'The bulldozer is in the way. Move it first.':covered(ridgeDozer.wrecks)?'A wreck is in the way.':'';
+  if(why)Object.assign(plan,{error:why,crew:null,checking:false});
   update();
  }
  function newDig(){

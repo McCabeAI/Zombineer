@@ -23,6 +23,8 @@ export function createWorksite(opening=openStorage()){
  const size=soil.size,x0=nodeAt(x)-(size-1)/2,z0=nodeAt(z)-(size-1)/2;
  // A machine parked here is drawn with the site. See ridge-dozer.js.
  let machine=null;
+ // Loose wrecks lying here. See wrecks.js.
+ let wrecks=null;
  // The character running the machine, once there has been a job for them.
  let hand=null;
  // A second one, ready in the excavator while the first drives the bulldozer.
@@ -44,6 +46,7 @@ export function createWorksite(opening=openStorage()){
   if(k!==stillKey){stillKey=k;still=armAt(a)}
   const h=heapAt(heap.kg),list=[...still,...vehicle('dumpTruck',hauler()?.pose??parked(),'truck'),...heapOf(h,h.r)];
   if(machine?.pose){const p=machine.pose;list.push(...vehicle('bulldozer',{...p,x:p.x-x,z:p.z-z}))}
+  if(wrecks)list.push(...wrecks.solids);
   for(const h of [hand,mate])if(h&&!h.inside)list.push(...person(h.person));
   for(const p of [...job&&!job.done?job.workers:[],...gang?.people??[]])list.push(...person(p));
   if(hauler()?.loading)loaders(clock,heap.kg,shovels()).forEach((p,i)=>list.push(...person(p,'loader'+i)));
@@ -101,8 +104,9 @@ export function createWorksite(opening=openStorage()){
   get site(){return site},get soil(){return soil},
   get world(){return world},
   get machine(){return machine},set machine(m){machine=site.dozer=m},
+  get wrecks(){return wrecks},set wrecks(w){wrecks=site.wrecks=w},
   get boarding(){return !!hand&&!hand.inside&&hand.walking&&!ridge.job?.done},
-  get edited(){return soil.revision>0||!!ridge.job||!!machine},
+  get edited(){return soil.revision>0||!!ridge.job||!!machine||!!wrecks},
   // Leave the original scenery alone until somebody has worked here.
   get shown(){return ridge.edited?site:null},
   get saving(){return !world.failed},
@@ -123,7 +127,7 @@ export function createWorksite(opening=openStorage()){
    // Start fresh. Keep the damaged record until the player works here again.
    console.warn('Iron Ridge could not be restored',err);return;
   }
-  if(saved){soil=createSoil(saved);site=digSite(soil)}
+  if(saved){soil=createSoil(saved);site=digSite(soil);site.wrecks=wrecks}
   site.cleared=heap.kg!==HEAP_KG;settle();
   if(record)try{resume(record)}catch(err){
    console.warn('The saved dig could not be resumed',err);ridge.job=ridge.plan=truck=null;settle();
@@ -320,7 +324,7 @@ export function createWorksite(opening=openStorage()){
  function setSpeed(n){ridge.speed=n;note()}
  function reset(){
   const show=actors.dig===site;
-  arm={...space.arm};ridge.job=ridge.plan=hand=mate=gang=truck=leaving=null;want=undefined;heap.kg=HEAP_KG;soil=createSoil();site=digSite(soil);site.dozer=machine;
+  arm={...space.arm};ridge.job=ridge.plan=hand=mate=gang=truck=leaving=null;want=undefined;heap.kg=HEAP_KG;soil=createSoil();site=digSite(soil);site.dozer=machine;site.wrecks=wrecks;
   if(show)actors.dig=site;
   if(!world.failed){world.clearGround(x0,z0,size);world.remove(key);world.remove(heapKey);world.remove(armKey)}
   settle();
