@@ -92,3 +92,15 @@ test('a crew gets out, works and gets back in without walking through each other
  assert.equal(most,3,'the whole crew got out');assert.equal(starts,1,'the second job is driven to straight from the first');
  assert.deepEqual([...bad.values()],[]);
 });
+
+test('on a hillside the truck parks close to level and keeps off ground too steep to drive',()=>{
+ const job={x:-2107,z:-228},height=(x,z)=>5*Math.sin((x-job.x)/9)+.05*(z-job.z),land=surroundings(job,64,{height}),r=inspect(job,{land});
+ assert(!r.error,r.error);assert.deepEqual(r.faults,[]);
+ const tilt=(p,f,s)=>{const a=ahead(p,f,s),b=ahead(p,-f,-s);return Math.abs(height(a.x,a.z)-height(b.x,b.z))/Math.hypot(f,s)/2};
+ assert(tilt(r.spot,2.5,0)<.19);assert(tilt(r.spot,0,1)<.13);
+ for(const leg of [r.in,r.out])for(const p of leg.frames)assert(land.grade[land.at(p.x,p.z)]<=.42);
+});
+
+test('a crew feels its way into thick woods, and out again',()=>{
+ const r=inspect({x:-7911.744862794876,z:13610.319148283452});assert(!r.error,r.error);assert.deepEqual(r.faults,[]);
+});

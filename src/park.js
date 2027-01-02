@@ -17,7 +17,7 @@ export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.ya
 // The tightest turn the truck makes, and how fast it goes off the road and
 // backwards, in metres and metres a second. The same as the tree crew's.
 export const TURN=5,ROUGH=2.1,BACK=2.1;
-const GAP=.16,TIGHT=.12,NOSE=.17,LEAN=.11,LONG=25000,PERSON=.48,SHIFT=3;
+const GAP=.16,TIGHT=.12,NOSE=.17,LEAN=.11,LONG=90000,PERSON=.48,SHIFT=3;
 
 // A vehicle as a row of circles, so one look at the room map checks each.
 function body(type){
@@ -172,6 +172,45 @@ function* route(land,b,field,gates,start,arriving,limit=Infinity,most=3000,spent
  else if(runs.at(-1)?.gear>0)runs.at(-1).line.push(...sweep.slice(1));else runs.push({gear:1,line:sweep});
  return {runs:runs.filter(r=>r.line.length>1).map(r=>r.gear>0?{...r,line:iron(land,b,r.line)}:r),seconds:end.total,gate:end.shot.gate,count};
 }
+// In thick woods, feel the way in from the road and stop at the best place to
+// work from that can be reached at all. Every pose on the way could be the spot,
+// so one search does for all of them.
+function* creep(land,b,field,gates,score,most=LONG){
+ const heap=[],seen=new Map();let best=null,count=0;
+ const key=(p,g)=>((round((p.x-land.west)*2)*800+round((p.z-land.north)*2))*HEADINGS+((round(p.yaw/TAU*HEADINGS)%HEADINGS+HEADINGS)%HEADINGS))*2+(g>0?1:0);
+ const push=n=>{
+  const h=field.at(n.p);if(h===Infinity)return;
+  n.f=n.g+h;let i=heap.length;heap.push(n);while(i){const q=(i-1)>>1;if(heap[q].f<=n.f)break;heap[i]=heap[q];i=q}heap[i]=n;
+ };
+ const pop=()=>{const top=heap[0],last=heap.pop(),n=heap.length;if(n){let i=0;for(let j=1;j<n;j=2*i+1){if(j+1<n&&heap[j+1].f<heap[j].f)j++;if(heap[j].f>=last.f)break;heap[i]=heap[j];i=j}heap[i]=last}return top};
+ for(const g of gates)push({p:g,g:g.cost??0,gear:0,turn:0,line:[g],from:null,gate:g});
+ while(heap.length&&count<most){
+  const n=pop();if(count%60===59)yield;
+  if(best&&n.f>=best.total)break;
+  const id=key(n.p,n.gear);if(seen.has(id)&&seen.get(id)<=n.g)continue;seen.set(id,n.g);count++;
+  const s=score(n.p,n.g);
+  if(s&&n.g*2.2+s.cost<(best?.cost??Infinity)){
+   const runs=[];for(let m=n;m.from;m=m.from){if(runs[0]?.gear!==m.gear)runs.unshift({gear:m.gear,line:[]});runs[0].line.unshift(...m.line)}
+   runs.forEach((r,i)=>r.line.unshift(i?runs[i-1].line.at(-1):n.gate));
+   if(runs.length&&clean(land,b,runs))best={spot:s,runs,seconds:n.g,gate:n.gate,cost:n.g*2.2+s.cost,total:n.g+s.cost};
+  }
+  for(const gear of [1,-1])for(const turn of [0,-1,1,-.5,.5]){
+   const line=[];let ok=true,cost=0;
+   for(let i=1;i<=3&&ok;i++){
+    const p=arc(n.p,turn,gear*.4*i);ok=fits(land,b,p);line.push(p);
+    if(ok)cost+=.4*(gear>0?rate(land,land.at(p.x,p.z)):1.4/BACK);
+   }
+   if(!ok)continue;
+   if(n.gear&&gear!==n.gear)cost+=SHIFT;
+   cost+=.06*abs(turn)+.1*abs(turn-n.turn);
+   const p=line[2],g=n.g+cost,id=key(p,gear);if(seen.has(id)&&seen.get(id)<=g)continue;
+   push({p,g,gear,turn,line,from:n,gate:n.gate});
+  }
+ }
+ return best;
+}
+// The same drive the other way round.
+const undo=runs=>runs.map(({gear,line})=>({gear:-gear,line:[...line].reverse()})).reverse();
 // Take out small wobbles: join two points of a drive with one clean sweep
 // wherever that is clear and no slower.
 function iron(land,b,line){
@@ -227,7 +266,7 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
  // By road if there is one, then across country, then squeezing through. Only
  // when all of that fails, think much longer.
  for(const [roadless,gap,long] of [[false,GAP],[true,GAP],[false,TIGHT],[false,TIGHT,1],[true,TIGHT,1]]){
-  const many=long?200:tries,total=long?LONG:5000,most=long?12000:3000;
+  const many=tries,total=5000,most=3000;
   b.gap=gap;
   const gates=gatesOf(land,b,home,roadless);if(!gates.length)continue;
   const doorsIn=start?[{...start,cost:0}]:gates;
@@ -248,6 +287,18 @@ export function* seekParking(land,work,{type='pickup',people=3,loads=4,home={x:0
   }
   if(!spots.length)continue;
   spots.sort((p,q)=>p.cost-q.cost);
+  if(long){
+   const aim=spread(land,4,spots,k=>land.room[k]>=b.w+b.gap?rate(land,k):Infinity);yield;
+   const score=p=>{
+    const gap=hypot(p.x-job.x,p.z-job.z),walk=gap>R||gap<job.r+b.w+.3?Infinity:feet.at(p);if(walk*WALK>within)return null;
+    const s=judge(land,b,feet,job,p,people,loads,0);return s&&clear(s)?s:null;
+   };
+   const found=yield* creep(land,b,aim,gates,score);if(!found)continue;
+   const {spot:s,gate}=found,even=found.runs.map(r=>r.gear>0?{...r,line:iron(land,b,r.line)}:r),runs=clean(land,b,even)?even:found.runs,away=yield* route(land,b,wheels,gates,s,false,Infinity,most);
+   const out=away&&clean(land,b,away.runs)?away:{runs:undo(runs),gate,seconds:found.seconds*1.5};
+   return {spot:{x:s.x,z:s.z,yaw:s.yaw},into:runs,away:out.runs,from:gate,to:out.gate,cost:s.cost+found.seconds+out.seconds*1.2,tail:s.tail,door:s.door,tried:1,choices:spots.length,
+    roadless,start:false,walk:feet.at(s.tail)*WALK,ms:(globalThis.performance?.now()??0)-began};
+  }
   let pick=null,tried=0;const spent={n:0};const near=[];
   for(const s of spots){
    if(pick&&s.cost>=pick.cost||tried>=many||spent.n>total)break;
