@@ -14,6 +14,12 @@ import {ridgeDrive} from './ridge-drive.js';
 import {outingTest} from './outing-test.js';
 import {driveBounds,planTrip} from './drive-route.js';
 import {journey,speedSteps} from './drive-motion.js';
+import {box} from './districts.js';
+import {clash,vehicle} from './solids.js';
+import {live,changeAt} from './lay.js';
+import {sites} from './sites.js';
+import {roughGround} from './rough-ground.js';
+import {roughRide} from './rough-ride.js';
 import {vehicleNames} from './vehicle-speeds.js';
 
 const {west,east,north,south}=driveBounds;
@@ -23,6 +29,12 @@ const ready=p=>canRun(p)&&p.condition==='functioning'&&!pose(p).crashed;
 const labels=vehicleNames;
 const el=id=>document.getElementById(id);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+// What has been dug or piled, anywhere on the map.
+const ground=roughGround(()=>ridge.world,()=>sites.version);
+const rise=(x,z)=>changeAt(ridge.world,x,z);
+// Crews and their machines, in map metres. Dirt is ground, not a thing.
+const standing=p=>live.flatMap(({x,z,site})=>!site||Math.abs(x-p.x)>45||Math.abs(z-p.z)>45?[]:site.space.movers().filter(s=>s.of!=='heap'&&!s.over&&s.hi>.2).map(s=>({...s,x:s.x+x,z:s.z+z,lo:-9,hi:9})));
+const shape=(car,p)=>vehicle(car.type,{x:p.x,z:p.z,yaw:p.yaw},'car').map(s=>({...s,lo:-9,hi:9}));
 const door=(p,side)=>({x:p.x+side*1.8*Math.cos(p.yaw),z:p.z-side*1.8*Math.sin(p.yaw)});
 const screen=screenAt;
 const goldRadius=s=>Math.max(12,s*.83);
@@ -62,7 +74,7 @@ export function drivingTest(view,camera,invalidate){
  const taxi=cars.find(p=>p.type==='taxi'&&canRun(p));
  let saved,phase,chosen,walk,ride,following=false,goal,notice,dirty=false;
  const effects=skidEffects();
- let level=0,steps=[],wreck;
+ let level=0,steps=[],wreck,car,settling=false,waited=0;
  // Each visible actor has its own native control. Its identity survives a
  // touch without having to infer what was tapped from the camera on release.
  function target(label,activate){
@@ -105,7 +117,8 @@ export function drivingTest(view,camera,invalidate){
   const urgent=driving&&level===4&&segment.shoulder<=140&&ride.speed>17;
   if(urgent)terrain.push('Rough ground ahead');
   else if(driving){
-   if(segment.offroad)terrain.push('Off road');
+   if(car.on&&!car.waiting)terrain.push('Dug ground');
+   else if(segment.offroad)terrain.push('Off road');
    if(segment.turn)terrain.push('Turn');
    if(segment.avoiding)terrain.push('Dodging');
   }
@@ -143,13 +156,15 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='person')message(title+'1 / 3','Tap the survivor',notice||'Look for the yellow hard hat');
   if(phase==='car')message(title+'2 / 3','Tap a working car',notice||(!cars.some(ready)?'No working cars. Exit and adjust Vehicles.':ready(taxi)?'Choose a car with a green check':'Find a green check in City view'));
   if(phase==='destination')message(vehicle+'  ·  3 / 3','Tap a destination',notice||(walk?'Walking to the '+name.toLowerCase()+' · Choose a stop now':'Try City view for a longer trip'));
-  if(phase==='driving')message(vehicle,ride.reverse?'Reversing':Math.abs(ride.pose.skid)>.16?'Skidding':'Driving',
-   speedLabel(ride.speed)+'  ·  '+feetLeft(ride.remaining)+'  ·  '+Math.ceil(ride.seconds)+' s');
+  if(phase==='driving')message(vehicle,car.waiting?'Waiting':ride.reverse?'Reversing':Math.abs(ride.pose.skid)>.16?'Skidding':'Driving',
+   car.waiting?'Somebody is in the way':speedLabel(ride.speed)+'  ·  '+feetLeft(ride.remaining)+'  ·  '+Math.ceil(ride.seconds)+' s');
+  if(phase==='stuck')message(vehicle,'Stuck',notice||'Tap behind it to back out, or tow it out');
   if(phase==='arrived')message(vehicle,goal?.near?'Parked nearby':'Arrived',notice||'Tap another stop or get out');
   if(phase==='impact')message(vehicle,ride.pose.airborne?'Airborne':wreck.kind,
-   speedLabel(ride.impact.speed)+' at impact · Lost control');
+   speedLabel(wreck.entry??ride.impact.speed)+' at impact · Lost control');
   if(phase==='crashed')message(vehicle,wreck.kind,notice||name+' disabled · Get out or reset');
-  el('get-out').hidden=phase!=='crashed'&&phase!=='arrived'&&!(phase==='destination'&&!walk);
+  el('tow-out').hidden=phase!=='stuck';
+  el('get-out').hidden=phase!=='stuck'&&phase!=='crashed'&&phase!=='arrived'&&!(phase==='destination'&&!walk);
   speedPanel();
  }
  function set(next,note=''){
@@ -159,9 +174,12 @@ export function drivingTest(view,camera,invalidate){
   if(phase==='person'&&actors.person)set('car',ready(taxi)?'Survivor selected · Tap the green check':'');
  }
  pick.onclick=selectSurvivor;
+ // Digs are read from the save as they come into sight. A driver has to know
+ // about all of them before setting off.
+ const survey=()=>sites.load({x:(west+east)/2,z:(north+south)/2},310)?.then(()=>invalidate());
  const home=()=>({x:taxi.x,z:taxi.z+1,zoom:Math.min(26,view().w/18,view().h/19)});
  function reset(){
-  effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=null;
+  effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=car=null;settling=false;survey();
   actors.person={x:taxi.x-1.9,z:taxi.z+4.5,yaw:.4,step:0};
   following=false;
   invalidate();camera().frame(home());set('person');
@@ -201,7 +219,7 @@ export function drivingTest(view,camera,invalidate){
   for(const [,button] of handles)button.hidden=true;
   section.hidden=true;
   document.querySelector('main').classList.remove('testing');
-  actors.person=null;effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=null;
+  actors.person=null;effects.reset();actors.moved.clear();walk=ride=chosen=goal=wreck=car=null;settling=false;
   invalidate();camera().frame(saved.cam,saved.w===view().w&&saved.h===view().h?saved.name:null);
  };
  el('reset-drive').onclick=reset;
@@ -218,8 +236,11 @@ export function drivingTest(view,camera,invalidate){
  }
  center.onclick=focus;
  el('get-out').onclick=()=>{
-  const p=pose(chosen),side=[door(p,-1),door(p,1)].find(within);
-  if(!side)return set(phase,'Move away from the edge to get out');
+  const p=pose(chosen),out=vehicleSizes[chosen.type][1]/2+.8,up=rise(p.x,p.z)+(p.lift??0);
+  const end=k=>({x:p.x+k*out*Math.sin(p.yaw),z:p.z+k*out*Math.cos(p.yaw)}),spots=[door(p,-1),door(p,1),end(-1),end(1)].filter(within),crowd=standing(p);
+  // Nobody climbs out into a bank, or onto somebody.
+  const side=spots.find(q=>Math.abs(rise(q.x,q.z)-up)<1&&[[.35,0],[-.35,0],[0,.35],[0,-.35]].every(([a,b])=>Math.abs(rise(q.x+a,q.z+b)-rise(q.x,q.z))<.35)&&!crowd.some(s=>Math.hypot(s.x-q.x,s.z-q.z)<(s.r??Math.hypot(s.w,s.d))+.45))??(car?.on?spots[0]:undefined);
+  if(!side)return set(phase,spots.length?'No room to get out here':'Move away from the edge to get out');
   actors.person={...side,yaw:p.yaw,step:0};
   chosen=goal=ride=null;set('person');focus();
  };
@@ -248,7 +269,7 @@ export function drivingTest(view,camera,invalidate){
   const doors=[door(p,-1),door(p,1)].sort((a,b)=>dist(actors.person,a)-dist(actors.person,b));
   const near=dist(actors.person,doors[0])<.45;
   if(!near){
-   const paths=doors.map(d=>planTrip(actors.person,d,actors.moved,true)).filter(Boolean);
+   const paths=doors.map(d=>planTrip(actors.person,d,actors.moved,true,[],ground.changed(driveBounds))).filter(Boolean);
    paths.sort((a,b)=>a.seconds-b.seconds);
    if(!paths.length)return set('car','No clear path to that car');
    walk=journey(paths[0],actors.person,true);
@@ -257,15 +278,41 @@ export function drivingTest(view,camera,invalidate){
   set('destination');
  }
  function drive(){
-  const car=pose(chosen),route=planTrip(chosen,goal,actors.moved);
+  const from=pose(chosen),crowd=standing(from).filter(s=>Math.hypot(s.x-from.x,s.z-from.z)>2.9+(s.r??Math.hypot(s.w,s.d))).map(s=>box(s.x,s.z,s.yaw??0,s.r??s.w,s.r??s.d));
+  const route=planTrip(chosen,goal,actors.moved,false,crowd,ground.changed(driveBounds));
   if(!route){goal=null;return set('destination','No clear route. Try a different spot.')}
   goal.near=dist(route.points.at(-1),goal)>.6;
-  const start={x:car.x,z:car.z,yaw:car.yaw};
+  const start={x:from.x,z:from.z,yaw:from.yaw};
+  for(const k of ['lift','pitch','roll','pivot'])if(from[k]!==undefined)start[k]=from[k];
+  car=roughRide(start,chosen.type,ground,car?.firm);waited=0;settling=false;
   actors.moved.set(chosen,start);invalidate();
   ride=journey(route,start,false,{topKph:chosen.topKph,level});following=true;set('driving');
   const {cam,w,h}=view();
   if(cam.zoom<4||Math.hypot(cam.x-start.x,cam.z-start.z)*cam.zoom>w*.55)
    camera().frame({x:start.x,z:start.z,zoom:Math.min(12,w/43,h/34)});
+ }
+ // Is anybody on the line ahead, within this many metres?
+ function inWay(reach){
+  const crowd=standing(ride.pose);if(!crowd.length)return false;
+  let gone=0,last=ride.pose;
+  for(const p of ride.trail()){
+   gone+=dist(p,last);last=p;
+   // A little room in front, and none to spare at the sides.
+   if(p!==ride.pose&&clash(shape(chosen,p).map(b=>({...b,w:b.w+.1,d:b.d+.3})),crowd))return true;
+   if(gone>reach)break;
+  }
+  return false;
+ }
+ el('tow-out').onclick=()=>{
+  const to={...car.firm};
+  if(clash(shape(chosen,to),standing(to)))return set('stuck','Somebody is in the way. Try again');
+  actors.moved.set(chosen,to);car=ride=goal=null;invalidate();set('destination','Back on firm ground');focus();
+ };
+ // Follow the finger down into a pit or up onto a pile.
+ function touch(cam,x,y,w,h){
+  const p=worldAt(cam,x,y,w,h);if(!ground.touched(p.x,p.z,4))return p;
+  for(let d=4;d>-4;d-=.05){const q={x:p.x,z:p.z+d*RUN/RISE};if(d<=rise(q.x,q.z)+1e-5)return q}
+  return p;
  }
  function tap(x,y){
   if(trial)return trial.tap(x,y);
@@ -274,8 +321,8 @@ export function drivingTest(view,camera,invalidate){
    if(hitsSurvivor(actors.person,dims,x,y))selectSurvivor();
    else set('person','Tap the gold ring or use Select survivor');
   }else if(phase==='car')selectCar(x,y);
-  else if(phase==='destination'||phase==='arrived'){
-   const p=worldAt(cam,x,y,w,h);
+  else if(phase==='destination'||phase==='arrived'||phase==='stuck'){
+   const p=touch(cam,x,y,w,h);
    if(!within(p))set(phase,'Choose a stop inside Eastport');
    else if(dist(p,pose(chosen))<.6)set(phase,'Choose a point farther away');
    else{
@@ -288,7 +335,7 @@ export function drivingTest(view,camera,invalidate){
  }
  function tick(dt){
   if(trial)return trial.tick(dt);
-  const changed=dirty||!!walk||phase==='driving'||phase==='impact';
+  const changed=dirty||!!walk||phase==='driving'||phase==='impact'||settling;
   const moving=phase==='driving'||phase==='impact';
   dirty=false;
   if(walk){
@@ -297,20 +344,33 @@ export function drivingTest(view,camera,invalidate){
     if(goal)drive();
    }
   }else if(phase==='driving'){
-   if(ride.advance(dt)){
-    level=0;
+   if(car.advance(ride,dt,inWay)){
+    level=0;settling=true;
     if(ride.crashed){
-     goal=null;wreck=wreckMotion(ride.pose,ride.impact);
+     // A bank stops a sliding wreck like a wall does.
+     const {pose:p,impact}=ride,{clear=()=>true}=impact;
+     goal=null;wreck=wreckMotion(p,{...impact,clear:(x,z)=>clear(x,z)&&rise(x,z)-rise(p.x,p.z)<.35});
      set('impact');
-    }
+    }else if(car.state==='hit'||car.state==='tipped'){
+     goal=null;ride.pose.crashed=true;wreck={kind:car.state==='hit'?'Hit the bank':'Tipped over'};
+     set('crashed');
+    }else if(car.state==='stuck'){goal=null;set('stuck')}
     else set('arrived');
    }
-   else status();
+   else{
+    // People move on. If they don't, look for a way round.
+    waited=car.waiting?waited+dt:0;
+    if(waited>5){waited=0;drive();if(phase==='destination')set('stuck','Somebody is in the way')}
+    status();
+   }
   }
   if(phase==='impact'){
-   if(wreck.advance(dt))set('crashed');
+   if(wreck.advance(dt)){
+    if(!ride.impact.launch){car=roughRide(ride.pose,chosen.type,ground);settling=true}
+    set('crashed');
+   }
    else status();
-  }
+  }else if(settling&&phase!=='driving')settling=!!car?.settle(dt);
   if(following&&changed){
    const p=actors.person??pose(chosen),{cam,w,h}=view();
    let zoom=cam.zoom;
@@ -343,12 +403,12 @@ export function drivingTest(view,camera,invalidate){
   g.beginPath();g.rect(0,0,w,h);g.rect(left,top,(east-west)*s,(south-north)*s*RISE);
   g.fillStyle='#14303699';g.fill('evenodd');
   function ring(p,color,r){
-   const [x,y]=screen(p,dims);
+   const [x,y]=screen(p,dims,trial?0:rise(p.x,p.z));
    g.beginPath();g.ellipse(x,y,r,r*.67,0,0,Math.PI*2);
    g.lineWidth=5;g.strokeStyle=ink;g.stroke();g.lineWidth=2.5;g.strokeStyle=color;g.stroke();
   }
   function pin(p,color,icon,height){
-   const [x,v]=screen(p,dims,height),y=v-pinOffset;
+   const [x,v]=screen(p,dims,height+(trial?0:rise(p.x,p.z))),y=v-pinOffset;
    g.beginPath();g.arc(x,y,11,0,Math.PI*2);g.fillStyle=color;g.fill();
    g.strokeStyle=ink;g.lineWidth=2;g.stroke();
    g.fillStyle=ink;
@@ -369,13 +429,13 @@ export function drivingTest(view,camera,invalidate){
    g.save();g.beginPath();g.rect(0,0,w,h);g.moveTo(x,y);
    g.ellipse(x,y,Math.max(8,s*(dotted?.83:2.5)),Math.max(6,s*(dotted?.56:1.68)),0,0,Math.PI*2);
    g.clip('evenodd');g.beginPath();
-   for(const p of points)g.lineTo(...screen(p,dims));
+   for(const p of points)g.lineTo(...screen(p,dims,rise(p.x,p.z)));
    if(dotted)g.setLineDash([3,7]);
    g.strokeStyle='#0b2d32c9';g.lineWidth=6;g.stroke();
    g.strokeStyle=color;g.lineWidth=3;g.stroke();g.restore();
   }
   if(trial)return trial.draw(g,dims,ring,pin);
-  effects.draw(g,(p,height)=>screen(p,dims,height),s);
+  effects.draw(g,(p,height=0)=>screen(p,dims,height+rise(p.x,p.z)),s);
   if(phase==='driving')line(ride,mint,false);
   if(walk)line(walk,gold,true);
   if(actors.person){
