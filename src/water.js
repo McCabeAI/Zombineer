@@ -9,7 +9,8 @@
 const G=9.81,BLOCK=8,DRY=.003;
 export const ROUGH=.045;
 
-export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH}){
+// held(dt), if given, runs after every step, for edges that feed or drain.
+export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH,held=null,slip=false}){
  const n=nx*nz,area=step*step;
  const depth=new Float32Array(n),qx=new Float32Array(n),qz=new Float32Array(n);
  const next=new Float32Array(n),keep=new Float32Array(n);
@@ -71,7 +72,15 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH}){
  function tick(dt){
   if(ticks++%8===0)wake();
   const r=dt/step;
-  for(const {x0,z0,x1,z1} of blocks)for(let z=z0;z<z1;z++)for(let x=x0,i=x0+z*nx;x<x1;x++,i++){
+  // A still neighbour is usually a bank. With slip, a bank doesn't drag on the
+  // water running past it, so a river keeps the pace its bed gives it. Two
+  // loops, so that water without it loses no speed to the choice.
+  if(slip)for(const {x0,z0,x1,z1} of blocks)for(let z=z0;z<z1;z++)for(let x=x0,i=x0+z*nx;x<x1;x++,i++){
+   const a=qx[i],b=qz[i];
+   next[i]=x<nx-1&&(depth[i]>DRY||depth[i+1]>DRY)?face(i,i+1,a,x&&qx[i-1]||a,qx[i+1]||a,dt):0;
+   keep[i]=z<nz-1&&(depth[i]>DRY||depth[i+nx]>DRY)?face(i,i+nx,b,z&&qz[i-nx]||b,qz[i+nx]||b,dt):0;
+  }
+  else for(const {x0,z0,x1,z1} of blocks)for(let z=z0;z<z1;z++)for(let x=x0,i=x0+z*nx;x<x1;x++,i++){
    next[i]=x<nx-1&&(depth[i]>DRY||depth[i+1]>DRY)?face(i,i+1,qx[i],x?qx[i-1]:0,qx[i+1],dt):0;
    keep[i]=z<nz-1&&(depth[i]>DRY||depth[i+nx]>DRY)?face(i,i+nx,qz[i],z?qz[i-nx]:0,qz[i+nx],dt):0;
   }
@@ -102,6 +111,7 @@ export function createWater({nx,nz,step=.25,ground,exits=[],rough=ROUGH}){
    const lost=Math.min(d,d*Math.cbrt(d*d)*e.run*r);
    depth[e.i]-=lost;out[e.id]+=lost*area;
   }
+  if(held)held(dt);
   time+=dt;
  }
  // Cover exactly this many seconds in stable steps. Returns steps taken.

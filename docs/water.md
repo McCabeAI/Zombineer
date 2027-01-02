@@ -28,6 +28,17 @@ An untouched place is not simulated at all while away. On a visit its river is d
 
 Other rivers are still painted on flat land and need a real bed and slope first.
 
+## Any worksite
+
+`src/site-water.js` makes the same kind of water for a worksite anywhere on the map (`createSiteWater({x,z})`, not yet used by the game). The window is 201 nodes, 50 m, round the 20 m of soil.
+
+- **Land:** `land.js`, with the crew's digging and filling on top. The water that the map draws there is already standing in it.
+- **Untouched:** nothing is worked out and nothing is saved until dirt moves where water is, or next to it.
+- **Rivers:** held at the map's level where they cross the window's edge, so they find their own flow. Held back, they keep coming, less and less above a metre of rise. Cut off, they drain away downstream. Lakes and sea hold their level at the edge. Dry edges let water run off.
+- **Accuracy:** an undisturbed river stays within a centimetre on average. Some shallow nodes along the banks sit a few centimetres off.
+- **Saves:** `water/<tx>,<tz>@<site>` tiles, kept where water is 2 cm from the map's, and `thing/site-water@<site>`. Two sites do not share water, even where their windows overlap.
+- **Drawing:** the main map must leave a hole `span` metres square at the site, and the water's heights are from the land at its middle (`datum`).
+
 ## Not modelled
 
 Dirt does not wash away, water does not soak in or dry up inside the site, and nothing floats or is pushed by the current. Dirt put underwater stays where it lands.
