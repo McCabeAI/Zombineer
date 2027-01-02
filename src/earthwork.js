@@ -1,6 +1,7 @@
 import {BUCKET_KG,REACH_MIN,REACH_MAX,NATIVE_DENSITY,LOOSE_DENSITY} from './soil.js';
 import {planBank,landingPoint} from './bank.js';
 import {excavation} from './excavation.js';
+import {createDiggers,SHOVEL,BARE} from './diggers.js';
 
 const TRUCK_LOAD=11000;
 export const depths=[1,2,3,5,7];
@@ -89,27 +90,27 @@ export function planDig(soil,cells,ft,bank=null,tools='all',truck=null){
 
 // A crew finishes nearby nodes together. Never teleport a scoop from a
 // disconnected mark or remove soil outside the painted columns.
-export function startDig(soil,plan,saved=null,truck=null,space=null){
+export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  if(!plan.crew||plan.error)throw Error('Dig requires a valid plan');
  const manual=plan.crew.name!=='Excavator';
  // A resumed job skips finished columns. Its last check catches any slides.
  const remaining=new Set(saved?plan.points.filter(p=>soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05):plan.points);
- // A hand crew carries one load between two workers, never a bucketful.
- const limit=manual?(plan.crew.name==='Hands'?23:48):BUCKET_KG;
+ const bare=plan.crew.name==='Hands',limit=manual?(bare?BARE:SHOVEL).load:BUCKET_KG,reach=manual?.7:1.28;
  let passes=saved?.passes??0;
- let moved=saved?.moved??0,from,to,handTime=0,load=0,last=plan.points[0];
- const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get moved(){return moved},get passes(){return passes}};
- function take(){
+ let moved=saved?.moved??0,from,to,load=0,last=plan.points[0];
+ const state={advance,done:false,stopped:!!saved?.stopped,note:'',workers:[],get packers(){return diggers},get moved(){return moved},get passes(){return passes}};
+ let diggers=null;
+ function take(most=limit){
   let mass=0,volume=0;
   for(const p of remaining){
-   if(square(p,from)>1.28**2)continue;
+   if(square(p,from)>reach**2)continue;
    const loose=soil.looseHeight(p.x,p.z)*soil.step**2*LOOSE_DENSITY;
    const room=(1-volume)*LOOSE_DENSITY;
    const capacity=loose>=room?room:loose+(room-loose)*NATIVE_DENSITY/LOOSE_DENSITY;
-   const amount=soil.cutTo(p.x,p.z,p.grade??plan.depth,Math.min(capacity,limit-mass));
+   const amount=soil.cutTo(p.x,p.z,p.grade??plan.depth,Math.min(capacity,most-mass));
    mass+=amount;volume+=Math.min(amount,loose)/LOOSE_DENSITY+Math.max(0,amount-loose)/NATIVE_DENSITY;
    if(soil.quoteCut(p.x,p.z,p.grade??plan.depth)<1e-7)remaining.delete(p);
-   if(volume>=1-1e-8||mass>=limit-1e-7)break;
+   if(volume>=1-1e-8||mass>=most-1e-7)break;
   }
   load=mass;
   return mass;
@@ -117,16 +118,41 @@ export function startDig(soil,plan,saved=null,truck=null,space=null){
  const machine=state.machine=truck?excavation(soil,take,(x,z,kg)=>truck.add(kg),p=>p===plan.haul.spot?1.45:undefined,space):excavation(soil,take,null,null,space);
  if(space&&manual){machine.stow(clearBearing(plan));}
  let started=!space||!manual;
+ // The last drop can settle old fill back into a finished column. Recheck
+ // the depth and trim it, but never loop on a collapsing slope.
+ function recheck(){
+  if(remaining.size)return true;
+  const busy=diggers?.load>0;
+  for(const p of plan.points)if(soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05)remaining.add(p);
+  if(busy)return remaining.size>0;
+  if(!remaining.size){state.done=true;return false}
+  if(++passes>3){state.note='Loose soil slid back into the cut';state.done=true;return false}
+  return true;
+ }
+ // People with shovels spread out over the marks, each to the nearest spot
+ // nobody else is at.
+ if(manual)diggers=createDiggers(soil,{hands:bare,space,saved:saved?.people??about},{
+  next(at,taken,stand){
+   if(state.stopped||!recheck())return null;
+   const drop=landingPoint(soil,plan);
+   if(!drop){if(!diggers.load){state.note='Pile full. Choose a new spot.';state.done=true}return null}
+   const near=[...remaining].filter(p=>!taken(p)).sort((a,b)=>square(a,at)-square(b,at));
+   const tried=[];
+   for(const p of near){
+    if(tried.some(q=>square(p,q)<.49))continue;
+    const at=stand(p);if(at)return {from:p,to:drop,at};
+    if(tried.push(p)>24)break;
+   }
+   return null;
+  },
+  place:()=>landingPoint(soil,plan)??plan.to,
+  take(trip,most){from=trip.from;return take(most)},
+  drop(trip,kg){soil.dump(trip.to.x,trip.to.z,kg)},
+  done(kg){moved+=kg}});
  function next(){
   state.waiting=false;
   if(state.stopped){state.done=true;return}
-  // The previous drop can settle old fill back into a finished column.
-  // Recheck grade and trim it, but never loop on a collapsing slope.
-  if(!remaining.size){
-   for(const p of plan.points)if(soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05)remaining.add(p);
-   if(!remaining.size){state.done=true;return}
-   if(++passes>3){state.note='Loose soil slid back into the cut';state.done=true;return}
-  }
+  if(!recheck())return;
   let best=Infinity;
   for(const p of remaining){
    const d=square(p,last);
@@ -145,38 +171,25 @@ export function startDig(soil,plan,saved=null,truck=null,space=null){
   }else to=landingPoint(soil,plan);
   last=from;
   if(!to){state.note='Pile full. Choose a new spot.';state.done=true;return}
-  load=0;
-  if(!manual){
-   machine.scoop(from);machine.send(to);
-  }else{
-   handTime=0;
-   state.workers=handCrew(soil,from,to,plan.crew.name==='Hands',space);
-  }
+  load=0;machine.scoop(from);machine.send(to);
  }
  function advance(dt){
   if(state.done)return;
-  if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true;return next()}
-  if(state.waiting){machine.advance(dt);return machine.phase==='idle'&&next()}
-  if(!manual){
-   machine.advance(dt);
-   if(machine.phase!=='idle')return;
-  }else{
-   // A compact animation represents a crew pass. Each pass moves the
-   // collected soil only once, at the end of the carry.
-   const before=handTime,after=before+dt/(plan.crew.name==='Hands'?4:3);
-   // People wait for whatever is in their way.
-   if(space&&!space.crew(state.workers,before,Math.min(after,1),load>0)){state.held=(state.held??0)+dt;return}
-   state.held=0;handTime=after;
-   if(before<.26&&handTime>=.26)take();
-   if(before<.68&&handTime>=.68&&load)soil.dump(to.x,to.z,load);
-   for(const worker of state.workers)worker.pose(Math.min(handTime,1),load>0);
-   if(handTime<1)return;
+  if(!started){machine.advance(dt);if(machine.phase!=='idle')return;started=true}
+  if(manual){
+   diggers.advance(dt);state.held=diggers.held;
+   if(state.stopped&&!diggers.load)state.done=true;
+   if(state.done)diggers.leave();
+   return;
   }
+  if(state.waiting){machine.advance(dt);return machine.phase==='idle'&&next()}
+  machine.advance(dt);
+  if(machine.phase!=='idle')return;
   if(load<=0){state.done=true;state.note='No more soil in reach.';return}
   moved+=load;
   next();
  }
- if(started)next();
+ if(manual)diggers.staff(saved?.people?saved.people.filter(q=>!q.off).length:plan.crew.workers);else next();
  return state;
 }
 // A quarter turn from where the truck stops.
@@ -186,32 +199,4 @@ export function clearBearing(plan,pits=[]){
  const all=[...plan.points,plan.to,...pits].filter(Boolean).map(p=>Math.atan2(p.x,p.z)).sort((a,b)=>a-b);let best=0,yaw=0;
  all.forEach((a,i)=>{const d=i?a-all[i-1]:a+2*Math.PI-all.at(-1);if(d>best){best=d;yaw=a-d/2}});
  return yaw;
-}
-
-// Two workers travel on opposite sides of the path. Bend their routes
-// around the stationary tracks and sample the actual worked surface.
-export const INNER=3.12; // as close as a person walks to the excavator
-export function handCrew(soil,a,b,hands,space=null){
- const az=Math.atan2(a.x,a.z),delta=Math.atan2(b.x,b.z)-az;
- let turn=Math.atan2(Math.sin(delta),Math.cos(delta));
- const room=hands?.54:.83;
- const radius=(walk,side)=>{const r=radial(a)+(radial(b)-radial(a))*walk,inner=Math.max(INNER,r-room);return side<0?inner:Math.max(r+room,inner+1)};
- const way=turn=>Array.from({length:25},(_,i)=>[-1,1].map(side=>{const w=i/24,r=radius(w,side),t=az+turn*w;return {x:Math.sin(t)*r,z:Math.cos(t)*r}})).flat();
- // Go the other way round when something stands in the short way.
- if(space&&way(turn).some(p=>!space.stands(p))){const other=turn-Math.sign(turn||1)*2*Math.PI;if(way(other).every(p=>space.stands(p)))turn=other}
- const crew=[-1,1].map(side=>{
-  const person={type:'driver',scale:1,variant:0,pose};
-  function pose(t,loaded){
-   const walk=t<.26?0:t<.68?(t-.26)/.42:(1-t)/.32;
-   const angle=az+turn*walk,r=radius(walk,side);
-   const x=Math.sin(angle)*r,z=Math.cos(angle)*r;
-   const yaw=t<.26?az+(side>0?Math.PI:0):angle+Math.sign(turn||1)*(t<.68?1:-1)*Math.PI/2;
-   const step=Math.round(2+2*Math.sin(31*walk));
-   const variant=t<.26?(hands?20:10)+Math.round(4*t/.26):
-    loaded&&t<.68?30+step:step*2-4;
-   Object.assign(person,{x,z,yaw,lift:soil.height(x,z),variant});
-  }
-  pose(0,false);return person;
- });
- crew.path=way(turn);return crew;
 }

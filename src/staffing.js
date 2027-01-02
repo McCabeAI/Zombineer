@@ -1,0 +1,42 @@
+import {assignment} from './earthwork.js';
+import {SHOVEL} from './diggers.js';
+
+// How many people a dirt job can use, and how long it takes that many. The
+// town's list decides how many come. Nothing here fixes the number.
+const MOST=8,SWITCH=8,LOADERS=.0055;
+// Two people don't halve the time. They wait for each other at the pile.
+// Measured by running jobs with one to eight people.
+const speed=n=>n<2?.52*n:(n/2)**.58,crowd=(from,to)=>speed(from)/speed(to);
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+// What it takes people with shovels, in place of the machine.
+function byShovel(plan){
+ if(!plan.to||!plan.center||plan.haul||plan.ramp||plan.finish)return null;
+ const kg=plan.raise?Math.max(plan.total??0,plan.kg-(plan.total??0)):plan.kg,haul=Math.max(3,gap(plan.to,plan.center));
+ return assignment(kg,haul,'shovels').minutes+(plan.steep?kg*SHOVEL.firm:0);
+}
+// Adds to plan.crew: fewest, most, minutesFor(n), pick(n), skills and tools.
+// They are worked out from the plan, so they are never saved.
+export function staffing(plan){
+ const first=plan.crew;if(!first||first.minutesFor)return plan;
+ const {name}=first,manual=name==='Shovels'||name==='Hands',{haul}=plan;
+ const fewest=!haul?1:haul.mode==='in'?3:2,room=Math.max(1,Math.min(MOST,Math.round((plan.points.length+(plan.cuts?.length??0))*.0625/.8)));
+ const shovel=manual?null:byShovel(plan);
+ const pick=n=>{
+  if(!(n>=fewest))return null;
+  if(manual){const k=Math.min(n,room);return {name,workers:k,minutes:first.minutes*crowd(first.workers,k)}}
+  if(haul){
+   const k=Math.min(n,haul.mode==='in'?6:2);
+   return {name,workers:k,minutes:first.minutes+(haul.mode==='in'?plan.kg*LOADERS*(4/(k-2)-1):0)};
+  }
+  // A second person can sit ready in the excavator for the trim.
+  const machine={...first,workers:first.touch?Math.min(2,n):1,minutes:first.minutes-(first.touch&&n>1?SWITCH:0)};
+  const k=Math.min(n,room),hands=shovel&&shovel*crowd(2,k);
+  // Enough people with shovels can be done before a machine has warmed up.
+  return hands<machine.minutes*.95?{name:'Shovels',workers:k,minutes:hands}:machine;
+ };
+ let most=fewest;for(let n=fewest+1;n<=MOST;n++)if(pick(n).minutes<pick(most).minutes*.98)most=n;
+ const skills=manual?['digging']:['machines','digging'],tools=manual?[name.toLowerCase()]:[...name==='Bulldozer'?['bulldozer']:['excavator'],...first.touch?['excavator']:[],...haul?['dump truck']:[]];
+ const hide=value=>({value,enumerable:false});
+ Object.defineProperties(first,{fewest:hide(fewest),most:hide(most),pick:hide(pick),minutesFor:hide(n=>pick(n)?.minutes??Infinity),skills:hide(skills),tools:hide(tools)});
+ return plan;
+}

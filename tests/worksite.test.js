@@ -21,7 +21,7 @@ test('closing part way through with '+tools+' keeps every pound and the job fini
  await r.settled();
  const moved=r.job.moved;
  r=await open(disk);
- near(r.job.moved,moved);near(r.soil.looseKg,moved);near(r.soil.dugKg,moved);
+ near(r.job.moved,moved);near(r.soil.looseKg,moved);near(r.soil.dugKg,moved+(r.job.packers?.load??0));
  assert.equal(r.speed,3);assert.equal(r.plan.ft,3);
  run(r,4000);await r.settled();
  assert(r.job.done);near(r.job.moved,p.kg,.2);near(r.soil.looseKg,p.kg,.2);

@@ -68,7 +68,7 @@ test('a small scrape avoids machine setup and each available crew stops after it
   const soil=createSoil(),plan=planDig(soil,mark(west),5,east,tools);
   assert.equal(plan.crew.name,name);
   const job=startDig(soil,plan);
-  for(let i=0;i<40&&!soil.dugKg;i++)job.advance(.1);
+  for(let i=0;i<200&&!soil.dugKg;i++)job.advance(.1);
   assert(soil.dugKg>0&&soil.looseKg===0);
   job.stopped=true;
   finish(job);
