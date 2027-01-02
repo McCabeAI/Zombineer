@@ -53,7 +53,7 @@ test('a second drawing waits its turn',async()=>{
 
 test('the river runs into a ditch dug from several spots, as one water',async()=>{
  const sites=await open(),z=300,x=channel(z)+bank(z)+6,m=new Map();
- for(let i=-32;i<=32;i++)for(let j=-2;j<=2;j++)if(!sites.sketch({x,z}).soil.shut(i/4,j/4))m.set(i+4096*j,{x:i/4,z:j/4,top:-.9});
+ const {soil}=sites.sketch({x,z});for(let i=-30;i<=30;i++)for(let j=-1;j<=1;j++)if(!soil.shut(i/4,j/4))m.set(i+4096*j,{x:i/4,z:j/4,top:-1.2});
  const stations=sites.survey(m,{x,z},{tools:'shovels'});assert(stations.length>1);
  sites.begin({stations,options:{tools:'shovels'}});await later(100);await work(sites,2500,()=>{},6);
  assert(!sites.project);for(let t=0;t<120;t+=.5)sites.tick(.5,Infinity);assert.equal(sites.waters.list.length,1);

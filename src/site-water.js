@@ -190,7 +190,7 @@ export function createSiteWater(place,{nodes:N=SITE_NODES}={}){
   }
   const timed=budget!==Infinity,until=timed?performance.now()+budget:Infinity;
   let ran=false;
-  while(owed>(timed?STRIDE-1e-3:1e-6)&&!asleep){
+  while(owed>(timed?STRIDE-1e-3:.2499)&&!asleep){
    const dt=min(timed?STRIDE:.25,owed);burst(dt);owed-=dt;ran=true;
    if(performance.now()>until)break;
   }
