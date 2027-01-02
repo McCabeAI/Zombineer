@@ -57,7 +57,7 @@ export function createTown(world,camp,ridge,rates=RATES){
  // How far somebody is from a job, in points of skill. See roster.js.
  const far=(p,id)=>{
   const {site}=jobs[id];
-  if(p.site==='road'){const all=p.rode?rates.ride:rates.trip;return 2*(p.to===site?p.trip:all-p.trip)/all}
+  if(p.site==='road'&&!p.near){const all=p.rode?rates.ride:rates.trip;return 2*(p.to===site?p.trip:all-p.trip)/all}
   return p.site!==site?2:site==='camp'?Math.min(1.5,(camp.metres?.(p.id,id)??0)/30):0;
  };
  const folk=()=>state.people.map(p=>({...who(p.id),...p,far:Object.fromEntries(Object.keys(jobs).map(id=>[id,far(p,id)]))}));
@@ -74,7 +74,7 @@ export function createTown(world,camp,ridge,rates=RATES){
    Array.isArray(s.people)&&s.people.length===residents.length&&residents.every(r=>{const p=s.people.find(q=>q.id===r.id);
     return p&&['camp','road','ridge'].includes(p.site)&&Number.isFinite(p.trip)&&(p.job===null||ids.includes(p.job))});
  }
- const save=()=>{world.set(KEY,clone(state))};
+ const save=()=>{if(ridge.pickup)state.yard=ridge.pickup.save;world.set(KEY,clone(state))};
 
  // Work out who goes where. Called whenever anything that matters changes.
  function settle(){
@@ -86,9 +86,12 @@ export function createTown(world,camp,ridge,rates=RATES){
   if(moved)changes++;
   return moved;
  }
+ const first=()=>entry('ground').on&&(!entry('wood').on||state.order.indexOf('ground')<state.order.indexOf('wood'));
  // Turn the decision into orders. Everyone finishes what is in their hands.
  function send(){
   const {people}=state,at=p=>p.job?jobs[p.job].site:'camp';
+  // Whichever job is higher on the list has first call on the pickup.
+  camp.lend?.(first());
   for(const p of people){
    if(p.site==='camp'&&at(p)==='ridge')camp.leave(p.id);
    // Somebody in the pickup finishes the trip. On foot they turn round.
@@ -100,9 +103,14 @@ export function createTown(world,camp,ridge,rates=RATES){
   if(ridge.job&&!ridge.job.done)ridge.staff(people.filter(p=>p.site==='ridge'&&p.job==='ground').length);
  }
  // A crew reports something at the moment it happens.
- function heard({kind,id,stop,rode}){
+ function heard({kind,id,ids,stop,rode}){
   const p=state.people.find(q=>q.id===id);
   if(kind==='gone'&&p){Object.assign(p,{site:'road',to:'ridge',rode:!!rode,trip:rode?rates.ride:rates.trip});if(rode)state.pickup='road'}
+  // At Iron Ridge people get out one by one. Going home they are off once
+  // everybody is in and the pickup is out of sight.
+  if(kind==='here'&&p){Object.assign(p,{site:'ridge',trip:0,near:false,rode:false});state.pickup='ridge'}
+  if(kind==='on foot'&&p)Object.assign(p,{near:false,rode:false,trip:rates.trip});
+  if(kind==='set off'){state.pickup='road';for(const q of state.people)if(ids.includes(q.id))Object.assign(q,{near:false,trip:rates.ride})}
   if(kind==='errand'){
    // Someone good at it gets about twice as much done.
    const {stores}=state,best=what=>.5+.5*good(p,what)/9;
@@ -114,7 +122,8 @@ export function createTown(world,camp,ridge,rates=RATES){
    }
   }
   if(settle())changes++;
-  send();
+  // The crew saves the moment the pickup leaves, so the town has to as well.
+  send();save();
  }
  function finish(id){off(id);entry(id).done=true;state.order=state.order.filter(o=>o!==id);changes++}
  // A job the player has asked for goes on top of the list.
@@ -132,22 +141,32 @@ export function createTown(world,camp,ridge,rates=RATES){
   state.stores.water=Math.max(0,state.stores.water-rates.water);
   state.stores.food=Math.max(0,state.stores.food-rates.food);
   if(state.clock%rates.woodEvery===0)camp.spend(1);
-  for(const p of state.people)if(p.site==='road'&&--p.trip<=0){
-   if(p.to==='ridge'){Object.assign(p,{site:'ridge',trip:0});if(p.rode)state.pickup='ridge';p.rode=false}
+  const riding=[];
+  for(const p of state.people)if(p.site==='road'&&!p.near&&--p.trip<=0){
+   if(p.to==='ridge'&&p.rode&&ridge.pickup){p.near=true;p.trip=0;riding.push(p.id)}
+   else if(p.to==='ridge'){ridge.pickup?.enter(p.id);Object.assign(p,{site:'ridge',trip:0});if(p.rode)state.pickup='ridge';p.rode=false}
    else if(!p.rode&&camp.arrive(p.id)){p.site='camp';p.trip=0}else p.trip=p.rode?0:1;
   }
+  if(riding.length)ridge.pickup.arrive(riding);
   // Everyone in the pickup comes in together, once the way is clear.
-  const back=state.people.filter(p=>p.site==='road'&&p.rode&&p.to==='camp'&&p.trip<=0);
+  const back=state.people.filter(p=>p.site==='road'&&p.rode&&!p.near&&p.to==='camp'&&p.trip<=0);
   if(back.length&&camp.giveBack(back.map(p=>p.id))){for(const p of back)Object.assign(p,{site:'camp',trip:0,rode:false});state.pickup='camp'}
   // People called away from Iron Ridge set off once they are clear of the work.
-  const staying=state.people.filter(p=>p.site==='ridge'&&p.job==='ground').length,present=ridge.job&&!ridge.job.done?ridge.present:0;
+  const staying=state.people.filter(p=>p.site==='ridge'&&p.job==='ground').length,present=ridge.job?ridge.tied??(ridge.job.done?0:ridge.present):0;
   const going=state.people.filter(p=>p.site==='ridge'&&p.job!=='ground');
-  const off=going.slice(0,Math.max(0,going.length-Math.max(0,present-staying)));
-  // The pickup goes home with the last of them, or sooner if there is wood to
-  // fetch with it.
-  const rode=off.length>0&&state.pickup==='ridge'&&(on('wood').length>0||!state.people.some(p=>p.site==='ridge'&&!off.includes(p)));
-  if(rode)state.pickup='road';
-  for(const p of off)Object.assign(p,{site:'road',to:'camp',rode,trip:rode?rates.ride:rates.trip});
+  const ready=going.slice(0,Math.max(0,going.length-Math.max(0,present-staying)));
+  // When everybody is leaving they wait for each other, and go together.
+  // With others still at work, they give it a moment in case more are coming.
+  const same=going.map(p=>p.id).join();if(same!==state.going){state.going=same;state.since=state.clock}
+  const hold=state.pickup==='ridge'&&(staying?state.clock-state.since<8:ready.length<going.length),off=hold?[]:ready;
+  // The pickup goes home with the last of them, or sooner if wood is
+  // higher on the list and needs it.
+  const rode=off.length>0&&state.pickup==='ridge'&&(on('wood').length>0&&!first()||!state.people.some(p=>p.site==='ridge'&&!off.includes(p)));
+  if(rode&&!ridge.leave)state.pickup='road';
+  for(const p of off){
+   const near=rode&&!!ridge.leave,rides=ridge.leave?ridge.leave(p.id,rode):rode;
+   Object.assign(p,{site:'road',to:'camp',rode:rides,near:near&&rides,trip:rides?rates.ride:rates.trip});
+  }
   watchRidge();settle();send();save();
  }
  // Every second falls at the same moment of the town's clock however the
@@ -156,7 +175,7 @@ export function createTown(world,camp,ridge,rates=RATES){
   watchRidge();
   while(dt>1e-9){
    const t=Math.min(dt,due);
-   camp.advance(t,heard);dt-=t;due-=t;
+   camp.advance(t,heard);ridge.pickup?.advance(t,heard);dt-=t;due-=t;
    if(due<1e-9){due=1;second()}
   }
  }
@@ -202,6 +221,8 @@ export function createTown(world,camp,ridge,rates=RATES){
   const rest=state.order.filter(o=>o!==id),at=next?rest.indexOf(next):list.length?rest.indexOf(list.at(-1))+1:rest.length;
   rest.splice(at,0,id);state.order=rest;
  })}
+ // Test only. The pickup is mended at once.
+ const mend=()=>{finish('fix');state.fixed=rates.repair;camp.equip(true);change(()=>{})};
  const drop=id=>change(()=>{lost.push(id);off(id)});
  const restore=id=>change(()=>{entry(id).on=true;if(!state.order.includes(id))state.order.push(id)});
  // Change how many people a level brings, or where the level is.
@@ -231,7 +252,13 @@ export function createTown(world,camp,ridge,rates=RATES){
    free:state.people.filter(p=>!p.job).map(p=>({id:p.id,name:who(p.id).name,role:who(p.id).role}))};
  }
  // Camp takes its people back at the spot the save left them.
+ if(state.pickup==='camp')camp.reclaim?.();
+ if(ridge.pickup)ridge.managed=true;
  camp.muster(state.people.filter(p=>p.site==='camp').map(p=>p.id));
+ // And Iron Ridge has the pickup back where it stood.
+ if(ridge.pickup&&(state.yard||state.pickup==='ridge'))try{
+  if(state.yard)ridge.pickup.restore(state.yard);else ridge.pickup.park();
+ }catch{ridge.pickup.restore({truck:null,people:[]});if(state.pickup==='ridge')ridge.pickup.park();for(const p of state.people)if(p.near)Object.assign(p,{near:false,trip:1})}
  settle();send();
- return {get state(){return state},get changes(){return changes},advance,view,more,fewer,drag,drop,restore,set,undo};
+ return {get state(){return state},get changes(){return changes},advance,view,more,fewer,drag,drop,restore,set,undo,mend};
 }

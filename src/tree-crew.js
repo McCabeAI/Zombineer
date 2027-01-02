@@ -191,12 +191,15 @@ function sound(job){
 
 // Where somebody is some seconds from now if nobody interrupts them. They
 // stay at the end of it. A driver is inside the truck until it has parked.
+// Plans are checked a moment at a time. Without some slack, the next in line
+// can turn up a hair too early and nobody gets in.
+const SLACK=.3;
 const mounting=(seat,pace)=>seats.pickup.places[seat].cab?.6:pace.climb;
 function where(w,t,pace){
  const done=w.total-w.left+t,u=w.total?min(1,done/w.total):1;
  if(w.step==='drive')return {truck:t>=w.left?spotOf(w.to):drive(w.to,w.from).at(done)};
  // In or on the truck, out of everyone's way.
- if(ABOARD.has(w.step)||w.step==='mount'&&t>=w.left||w.step==='board'&&t>w.left+mounting(w.berth,pace))return {inside:true};
+ if(ABOARD.has(w.step)||w.step==='mount'&&t>=w.left||w.step==='board'&&t>w.left+mounting(w.berth,pace)+SLACK)return {inside:true};
  // Walking to a tree claims the room to fell it, from the moment they arrive.
  if(w.step==='go'&&w.tree&&t>w.left){const {chop}=pace;return where({step:'chop',tree:w.tree,left:chop,total:chop},t-w.left,pace)}
  if(w.path)return {...along(w.path,u),load:loaded(w)||w.step==='fetch'&&u===1,reach:w.step==='carry'&&u===1&&done<w.total+pace.stack};
@@ -216,7 +219,7 @@ function where(w,t,pace){
  }
  return {...w.at,load:w.step==='stack'||loaded(w),reach:w.step==='stack'};
 }
-const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='go'?pace.chop+pace.fall+pace.trim:w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:w.step==='board'?mounting(w.berth,pace):0);
+const until=(w,pace)=>w.step==='idle'?0:w.left+(w.step==='go'?pace.chop+pace.fall+pace.trim:w.step==='chop'?pace.fall+pace.trim:w.step==='fall'?pace.trim:w.step==='carry'?pace.stack:w.step==='board'?mounting(w.berth,pace)+SLACK:0);
 function meets(a,b){
  if(a.load||b.load)for(const [p,q] of [[a,b],[b,a]])if(p.load){
   // Room to swing a log on or off a pile, one at a time.
@@ -346,7 +349,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  function launch(w,i,step){
   const {truck}=state.job;
   if(step==='leave'){
-   if(!w.off&&w.task==='out'&&hitch(w))return;
+   if(!w.off&&w.task==='out'&&hitch(w,i))return;
    return w.off||w.task==='out'?go(w,step,[w.off?GATE:EDGE]):next(w,i);
   }
   if(step==='walk')return w.task===w.stand?go(w,step,errands[w.task][w.leg].places):next(w,i);
@@ -357,6 +360,9 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    return go(w,step,w.to==='truck'?nearest(w,slots.bed[truck.at]):beside(w.to,w),true);
   }
   if(step==='mount'){
+   // Whoever gets to the tailgate first goes to the front of the bed.
+   const inner=w.berth!==undefined&&others(w).find(o=>o.step==='board'&&hemmed('pickup',o.berth,[w.berth]));
+   if(inner)[w.berth,inner.berth]=[inner.berth,w.berth];
    if(w.berth===undefined||dist(w.at,entry(truck.at,w.berth))>.1||!attempt(w,{step,total:mounting(w.berth,pace)}))return next(w,i);
    return;
   }
@@ -436,6 +442,8 @@ function labor(state,supply,site,pace,wrote=()=>{}){
   const mine=o=>o.to==='truck'||o.step==='load'||o.tree&&o.tree.site===at||o.to===at;
   const coming=job.workers.filter(o=>o!==me&&o.seat===undefined&&mine(o)),hands=coming.filter(o=>o.to==='truck'||act(o)==='load'||['fall','trim'].includes(act(o)));
   if(load>=pace.bed)return {to:'camp',ready:true,left};
+  // Somebody at Camp needs it. Home with whatever is aboard.
+  if(called())return {to:'camp',ready:!hands.length,left};
   if(load+hands.length>=pace.bed)return {to:'camp',ready:false,left};
   const waiting=state[at];
   // With nothing left to cut, whoever isn't loading can take a seat.
@@ -475,12 +483,12 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  function fetching(w){
   const {job}=state;
   if(job.truck.at!=='camp'||job.workers.some(o=>o!==w&&(near(o,'camp')||o.berth!==undefined)))return false;
-  return lot()>=pace.bed||lot()>0&&job.goal-state.camp-lot()-job.workers.filter(o=>o!==w&&(loaded(o)||o.tree)).length<=0;
+  return called()||lot()>=pace.bed||lot()>0&&job.goal-state.camp-lot()-job.workers.filter(o=>o!==w&&(loaded(o)||o.tree)).length<=0;
  }
  // A place in the pickup, when it is going and wants one more.
  function rideOffer(w){
   const {truck,pickup}=state.job;
-  if(tripping()||!pickup&&!truck.load&&truck.at==='camp'||truck.at==='camp'&&truck.load||!near(w,truck.at)&&!fetching(w))return null;
+  if(tripping()||claimed()||!pickup&&!truck.load&&truck.at==='camp'||truck.at==='camp'&&truck.load||!near(w,truck.at)&&!fetching(w))return null;
   const out=leaving(w);if(!out)return null;
   const taken=aboard().filter(o=>o!==w).map(o=>o.seat??o.berth),logs=aboardSoon(w),free=freeSeats('pickup',{taken,logs,kg:logs*pace.log})[0];
   return free&&taken.length<going(out)?{seat:free.i,...out,driver:!taken.includes(0)}:null;
@@ -492,15 +500,41 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  // People off to Iron Ridge take the pickup when the wood doesn't need it and
  // it beats walking. The work decides, and then the seconds.
- const tripping=()=>state.job.workers.some(o=>o.task==='out'&&(o.seat!==undefined||o.berth!==undefined));
- function hitch(w){
+ // It starts from Camp. Whoever brings it home from the woods first isn't on it yet.
+ const tripping=()=>state.job.truck.at==='camp'&&state.job.workers.some(o=>o.task==='out'&&(o.seat!==undefined||o.berth!==undefined));
+ // Seconds until the wood crew has the pickup back at Camp and empty.
+ function due(){
+  const {truck,workers}=state.job,driver=workers.find(o=>o.step==='drive'),each=pace.alone+1;
+  if(driver)return driver.to==='camp'?driver.left+truck.load*each:driver.left+drive('camp',driver.to).seconds+15;
+  if(truck.at==='camp')return truck.load*each+3;
+  return drive('camp',truck.at).seconds+truck.load*each+15;
+ }
+ // Somebody bound for Iron Ridge has first call on it.
+ const called=()=>state.job.lend&&state.job.pickup&&state.job.workers.some(o=>o.task==='out'&&!o.off);
+ const claimed=()=>called()&&state.job.truck.at==='camp'&&!state.job.truck.load;
+ function hitch(w,i){
   const {job}=state,{truck}=job,crew=team();
-  if(!job.pickup||job.lent||truck.at!=='camp'||truck.load||job.workers.some(o=>o.step==='drive')||aboard().some(o=>o!==w&&o.task!=='out'))return false;
-  if(crew.length&&(lot()||crew.some(o=>o.tree&&o.tree.site!=='camp'))) return false;
+  if(!job.pickup||job.lent)return false;
+  const busy=truck.at!=='camp'||truck.load||job.workers.some(o=>o.step==='drive')||aboard().some(o=>o!==w&&o.task!=='out');
+  const walking=onFoot(dist(w.at,EDGE)/WALK+TRIP.walk),riding=at=>onFoot(at/WALK)+drive('out','camp').seconds+TRIP.ride+TRIP.enter;
+  // The list puts their job first. So they wait for it unless it will be
+  // a long while, and the wood crew leaves it to them.
+  if(busy){
+   const tries=w.step==='wait'?w.tries??0:0;if(!job.lend||tries>200||due()>75)return false;
+   // They take the last load off it themselves.
+   if(truck.at==='camp'&&truck.load&&!job.workers.some(o=>o.step==='drive')&&job.workers.filter(o=>o!==w&&['unload','meet'].includes(act(o))).length<1){
+    if(slots.bed.camp.some(p=>dist(p,w.at)<1)){drop(w,i);return true}
+    if(go(w,'meet',nearest(w,slots.bed.camp),false,false))return true;
+   }
+   // They stand by at Camp, where it parks.
+   if(!tries&&w.step!=='aside'&&dist(w.at,stops.camp)>14&&go(w,'aside',[...slots.rest].sort((a,b)=>dist(a,stops.camp)-dist(b,stops.camp)),false,false)){w.want='leave';return true}
+   enter(w,'wait',LOOK,{want:'leave',tries:tries+1});return true;
+  }
+  if(!job.lend&&crew.length&&(lot()||crew.some(o=>o.tree&&o.tree.site!=='camp'))) return false;
   const left=job.goal-state.camp-crew.filter(loaded).length;
-  if(crew.length&&left>0&&![null,'camp'].includes(aim(crew,left)))return false;
+  if(!job.lend&&crew.length&&left>0&&![null,'camp'].includes(aim(crew,left)))return false;
   const free=freeSeats('pickup',{taken:aboard().filter(o=>o!==w).map(o=>o.seat??o.berth)})[0];if(!free)return false;
-  const pick=best([{kind:'ride',cost:onFoot(dist(w.at,entry('camp',free.i))/WALK)+drive('out','camp').seconds+TRIP.ride},{kind:'walk',cost:onFoot(dist(w.at,EDGE)/WALK+TRIP.walk)}]);
+  const pick=best([{kind:'ride',cost:riding(dist(w.at,entry('camp',free.i)))},{kind:'walk',cost:walking}]);
   return pick.kind==='ride'&&(climbOn(w,free.i)||(wait(w,'leave'),true));
  }
  // In a seat and bound for Iron Ridge. The driver waits a while for whoever is
@@ -537,7 +571,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
    if(w.seat!==0&&!crew.some(o=>o!==w&&(o.seat===0||o.berth===0)))return out();
    return tripRide(w);
   }
-  if(tripping())return out();
+  if(tripping()||claimed())return out();
   // The last one on the job takes the pickup home before going.
   const last=away(w)&&truck.at!=='camp'&&!team().length&&!crew.some(o=>o!==w&&o.seat===0);
   if(away(w)&&!last)return out();
@@ -637,7 +671,7 @@ function labor(state,supply,site,pace,wrote=()=>{}){
  }
  function drop(w,i){
   const {truck,workers}=state.job;
-  if(away(w)||truck.at!=='camp'||!truck.load||!slots.bed.camp.some(p=>dist(p,w.at)<1))return next(w,i);
+  if(away(w)&&(w.off||!called())||truck.at!=='camp'||!truck.load||!slots.bed.camp.some(p=>dist(p,w.at)<1))return next(w,i);
   const helped=workers.some(o=>o.step==='help');
   if(shuttle(w,'unload',beside('camp',w),helped?pace.lift:pace.alone))truck.load--;
  }
@@ -777,7 +811,9 @@ export function treeCrew(world,site=SITE,pace=PACE){
   get people(){return [...state.job.workers.map(w=>({id:w.id,state:w.off?'leaving':w.step==='idle'?'idle':'working'})),...state.job.coming.map(id=>({id,state:'coming'}))]},
   // Seconds until something next changes, for running several jobs in step.
   next(){const {on,workers,coming,look}=state.job;return on?min(Infinity,...workers.filter(w=>w.step!=='idle').map(w=>w.left),...coming.length?[look]:[]):Infinity},
-  has:p=>cut.has(name(p)),giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
+  has:p=>cut.has(name(p)),lend(yes){if(!!state.job.lend!==yes){if(yes)state.job.lend=true;else delete state.job.lend}},giveBack(ids){const ok=work.giveBack(ids);if(ok){changes++;save()}return ok},
+  // A pickup nobody has: older games could close as it drove off. It never left.
+  reclaim(){const {job}=state;if(!job.lent)return;delete job.lent;Object.assign(job,{pickup:true,method:'truck'});changes++;save()},advance,pose,wheels,plan,left,order,staff,start,pause,reset,equip,muster,task,arrive,spend,keep,
   // Has somebody begun what they were last asked to do?
   begun:id=>!state.job.workers.find(w=>w.id===id)?.late};
  const at=p=>q=>q?.kind==='logs'&&q.x===p.x&&q.z===p.z;
