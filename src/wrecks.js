@@ -6,6 +6,7 @@
 import {createPhysics,loadPhysics,STEP} from './physics.js';
 import {wreckShapes} from './wreck-shapes.js';
 import {freeSpot,scenery} from './solids.js';
+import {trouble} from './trouble.js';
 
 const CELL=.25,AREA=CELL*CELL,G=9.81;
 const press=150000,soak=8000; // pascals per metre sunk in, and per metre a second
@@ -24,6 +25,9 @@ const turn=(q,x,y,z)=>{
 };
 // The less steep of two slopes, or level where they disagree.
 const gentler=(a,b)=>a*b<=0?0:Math.abs(a)<Math.abs(b)?a:b;
+// A pose anyone could have pushed something into, near the worksite.
+export const sane=p=>[p.x,p.y,p.z].every(number)&&Math.abs(p.x)<60&&Math.abs(p.z)<60&&p.y>-9&&p.y<30;
+export const upright=q=>!!q&&[q.x,q.y,q.z,q.w].every(number)&&Math.abs(Math.hypot(q.x,q.y,q.z,q.w)-1)<.05;
 const back=q=>({x:-q.x,y:-q.y,z:-q.z,w:q.w});
 
 // Where an upright line at x,z enters the wreck from below, or null.
@@ -53,12 +57,18 @@ export function createWrecks(ground){
   get moving(){return list.some(w=>w.quiet<QUIET)},
   get solids(){return boxes??=list.flatMap(outline)},
   get load(){return load()},
+  snapshot,restore,
   // For the checks: the deepest any two solid things are into each other.
   get closest(){let d=.05;if(physics)for(const [i,w] of list.entries()){if(pusher)d=Math.min(d,physics.gap(w.body,pusher));for(const v of list.slice(i+1))d=Math.min(d,physics.gap(w.body,v.body))}return d}};
  function add({type,variant=0,x,y=0,z,q,yaw=0,rest=false}){
   const shape=wreckShapes[type];if(!shape)throw Error('No weight for '+type);
   const w={of:'wreck '+ ++count,type,variant,shape,t:{x,y,z},q:q?{...q}:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},quiet:rest?QUIET:0,felt:null,pose:{}};
   list.push(w);if(physics)embody(w);show(w);return w;
+ }
+ // Where everything was, to go back to if the engine ever fails.
+ function snapshot(){return list.every(w=>sane(w.t)&&upright(w.q))?list.map(w=>({w,t:{...w.t},q:{...w.q},quiet:w.quiet})):null}
+ function restore(old,rest=false){
+  for(const {w,t,q,quiet} of old)if(list.includes(w)){w.t={...t};w.q={...q};w.quiet=rest?QUIET:quiet;w.mark=null;show(w)}
  }
  function clear(){if(physics)for(const w of list)physics.remove(w.body);list.length=0;boxes=null}
  function embody(w){
@@ -203,7 +213,7 @@ export function createWrecks(ground){
  function load(){
   if(!physics||!pusher)return {count:0,tonnes:0};
   const seen=new Set([pusher]);let kg=0;
-  for(const b of seen)for(const w of list)if(!seen.has(w.body)&&physics.gap(w.body,b,.1)<.08){seen.add(w.body);kg+=w.shape.mass}
+  for(const b of seen)for(const w of list)if(!seen.has(w.body)&&physics.gap(w.body,b,.1,b===pusher)<.08){seen.add(w.body);kg+=w.shape.mass}
   return {count:seen.size-1,tonnes:kg/1000};
  }
  return wrecks;
@@ -223,9 +233,10 @@ export function createRidgeWrecks(site,{blocks=[],around=()=>[]}={}){
  ridge.ready=site.ready.then(async()=>{
   const {world}=site;
   try{await world.load([key])}catch{return}
-  const saved=world.get(key)?.list;
+  const saved=world.get(key)?.list?.filter?.(w=>wreckShapes[w?.type]&&number(w.variant)&&sane(w)&&upright(w.q));
   soil=site.soil;
-  if(!Array.isArray(saved)||!saved.every(w=>wreckShapes[w?.type]&&[w.variant,w.x,w.y,w.z,w.q?.x,w.q?.y,w.q?.z,w.q?.w].every(number)))return;
+  // One damaged wreck doesn't cost the others.
+  if(!saved?.length)return;
   for(const w of saved)wrecks.add(w);
   publish();
  });
@@ -268,11 +279,20 @@ export function createRidgeWrecks(site,{blocks=[],around=()=>[]}={}){
    if(!loading&&!failed)loading=loadPhysics().then(()=>{if(!hosted&&!own)alone()}).catch(()=>{failed=true}).finally(()=>{loading=null});
   }
   if(own&&moving){
+   const safe=wrecks.snapshot();
+   try{
    idle=0;own.visit(around());acc+=dt;
    while(acc+1e-10>=STEP){
     acc-=STEP;if(wrecks.before(STEP))stale||=STEP;
     if(stale&&(stale+=STEP)>.15){stale=0;own.setGround(soil.size,soil.step,firm)}
     own.step();wrecks.after(STEP);
+   }
+   if(!wrecks.snapshot())throw Error('A wreck was lost');
+   }catch(err){
+    // Leave everything where it last was, at rest, and start afresh.
+    trouble.note('The physics failed and was started again',err,JSON.stringify(safe?.map(s=>s.t)));
+    acc=stale=0;const old=own;own=null;wrecks.leave();try{old.free()}catch{/* it is gone already */}
+    if(safe)wrecks.restore(safe,true);
    }
    revision=soil.revision;
   }else if(own&&(idle+=dt)>2)drop();

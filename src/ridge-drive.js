@@ -6,6 +6,7 @@ import {actors} from './driver.js';
 import {ridge} from './worksite.js';
 import {ridgeDozer as dozer,pad} from './ridge-dozer.js';
 import {x,z} from './dig-site.js';
+import {trouble} from './trouble.js';
 
 const bounds={west:x-60,east:x+60,north:z-60,south:z+60};
 const el=id=>document.getElementById('ridge-'+id);
@@ -157,7 +158,9 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    a.step=walk.time*7;a.yaw=Math.atan2(p.x-a.x,p.z-a.z);
    if(t===1){actors.person=walk=null;if(queued){dozer.order(queued);queued=null;following=true}set('run')}
   }
-  if(changed)update();
+  // Test builds say so when something had to be put right.
+  if(trouble.news){set(phase,'Test note: '+trouble.news);trouble.told()}
+  else if(changed)update();
   if(following&&changed){
    const {cam}=view(),goal=dozer.goal,lead=goal?Math.min(.6,4.5/gap(p,goal)):0;
    const track=k=>cam[k]+(p[k]+(goal?(goal[k]-p[k])*lead:0)-cam[k])*(1-Math.exp(-dt*4));

@@ -51,22 +51,29 @@ export function createPhysics(){
   const b=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q)
    .setCcdEnabled(true).setCanSleep(!restless).setAngularDamping(.12)
    .setAdditionalMassProperties(mass,centre,inertia,{x:0,y:0,z:0,w:1}));
-  for(const {points,above,under} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
-   .setDensity(0).setFriction(above?.2:.35).setCollisionGroups(above?ABOVE:under?UNDER:SOLID),b);
+  for(const {points,above,under,slick} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
+   .setDensity(0).setFriction(above?.2:slick?0:.35).setFrictionCombineRule(slick?R.CoefficientCombineRule.Min:R.CoefficientCombineRule.Average).setCollisionGroups(above?ABOVE:under?UNDER:SOLID),b);
   return b;
  }
  const shapes=b=>Array.from({length:b.numColliders()},(_,i)=>b.collider(i)).filter(c=>c.collisionGroups()!==UNDER);
  // How far apart two bodies are, up to `far`. Below zero they overlap.
- function gap(a,b,far=.05){
+ // With `front`, only the part of b that was built last counts.
+ function gap(a,b,far=.05,front=false){
   let least=far;
-  for(const p of shapes(a))for(const q of shapes(b)){const c=p.contactCollider(q,far);if(c)least=Math.min(least,c.distance)}
+  for(const p of shapes(a))for(const q of front?shapes(b).slice(-1):shapes(b)){const c=p.contactCollider(q,far);if(c)least=Math.min(least,c.distance)}
   return least;
  }
+ // Is the ground itself, and not a wheel or a shoe, against this body?
+ const touching=b=>{
+  let hit=false;
+  for(let i=0;field&&!hit&&i<b.numColliders();i++)world.contactPair(b.collider(i),field,m=>{hit||=m.numContacts()>0});
+  return hit;
+ };
  // Keep a body where it is, as if it were ground, or let it go again.
  const hold=(b,on)=>{
   if(on){b.resetForces(false);b.resetTorques(false)}
   b.setBodyType(on?R.RigidBodyType.Fixed:R.RigidBodyType.Dynamic,true);
  };
  const remove=b=>world.removeRigidBody(b);
- return {setGround,box,visit,apron,body,gap,remove,hold,step:()=>world.step(),free:()=>world.free()};
+ return {setGround,box,visit,apron,body,gap,touching,remove,hold,step:()=>world.step(),free:()=>world.free()};
 }

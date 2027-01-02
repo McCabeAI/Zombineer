@@ -10,6 +10,8 @@ import {createWorksite} from '../src/worksite.js';
 import {createRidgeDozer} from '../src/ridge-dozer.js';
 import {x,z} from '../src/dig-site.js';
 import {memory} from './memory-store.js';
+import R from '@dimforge/rapier3d-simd-compat';
+import {createTrouble,trouble} from '../src/trouble.js';
 
 await loadPhysics();
 const across=Math.PI/2,near=(a,b,e,why='')=>assert(Math.abs(a-b)<=e,why+' '+a+' vs '+b);
@@ -136,4 +138,75 @@ test('a damaged save is ignored and refused storage still plays',async()=>{
   const disk=memory();disk.disk.set(key,junk);const g=await open(disk);assert(!g.ridge.here);
  }
  const g=await shoved(Promise.reject(Error('refused')));assert(!g.site.saving);
+});
+
+test('one damaged wreck in a save does not cost the others, and wild numbers are refused',async()=>{
+ const q={x:0,y:0,z:0,w:1},fine={type:'roofCar',variant:0,x:-5,y:.02,z:6,q,rest:true};
+ for(const bad of [{...fine,x:NaN},{...fine,y:-4000},{...fine,x:1e9},{...fine,q:{x:0,y:0,z:0,w:0}},null]){
+  const disk=memory();disk.disk.set(key,{list:[fine,bad]});const g=await open(disk);assert.equal(g.ridge.wrecks.list.length,1);
+ }
+ const disk=memory(),pose={x:1,z:1,yaw:0,pitch:0,roll:0,lift:0};
+ disk.disk.set('thing/iron-ridge-dozer',{pose,body:{x:0,y:-900,z:0,q}});
+ const g=await open(disk);assert(!g.dozer.here);await g.dozer.bring();run(g,1);assert(Math.abs(g.dozer.pose.lift)<.2);
+});
+
+// The engine is made to fail in the middle of a push, in each way it could.
+test('when the physics fails, everything goes back a moment and the push goes on',async t=>{
+ const step=R.World.prototype.step,say=console.warn;console.warn=()=>{};
+ t.after(()=>{R.World.prototype.step=step;console.warn=say});
+ const ways=[()=>{throw Error('unreachable')},w=>w.forEachRigidBody(b=>{if(b.isDynamic())b.setTranslation({x:NaN,y:0,z:0},true)}),w=>w.forEachRigidBody(b=>{if(b.isDynamic())b.setTranslation({x:0,y:0,z:900},true)})];
+ for(const bad of ways){
+  const disk=memory(),g=await shoved(disk);g.dozer.order({x:x-9,z:z+10.6});run(g,.5);const was=poses(g),at={...g.dozer.pose},kg=g.site.soil.looseKg-g.site.soil.dugKg,notes=trouble.list.length+(trouble.list.at(-1)?.times??0);
+  R.World.prototype.step=function(){bad(this)};g.dozer.tick(1/60);R.World.prototype.step=step;
+  assert(trouble.list.length+trouble.list.at(-1).times>notes,'noted');assert(/physics failed/.test(trouble.news||trouble.list.at(-1).what));
+  for(const [i,p] of poses(g).entries())near(Math.hypot(p.x-was[i].x,p.y-was[i].y,p.z-was[i].z),0,.05);
+  near(Math.hypot(g.dozer.pose.x-at.x,g.dozer.pose.z-at.z),0,.05);
+  g.dozer.backup();run(g,3);assert(Math.hypot(g.dozer.pose.x-at.x,g.dozer.pose.z-at.z)>1.5,'it drives again');
+  assert(g.ridge.wrecks.closest>-.02);near(g.site.soil.looseKg-g.site.soil.dugKg,kg,.01);
+  await g.site.settled();const again=await open(disk);assert(again.dozer.here&&again.ridge.here);
+ }
+ // An engine that never recovers still can't stop the game.
+ const g=await shoved(memory());R.World.prototype.step=()=>{throw Error('unreachable')};
+ for(let i=0;i<30;i++){g.dozer.order({x:x+3,z});g.dozer.tick(1/60)}
+ R.World.prototype.step=step;g.dozer.tow();run(g,1);g.dozer.order({x,z:z+10.6});run(g,3);assert(g.dozer.pose.x-x<5);
+});
+
+test('faults are counted, kept between visits and told once',()=>{
+ const kept=new Map(),was=globalThis.localStorage,say=console.warn;console.warn=()=>{};
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,v),removeItem:k=>kept.delete(k)}});
+ try{
+  let now=1e12;const a=createTrouble(()=>now);a.began();assert(!a.news);
+  for(let i=0;i<9;i++)a.note('It broke',Error('why'),'here');
+  assert.equal(a.list.length,1);assert.equal(a.list[0].times,9);assert.equal(a.news,'It broke: why');a.told();assert(!a.news);
+  // Stopped dead, without being closed.
+  a.alive(()=>'dozer at 1 2');const b=createTrouble(()=>now);b.began();assert(b.news.startsWith('The game stopped'));assert.equal(b.list.at(-1).where,'dozer at 1 2');
+  // Closed the usual way.
+  b.alive(()=>'x');b.closed();const c=createTrouble(()=>now);c.began();assert(!c.news);assert.equal(c.list.length,2);
+ }finally{Object.defineProperty(globalThis,'localStorage',{configurable:true,value:was});console.warn=say}
+});
+
+// A long stretch of careless driving round dug holes: shoving the truck and the
+// cars any way at all, backing up now and then, as a player would.
+test('long random pushes round holes never fail, overlap, lose dirt or lock the bulldozer up',async()=>{
+ const before=trouble.list.reduce((t,n)=>t+n.times,0);let tows=0,tries=0;
+ for(let seed=1;seed<=3;seed++){
+  let s=seed*7919;const R=()=>(s=s*16807%2147483647)/2147483647;R();
+  const g=await open(memory()),{soil}=g.site;await g.dozer.bring();g.ridge.tryOut();run(g,1);
+  const wide=2+R()*3,long=3+R()*5,deep=[.6,1.2,2.1][seed%3];
+  for(let i=7-wide;i<=7;i+=.25)for(let j=1-long/2;j<=1+long/2;j+=.25)soil.cutTo(i,j,deep,1e9);
+  const kg=soil.looseKg-soil.dugKg;
+  for(let n=0;n<20;n++){
+   const p=g.dozer.spot,t=g.ridge.wrecks.list[R()<.7?2:R()*2|0].t,k=1.3+R(),o=R()<.5?0:5;
+   g.dozer.order({x:x+p.x+(t.x-p.x)*k+(R()-.5)*o,z:z+p.z+(t.z-p.z)*k+(R()-.5)*o});
+   for(let i=0;i<9&&g.dozer.goal;i++){run(g,1);assert(g.ridge.wrecks.closest>-.03,'overlap '+g.ridge.wrecks.closest)}
+   assert(soil.layers.fill.every(Number.isFinite));
+   if(!g.dozer.pose.stuck)continue;
+   // Whatever stopped it, Back up moves it, unless it has dropped into a hole.
+   const a={...g.dozer.pose};tries++;g.dozer.backup();run(g,4);const b=g.dozer.pose;
+   if(Math.hypot(b.x-a.x,b.z-a.z)<.5){assert(a.tipped||a.lift<-.35||a.tilt>.4,'locked up: '+g.dozer.brief());tows++;g.dozer.tow();run(g,.5)}
+  }
+  near(soil.looseKg-soil.dugKg,kg,.01,'dirt');
+ }
+ assert.equal(trouble.list.reduce((t,n)=>t+n.times,0),before,JSON.stringify(trouble.list.at(-1)));
+ assert(tries>6,'it got stuck '+tries+' times');
 });

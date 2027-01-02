@@ -36,3 +36,13 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
+
+## When something goes wrong
+
+A wreck or a bulldozer whose saved numbers make no sense is left out, and the
+rest of the save still opens. If the physics engine fails, it is started again
+with everything back where it was a moment before. `src/trouble.js` keeps the
+last 12 faults in `localStorage` under `zombineer-trouble`, outside the world
+save, with where everything stood. The bulldozer panel also shows each new one
+once, as a "Test note". `zombineer-running` is there only while the
+game is on screen, so a page that stopped dead is noted on the next visit.

@@ -6,7 +6,8 @@ import {createGlide} from './glide.js';
 import {createBlade,BLADE} from './blade.js';
 import {ridge,speeds} from './worksite.js';
 import {x as sx,z as sz} from './dig-site.js';
-import {createRidgeWrecks} from './wrecks.js';
+import {createRidgeWrecks,sane,upright} from './wrecks.js';
+import {trouble} from './trouble.js';
 import {CLIMB,clash,freeSpot,scenery,vehicle} from './solids.js';
 
 // The bulldozer at Iron Ridge. It lives in the saved world like the ground.
@@ -21,9 +22,9 @@ const blocks=[{x:0,z:0,w:3.12,h:2.8,d:4.5,yaw:TRACK_YAW},
  })];
 
 export function createRidgeDozer(site=ridge){
- let plain=false,ready=false,loaded=false,sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
+ let good=null,faults=0,plain=false,ready=false,loaded=false,sim=null,blade=null,mode='up',soil=null,revision=-1,pending=null,failed=false,dug=false,since=0,saved=false;
  const machine={type:'bulldozer',variant:0,pose:null};
- const dozer={machine,bring,park,tick,tow,overlaps,order,stop,backup,
+ const dozer={machine,brief,bring,park,tick,tow,overlaps,order,stop,backup,
   get here(){return !!machine.pose},get pose(){return machine.pose},
   // Where it stands, in worksite metres.
   get spot(){const p=machine.pose;return p&&{x:p.x-sx,z:p.z-sz,yaw:p.yaw}},
@@ -50,7 +51,7 @@ export function createRidgeDozer(site=ridge){
   const {world}=site;
   try{await world.load([key])}catch{return}
   const r=world.get(key),p=r?.pose,b=r?.body;
-  if(!p||!b||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
+  if(!p||!b||!sane(b)||b.q&&!upright(b.q)||![p.x,p.z,p.yaw,p.pitch,p.roll,p.lift,b.x,b.y,b.z,b.q?.x,b.q?.y,b.q?.z,b.q?.w].every(number))return;
   machine.pose={...p,speed:0,slip:0,load:0,blade:BLADE.carry,grounded:true};machine.body=b;saved=true;soil=site.soil;
   // An older save can have it standing in something. Move it clear.
   const at={x:p.x-sx,z:p.z-sz,yaw:p.yaw},hit=clash(body({...at,lift:p.lift}),others().filter(s=>!s.wreck),.12);
@@ -65,13 +66,36 @@ export function createRidgeDozer(site=ridge){
   blade=createBlade(ground,()=>!dozer.crew,machine.pose?.blade);blade.mode=mode;plain=simple;
   sim=(simple?createGlide:createCrawler)({start:simple&&from.q?{x:from.x,z:from.z,yaw:machine.pose.yaw}:from,height:ground.height,loose:ground.looseHeight,size:ground.size,cell:ground.step,blocks,blade,visitors:()=>near(),riders:wrecks.riders,
    free:(a,b)=>{const list=others(),d=clash(body({...b,lift:0}),list)?.depth??0;return d<=.02||d<=(clash(body({...a,lift:0}),list)?.depth??0)+1e-9}});
-  show();
+  show();keep();
  }
  const aim=()=>blade.aim(soil.height(sim.pose.x,sim.pose.z));
  function show(){
   const p=sim.pose;
   machine.pose=Object.assign(machine.pose??{},p,{x:p.x+sx,z:p.z+sz,blade:blade.raise,grounded:p.tilt<.6,stalled:p.stuck||p.tipped});
   site.machine=machine;
+ }
+ // A few words on what was going on, for a report.
+ function brief(){
+  const p=machine.pose,f=v=>Number(v).toFixed(2);if(!p)return 'no bulldozer';
+  return ['dozer',f(p.x-sx),f(p.z-sz),f(p.lift),f(p.yaw),f(p.pitch),f(p.roll),mode,sim?.reverse?'back':'',p.stuck?'stuck':'',sim?.goal?'to '+f(sim.goal.x)+' '+f(sim.goal.z):'',
+   ...wrecks.wrecks.list.map(w=>w.type+' '+[w.t.x,w.t.y,w.t.z,w.pose.yaw,w.pose.pitch,w.pose.roll].map(f).join(' ')),'soil '+site.soil?.revision].filter(Boolean).join(', ');
+ }
+ // Where everything was a moment ago, while it all still made sense.
+ function keep(){
+  const body=sim.save(),list=wrecks.wrecks.snapshot();
+  if(sane(body)&&upright(body.q??{x:0,y:0,z:0,w:1})&&list)good={body,list};
+  else throw Error('Something was lost from the world');
+ }
+ // The physics engine failed. Nothing it says can be trusted now, so make a
+ // new one with everything back where it last was. If that keeps failing,
+ // the wrecks lie still and the bulldozer goes back to its parking place.
+ function rescue(err){
+  trouble.note('The physics failed and was started again',err,brief());
+  const dead=sim;sim=blade=null;faults++;
+  try{dead?.free()}catch{wrecks.riders.leave()}
+  if(good)wrecks.wrecks.restore(good.list,faults>2);
+  try{start(good&&faults<3?good.body:clear(home),plain)}
+  catch(worse){trouble.note('The physics could not start again',worse);sim=blade=null;ready=false;wrecks.riders.leave()}
  }
  async function bring(){
   await dozer.ready;await loadPhysics();
@@ -93,13 +117,14 @@ export function createRidgeDozer(site=ridge){
  // walks over to a machine that isn't there yet.
  function park(){if(machine.pose)return;start(clear(home),true);save();sim.free();sim=blade=null}
  function order(p){
+  if(!sim)return void bring().catch(err=>trouble.note('The bulldozer could not start',err));
   aim();
   sim.order({x:clamp(p.x-sx,pad.west,pad.east),z:clamp(p.z-sz,pad.north,pad.south)});show();
  }
- function stop(){sim.order(null)}
- function backup(){sim.backup()}
+ function stop(){sim?.order(null)}
+ function backup(){sim?.backup()}
  // A way out of anything, back where it was parked.
- function tow(){start(clear(home));save()}
+ function tow(){faults=0;start(clear(home));save()}
  // A character drives it for a job. Close up that is the full 3D machine.
  // Out of sight or sped up, the plain one does the same passes.
  // Boulders and the like stand where the map put them.
@@ -119,7 +144,8 @@ export function createRidgeDozer(site=ridge){
    if(!sim||soil!==site.soil||op.between&&plain===full)
     start(sim&&soil===site.soil?sim.save():machine.body??clear(home),!full);
    for(let left=dt;left>1e-9&&!op.done;left-=1/30){
-    op.drive({machine:sim,blade,stopping});sim.advance(Math.min(left,1/30));
+    op.drive({machine:sim,blade,stopping});
+    try{sim.advance(Math.min(left,1/30));keep()}catch(err){rescue(err);if(!sim)return;break}
    }
    if(op.tipped)tow();
    revision=soil.revision;show();if(op.between)save();
@@ -145,7 +171,8 @@ export function createRidgeDozer(site=ridge){
    const was=blade.raise;blade.hold(sim.pose,false,dt);show();
    return changed||blade.raise!==was;
   }
-  sim.advance(dt);show();
+  try{sim.advance(dt);keep()}catch(err){rescue(err);return true}
+  faults=Math.max(0,faults-dt/20);show();
   // Our own blade has already told the physics.
   const pushed=soil.revision!==revision;revision=soil.revision;dug||=pushed;
   // Once a second on the move, and again the moment it stops.

@@ -128,12 +128,13 @@ export function soilPatch(){
   p.needsUpdate=c.needsUpdate=normal.needsUpdate=true;
   // Fold each square along its flatter diagonal, or a slanted wall comes
   // out pleated.
-  const index=geo.index,o=index.array;
+  const index=geo.index,o=index.array;let folded=false;
   for(let j=0,k=0;j<m-1;j++)for(let i=0;i<m-1;i++,k+=6){
    const a=i+j*m,b=a+m,c=b+1,d=a+1,cross=Math.abs(height[a]-height[c])<Math.abs(height[b]-height[d])-1e-6;
-   o[k+2]=cross?c:d;o[k+3]=cross?a:b;
+   const u=cross?c:d,v=cross?a:b;if(o[k+2]!==u||o[k+3]!==v){o[k+2]=u;o[k+3]=v;folded=true}
   }
-  index.needsUpdate=true;
+  // Only send the phone what changed.
+  if(folded)index.needsUpdate=true;
   return geo;
  };
 }
