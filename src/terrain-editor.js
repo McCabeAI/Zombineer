@@ -109,7 +109,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    value('run','Start work');value('clear',cells.size?'Clear':'Reset');
   }else{
    const done=phase==='done',pct=Math.min(.99,job.progress??job.moved/plan.kg);
-   message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
+   message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':job.tidying?'Tidying up':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
     ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration((1-pct)*plan.crew.minutes)+' left';
    bar.value=pct;
