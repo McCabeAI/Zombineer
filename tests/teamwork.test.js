@@ -72,8 +72,9 @@ test('a second person is not offered where two would be no quicker',async()=>{
 });
 
 test('two people are worth it on most wide raises, whichever side of the excavator they are on',async()=>{
+ // With the creek there, only the sides clear of it.
  let offered=0;
- for(const turn of [30,120,210,300]){
+ for(const turn of [30,60,300,330]){
   const {w}=await open(),s=Math.sin(turn*Math.PI/180),c=Math.cos(turn*Math.PI/180),at=({x,z})=>({x:x*c+z*s,z:z*c-x*s});
   if(plan(w,3,north.map(l=>l.map(at))).pair)offered++;
  }

@@ -4,9 +4,10 @@ import R from '@dimforge/rapier3d-simd-compat';
 let ready;
 export const loadPhysics=()=>ready??=R.init().catch(err=>{ready=null;throw err});
 export const STEP=1/120;
-// Bit 1 is the ground, bit 2 is everything solid standing on it.
+// Bit 1 is the ground, bit 2 is everything solid standing on it. ABOVE meets
+// only solid things, UNDER only the ground.
 const groups=(is,hits)=>is<<16|hits;
-const GROUND=groups(1,0xffff),SOLID=groups(2,0xffff),ABOVE=groups(2,2);
+const GROUND=groups(1,0xffff),SOLID=groups(2,0xffff),ABOVE=groups(2,2),UNDER=groups(4,1),APRON=groups(8,2);
 
 export function createPhysics(){
  const world=new R.World({x:0,y:-9.81,z:0});
@@ -39,19 +40,28 @@ export function createPhysics(){
   });
   while(visitors.length>list.length)world.removeCollider(visitors.pop().body,true);
  }
- // Level ground all the way round a worksite of half-width r.
+ // Level ground all the way round a worksite of half-width r. Wrecks
+ // don't touch it, so none can catch on its edge: see wrecks.js.
  function apron(r,far){
   const m=(r+far)/2,t=(far-r)/2;
   for(const [x,z,w,d] of [[m,0,t,far],[-m,0,t,far],[0,m,r,t],[0,-m,r,t]])
-   fixed(R.ColliderDesc.cuboid(w,1,d).setCollisionGroups(GROUND),x,-1,z);
+   fixed(R.ColliderDesc.cuboid(w,1,d).setCollisionGroups(APRON),x,-1,z);
  }
- function body({x,y,z,q,mass,inertia,centre,hulls}){
+ function body({x,y,z,q,mass,inertia,centre,hulls,restless=false}){
   const b=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q)
-   .setCcdEnabled(true).setAngularDamping(.12)
+   .setCcdEnabled(true).setCanSleep(!restless).setAngularDamping(.12)
    .setAdditionalMassProperties(mass,centre,inertia,{x:0,y:0,z:0,w:1}));
-  for(const {points,above,slick} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
-   .setDensity(0).setFriction(slick?0:.35).setFrictionCombineRule(slick?R.CoefficientCombineRule.Min:R.CoefficientCombineRule.Average).setCollisionGroups(above?ABOVE:SOLID),b);
+  for(const {points,above,under,slick} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
+   .setDensity(0).setFriction(above?.2:slick?0:.35).setFrictionCombineRule(slick?R.CoefficientCombineRule.Min:R.CoefficientCombineRule.Average).setCollisionGroups(above?ABOVE:under?UNDER:SOLID),b);
   return b;
+ }
+ const shapes=b=>Array.from({length:b.numColliders()},(_,i)=>b.collider(i)).filter(c=>c.collisionGroups()!==UNDER);
+ // How far apart two bodies are, up to `far`. Below zero they overlap.
+ // With `front`, only the part of b that was built last counts.
+ function gap(a,b,far=.05,front=false){
+  let least=far;
+  for(const p of shapes(a))for(const q of front?shapes(b).slice(-1):shapes(b)){const c=p.contactCollider(q,far);if(c)least=Math.min(least,c.distance)}
+  return least;
  }
  // Is the ground itself, and not a wheel or a shoe, against this body?
  const touching=b=>{
@@ -59,5 +69,11 @@ export function createPhysics(){
   for(let i=0;field&&!hit&&i<b.numColliders();i++)world.contactPair(b.collider(i),field,m=>{hit||=m.numContacts()>0});
   return hit;
  };
- return {setGround,box,visit,apron,body,touching,step:()=>world.step(),free:()=>world.free()};
+ // Keep a body where it is, as if it were ground, or let it go again.
+ const hold=(b,on)=>{
+  if(on){b.resetForces(false);b.resetTorques(false)}
+  b.setBodyType(on?R.RigidBodyType.Fixed:R.RigidBodyType.Dynamic,true);
+ };
+ const remove=b=>world.removeRigidBody(b);
+ return {setGround,box,visit,apron,body,gap,touching,remove,hold,step:()=>world.step(),free:()=>world.free()};
 }

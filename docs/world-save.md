@@ -30,6 +30,11 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `stock/<tx>,<tz>` lists goods lying in that tile, such as `{kind: 'logs', x, z, count}`.
 - `src/tree-crew.js` runs the crew as `work/camp-logs` (`v: 4`). Each person has an `id`, and `off` once they have been called away. `coming` lists the ids still to step out of the cottage and `look` the seconds until the next may try. `kg` is the weight of the log somebody carries. A `v: 3` save gets ids 1 to 3. Loading a `v: 2` save, or one with people inside each other, keeps every tree and log, puts any log in hand on the pile in the woods and starts everyone again from Camp. Logs delivered to Camp, and logs waiting at each of the pickup's parking spots, are separate entries in `stock/`. The job holds the order, the way of working, whether Camp has a pickup, where that pickup is (`camp`, `woods`, `west` or `north`) and how many logs are on it. `site` is the spot being worked and `trip` the trip people are boarding for. Each person has a step, the seconds left in it and, when walking, a path. A drive is saved as where it is going (`to`), where it left (`from`) and the seconds left. `seat` is the place somebody has in the pickup and `berth` the one they are climbing to or from. A save from before there were seats puts whoever was driving in seat 0. Positions are worked out from those, never stored by the renderer. A long stretch off screen is a jump from step to step, and gives the same trees and logs as watching it. The job is also saved once a second between steps, at exact seconds left, so nothing needs redoing.
 - The time shown before starting comes from doing the whole job on a copy.
+- Each person in `work/camp-logs` can also have a `task`, the Camp job they are on, and then `stand` and `leg`, which stop of it they are at.
+- `lent` in `work/camp-logs` means the pickup is away from Camp. `work/town` then says where in `pickup`: `camp`, `road` or `ridge`, and each person on the road has `rode` if they are in it.
+- `lend` in `work/camp-logs` is set while the dig is higher on the list than wood.
+- `yard` in `work/town` is the pickup at Iron Ridge, and is left out when there is nothing to keep. `yard.truck` has `phase`, `time`, `spot`, `plan` and `riders` (each with `id` and `seat`), or is null when there is no truck. `yard.people` lists each person with `id`, `phase`, `x`, `z`, `yaw` and `seat` when they have one. The drive is not stored: it is rebuilt from `plan` on loading. `near` on a person in `people` means they are in the pickup or walking to it at Iron Ridge.
+- `work/town` is the player's list: the order of the jobs, who is on each, the levels, and how full each store is. It counts in whole seconds, so time away gives the same result as watching.
 - `PACE` in that file holds the work rate, and the crew size until somebody has been assigned. All of it is a placeholder.
 
 ## Things
@@ -41,6 +46,18 @@ Other layers, such as water, get their own key prefix (`water/<tx>,<tz>`) on the
 - `thing/iron-ridge-digger` is how the excavator's arm was left, so that nothing is placed inside it on loading. A bulldozer found overlapping something in a save is moved to the nearest clear spot.
 - `thing/iron-ridge-heap` is the dirt heap across the mine road: `{kg}`. It is written once it differs from its starting weight. When a job is over, dirt still on the truck is counted here.
 
+- `thing/iron-ridge-wrecks` is every loose wreck at Iron Ridge: `{list}`, each with its `type` and `variant`, `x`, `y`, `z` in worksite metres, its rotation `q`, and `rest`, true once it has settled. While the bulldozer is being driven the two are written together, so they can't be loaded inside each other. The key is removed with the last wreck.
+
 ## Storage
 
 One IndexedDB database, `zombineer-world` version 2, with one store, `world`. Tiles load by area through `load(keys)`. If storage is missing or fails, `failed` is true and the game plays on without saving. Raise the database version for any change to this format, and convert old tiles in the upgrade step. Version 2 added packed earth. Version 1 tiles have no cut deep enough to read as negative, so they need no conversion. An older build then refuses to open a newer save and leaves it alone.
+
+## When something goes wrong
+
+A wreck or a bulldozer whose saved numbers make no sense is left out, and the
+rest of the save still opens. If the physics engine fails, it is started again
+with everything back where it was a moment before. `src/trouble.js` keeps the
+last 12 faults in `localStorage` under `zombineer-trouble`, outside the world
+save, with where everything stood. The bulldozer panel also shows each new one
+once, as a "Test note". `zombineer-running` is there only while the
+game is on screen, so a page that stopped dead is noted on the next visit.

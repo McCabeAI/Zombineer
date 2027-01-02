@@ -23,7 +23,7 @@ const turn=(q,x,y,z)=>{
 const prism=(xs,profile)=>xs.flatMap(x=>profile.map(([z,y])=>[x,y-ORIGIN,z]));
 
 // height(x,z) is the live ground, loose(x,z) the depth of spoil on it.
-export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,blade=null,visitors=null}){
+export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,blade=null,visitors=null,riders=null}){
  // Loose spoil gives way under the belly, packed earth does not.
  const firm=(x,z)=>height(x,z)-Math.min(.6,loose(x,z));
  const feelers=layout.map(f=>({...f}));
@@ -37,6 +37,8 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
   hulls:[{points:prism([-1.45,1.45],[[-2.42,.8],[-1.9,.33],[1.9,.33],[2.42,.8],[2.42,1.15],[-2.42,1.15]]),slick:true},
    {points:prism([-1.05,1.05],[[-2.2,1],[1.6,1],[1.6,2.2],[-.2,2.9],[-2.2,2.9]])},
    {points:prism([-1.78,1.78],[[2.05,.1],[2.74,.1],[2.05,1.3],[2.74,1.3]]),above:true}]});
+ // Other things with weight, such as wrecks, share this world.
+ riders?.join(physics,body);
  const pose={x:start.x,z:start.z,yaw:0,pitch:0,roll:0,lift:0,pivot:ORIGIN,speed:0,slip:0,load:0,tilt:0,stuck:false,blocked:false,heavy:false,tipped:false};
  let stale=0;
  let goal=null,reverse=false,acc=0,best=Infinity,idle=0,still=0,throttle=0,quiet=0,asleep=false;
@@ -113,10 +115,11 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
   if(blade){
    const b=blade.step(pose,reverse,STEP,!goal);
    if(b.moved)stale||=STEP;
-   // The hull's copy of the ground can lag a little. The tracks' can't.
-   if(stale&&(stale+=STEP)>.15){stale=0;physics.setGround(size,cell,firm)}
    drag=along>0?b.drag*Math.min(1,along/.12):0;
   }
+  if(riders?.before(STEP))stale||=STEP;
+  // The hull's copy of the ground can lag a little. The tracks' can't.
+  if(stale&&(stale+=STEP)>.15){stale=0;physics.setGround(size,cell,firm)}
   // Thirty thousand pounds rocks over slowly. Soak up nodding and rolling,
   // but leave turning alone.
   const ease=-turning*4,nod=(w.x-spin*up[0])*ease,lean=(w.y-spin*up[1])*ease,sway=(w.z-spin*up[2])*ease;
@@ -152,6 +155,7 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
    body.addForceAtPoint({x:-ahead[0]*drag,y:-ahead[1]*drag,z:-ahead[2]*drag},{x:t.x+px,y:t.y+py,z:t.z+pz},false);
   }
   physics.step();
+  riders?.after(STEP);
   read();
   pose.slip+=(slip-pose.slip)*.07;
   pose.load+=((goal&&!reverse?Math.max(slip,clamp(drag/45000,0,1)):0)-pose.load)*.07;
@@ -176,10 +180,10 @@ export function createCrawler({start,height,loose,size,cell,blocks=[],reach=40,b
  }
  read();
  return {pose,order,backup,
-  get goal(){return goal},get reverse(){return reverse},get moving(){return !asleep},
+  get goal(){return goal},get reverse(){return reverse},get moving(){return !asleep||!!riders?.moving},
   reshape(){physics.setGround(size,cell,firm);asleep=false;quiet=0;body.wakeUp()},
-  advance(dt){if(visitors&&!asleep)physics.visit(about=visitors());acc+=dt;while(acc+1e-10>=STEP){acc-=STEP;if(!asleep)step()}},
+  advance(dt){if(visitors&&(!asleep||riders?.moving))physics.visit(about=visitors());acc+=dt;while(acc+1e-10>=STEP){acc-=STEP;if(!asleep||riders?.moving)step()}},
   // Enough to put the machine back exactly where it stopped.
   save(){const t=body.translation(),q=body.rotation();return {x:t.x,y:t.y,z:t.z,q:{x:q.x,y:q.y,z:q.z,w:q.w}}},
-  free:physics.free};
+  free(){riders?.leave();physics.free()}};
 }

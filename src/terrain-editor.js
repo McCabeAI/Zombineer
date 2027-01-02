@@ -10,6 +10,7 @@ import {planShape,smooth} from './shape.js';
 import {place} from './ramp.js';
 import {dozerEffects} from './dozer-effects.js';
 import {bankTarget} from './bank.js';
+import {armClear} from './solids.js';
 import {drawPlan} from './terrain-overlay.js';
 
 const el=id=>document.getElementById('earth-'+id);
@@ -29,7 +30,7 @@ const duration=m=>m<60?Math.ceil(m)+' min':(m/60).toFixed(1)+' h';
 export function terrainEditor({view,camera,screen,invalidate}){
  const hud=document.getElementById('terrain-hud'),leave=document.getElementById('leave-drive');
  const kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
- let site,phase,cells,edges,bank,stroke,handle,plan,job,mode,notice,dirty,asking=false,trial=null,following=false;
+ let site,phase,cells,edges,bank,stroke,handle,plan,job,mode,notice,dirty,asking=false,trial=null,following=false,blocked=false;
  // Each tool remembers its own height. Every mark carries the height it was
  // drawn at, so one job can hold any mix of them.
  const size={raise:3,lower:3};
@@ -94,6 +95,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
     'Use two fingers to pan.';
    if(plan.haul&&crew)info='Tools: dump truck ('+plan.haul.trips+(plan.haul.trips===1?' load':' loads')+'), '+names.join(', ')+'  ·  '+crew.workers+' people';
    if(plan.error&&plan.to)info='Drag the red marker to another spot.';
+   if(blocked&&crew)info='A wreck is in the excavator’s way. '+info;
    if(mode==='erase'&&cells.size&&!notice)info='Drag over the marks to erase them.';
    const row=mode==='raise'?levels:depths;
    choices.forEach((b,i)=>{
@@ -117,18 +119,22 @@ export function terrainEditor({view,camera,screen,invalidate}){
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;
-   value('speed',speeds[ridge.speed]+'×');value('run',done?'New job':'Stop');value('clear',done?'Reset':'Pause');
+   value('run',done?'New job':'Stop');value('clear',done?'Reset':'Pause');
   }
   if(working&&plan.haul&&job.waiting&&!ridge.boarding&&!job.paused&&!job.stopped)info='Waiting for the truck  ·  '+info;
   if(working&&ridge.held>20&&!job.paused&&!job.stopped)info=ridgeDozer.here?'Something is in the way. Try moving the bulldozer.':'Waiting for room to work  ·  '+info;
   if(planning&&plan.crew?.minutes>=480&&!notice)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
+  // The town's list decides who comes, and when.
+  if(working&&ridge.people!==undefined&&!ridge.present&&!job.stopped)info=ridge.sent||'Waiting for someone to be free. Open Work to send someone.';
   if(working&&job.paused){message='Paused';value('clear','Resume')}
   if(!ridge.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
   value('place',ridge.saving?'IRON RIDGE':'PREVIEW · NOT SAVED');
-  bar.hidden=el('speed').hidden=!working;
+  // Water goes on filling and draining after the work, so time can still be sped up.
+  bar.hidden=!working;el('speed').hidden=!working&&!flowing();value('speed',speeds[ridge.speed]+'×');
   value('message',message);value('info',info);
  }
  const truck=(p,way)=>ridge.haulFor(p,way,ridgeDozer.spot);
+ const flowing=()=>!ridge.water.asleep&&site.soil.revision>0&&(phase==='done'||phase==='plan'&&!cells.size);
  function refresh(note=''){
   dirty=true;notice=note;asking=false;
   edges=outline(cells,site.soil.step);
@@ -139,10 +145,15 @@ export function terrainEditor({view,camera,screen,invalidate}){
    else plan={points:[],kg:0,error:''};
    return update();
   }
-  plan=planShape(site.soil,cells,{bank,tools:kit.value,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p),truck,slopes,yard:ridge.rig?.yard});
+  const wrecks=ridgeDozer.wrecks.wrecks.solids,past=p=>armClear(p,wrecks),shape=(tools,busy)=>planShape(site.soil,cells,{bank,tools,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p)||ridgeDozer.wrecks.overlaps(p)||busy&&!past(p),truck,slopes,yard:ridge.rig?.yard});
+  plan=shape(kit.value,wrecks.length>0&&kit.value==='all');
+  // Where a wreck keeps the excavator's arm out, people with shovels still fit.
+  const shut=p=>p.crew&&!['Shovels','Hands'].includes(p.crew.name)&&[...p.points,...p.cuts??[],...p.to&&!p.haul?[p.to]:[]].some(q=>!past(q));
+  blocked=wrecks.length>0&&shut(plan);if(blocked)plan=shape('shovels');
   // Nobody digs under a parked machine or buries it.
-  if(!plan.error&&([...plan.points,...plan.cuts??[]].some(p=>ridgeDozer.overlaps(p))||!plan.even&&!plan.source?.pits.length&&plan.to&&ridgeDozer.overlaps(plan.to,plan.radius*.8)))
-   Object.assign(plan,{error:'The bulldozer is in the way. Move it first.',crew:null,checking:false});
+  const covered=by=>[...plan.points,...plan.cuts??[]].some(p=>by.overlaps(p))||!plan.even&&!plan.source?.pits.length&&plan.to&&by.overlaps(plan.to,plan.radius*.8);
+  const why=plan.error?'':covered(ridgeDozer)?'The bulldozer is in the way. Move it first.':covered(ridgeDozer.wrecks)?'A wreck is in the way.':'';
+  if(why)Object.assign(plan,{error:why,crew:null,checking:false});
   update();
  }
  function newDig(){
@@ -302,6 +313,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    if(closing&&Math.abs(want-zoom)<.05)closing=false;
    camera().follow({x:cam.x+(q.x-cam.x)*k,z:cam.z+(q.z+(short?65:42)/(2*cam.zoom*RISE)-cam.z)*k,zoom});
   }
+  if(phase!=='work'&&!asking&&el('speed').hidden===flowing())update();
   if(phase!=='work'||job.paused)return changed||marks;
   if(job.done){phase='done';if((plan.ramp??plan.finish)&&following)showSlope()}
   update();return true;

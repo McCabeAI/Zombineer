@@ -54,6 +54,12 @@ export const ahead=(p,f,s=0)=>({x:p.x+f*sin(p.yaw)+s*cos(p.yaw),z:p.z+f*cos(p.ya
 // logs that wait. Found by trying every clear patch the pickup can reach.
 export const stops={camp:{x:1,z:-17.5,yaw:PI/2,turn:-1},woods:{x:28,z:-38.8,yaw:0,turn:1},
  west:{x:7,z:-32,yaw:0,turn:1},north:{x:38,z:-58,yaw:PI/2,turn:-1}};
+// Where the pickup drives out of Camp on a trip too far to draw, and how long
+// the rest of the way to Iron Ridge takes, up to the mine road. The seconds are placeholders.
+export const ends={out:{x:32,z:8,yaw:0}};
+export const TRIP={walk:30,ride:4,enter:11};
+// Where the pickup is when parked, or just leaving the map.
+export const spotOf=k=>stops[k]??ends[k];
 export const sites=Object.keys(stops).filter(k=>k!=='camp');
 export const stacks={camp:{x:.6,z:-22.3,yaw:0},...Object.fromEntries(sites.map(k=>{const {x,z}=ahead(stops[k],-6.5);return [k,{x,z,yaw:stops[k].yaw}]}))};
 export const door=(p,side=1)=>ahead(p,.2,1.8*side);
@@ -94,10 +100,10 @@ const TICK=.05,drives=new Map();
 export function drive(to,start=to==='camp'?'woods':'camp',topKph=130){
  const id=[start,to,topKph].join();
  if(drives.has(id))return drives.get(id);
- const from=stops[start],goal=stops[to],back=backing(goal);
- const out=line(from,back.points[0],goal.yaw+goal.turn*PI/2);
+ const away=ends[start],from=away?{...away,yaw:away.yaw+PI}:stops[start],goal=spotOf(to),back=ends[to]?{points:[],metres:0}:backing(goal);
+ const out=ends[to]?line(from,goal,goal.yaw):line(from,back.points[0],goal.yaw+goal.turn*PI/2);
  const pose={x:from.x,z:from.z,yaw:from.yaw},frames=[{...pose}];
- for(const route of [out,back]){
+ for(const route of ends[to]?[out]:[out,back]){
   const trip=journey(route,pose,false,{topKph});
   for(let done=false;!done;){done=trip.advance(TICK);frames.push({x:pose.x,z:pose.z,yaw:pose.yaw})}
  }

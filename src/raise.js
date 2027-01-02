@@ -392,7 +392,7 @@ export function stowFor(plan){
  return TRACK_YAW+(side>0?Math.PI:0);
 }
 const yardFor=(plan,yard)=>{const yaw=stowFor(plan);return {...yard,blocks:[...yard.blocks,// The back of the excavator swings round while it digs.
- ...plan.pit?[pitBlock(plan.pit),{x:0,z:0,yaw:TRACK_YAW,w:4.5,h:3,d:4.5}]:[{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3}],...(yard.solids?.()??[]).filter(s=>s.r||s.still).map(s=>({x:s.x,z:s.z,yaw:s.yaw??0,w:1.8*(s.r??s.w),d:1.8*(s.r??s.d),h:s.hi}))]}};
+ ...plan.pit?[pitBlock(plan.pit),{x:0,z:0,yaw:TRACK_YAW,w:4.5,h:3,d:4.5}]:[{x:2.9*Math.sin(yaw),z:2.9*Math.cos(yaw),yaw,w:1.5,h:3,d:2.3}],...(yard.solids?.()??[]).filter(s=>s.r||s.still||s.wreck).map(s=>({x:s.x,z:s.z,yaw:s.yaw??0,w:1.8*(s.r??s.w),d:1.8*(s.r??s.d),h:s.hi}))]}};
 
 // Dirt the shape still needs, with the slopes at its sides.
 function lacksOf(soil,plan){

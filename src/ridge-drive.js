@@ -1,4 +1,4 @@
-import {mph,speedLabel,feetLeft,pounds} from './units.js';
+import {mph,speedLabel,feetLeft,pounds,bladeLoad} from './units.js';
 import {clamp,RISE,RUN,worldAt} from './camera.js';
 import {vehicleSpeeds} from './vehicle-speeds.js';
 import {dozerEffects} from './dozer-effects.js';
@@ -6,6 +6,7 @@ import {actors} from './driver.js';
 import {ridge} from './worksite.js';
 import {ridgeDozer as dozer,pad} from './ridge-dozer.js';
 import {x,z} from './dig-site.js';
+import {trouble} from './trouble.js';
 
 const bounds={west:x-60,east:x+60,north:z-60,south:z+60};
 const el=id=>document.getElementById('ridge-'+id);
@@ -28,7 +29,7 @@ const help={up:'Blade up. Drives over the dirt',push:'Blade down. Pushes dirt an
 // The same controls, camera and track marks as the port bulldozer in
 // dozer-test.js, plus the blade and what real ground can do to you.
 export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorBox,carBox}){
- const hud=el('hud'),action=el('action'),back=el('back'),blade=el('blade'),center=el('focus');
+ const hud=el('hud'),action=el('action'),back=el('back'),blade=el('blade'),center=el('focus'),trial=el('wrecks');
  const effects=dozerEffects();
  let phase,walk,queued,notice,dirty,rolling=false,aboard=false,following=false;
  const person=target('Select bulldozer operator at Iron Ridge',select);
@@ -49,7 +50,7 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
   return Math.hypot((u-cx)/(r+7),(v-cy)/(r*.67+7))<=1;
  }
  function update(){
-  const p=dozer.pose,run=phase==='run',value=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s};
+  const p=dozer.pose,run=phase==='run',w=run?dozer.wrecks.load:null,value=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s};
   const moving=dozer.moving||!!queued,busy=moving||!!walk,goal=dozer.goal,stop=run&&!walk&&held();
   const stage=phase==='person'?'1 / 3':phase==='board'?'2 / 3':'Top '+mph(vehicleSpeeds.bulldozer)+' mph';
   let title='Tap the survivor',detail='Look for the yellow hard hat',label='Select survivor';
@@ -59,15 +60,17 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    if(walk){title='Boarding';detail=queued?'Destination set':'Tap where to drive'}
    else if(p.tipped){title='Tipped over';detail='Too steep. Tow it out and try another way'}
    else if(p.blocked){title='Blocked';detail='Back up and go around'}
+   else if(p.stuck&&w.count&&!dozer.reverse){title='Tracks slipping';detail=bladeLoad(w.tonnes)+' against the blade'}
    else if(p.heavy){title='Too much dirt';detail='Back up and take a smaller bite'}
    else if(p.stuck){title='Stuck';detail='Back up, or dig the bank down'}
    else if(!dozer.moving){title='Ready to drive';detail='Tap ahead to drive or behind to reverse'}
    else if(!goal){title='Stopping';detail='Braking'}
    else{
     const climb=-p.pitch*(dozer.reverse?-1:1);
-    title=dozer.load>50?'Pushing '+pounds(dozer.load):p.load>.8?'Losing grip':climb>.14?'Climbing':climb<-.14?'Heading down':
+    const pushing=w.count&&!dozer.reverse;
+    title=p.load>.8&&pushing?'Losing grip':pushing?'Pushing '+w.count+' vehicle'+(w.count>1?'s':''):dozer.load>50?'Pushing '+pounds(dozer.load):p.load>.8?'Losing grip':climb>.14?'Climbing':climb<-.14?'Heading down':
      dozer.reverse?'Reversing':Math.abs(p.speed)<.2?'Lining up':'Driving';
-    detail=(p.tilt>.09?Math.round(p.tilt*57.3)+'° tilt  ·  ':'')+feetLeft(gap(p,goal));
+    detail=(pushing?bladeLoad(w.tonnes)+' against the blade  ·  ':p.tilt>.09?Math.round(p.tilt*57.3)+'° tilt  ·  ':'')+feetLeft(gap(p,goal));
    }
   }
   value('stage','Iron Ridge  ·  Bulldozer  ·  '+stage);value('state',title);value('detail',notice||detail);
@@ -76,6 +79,7 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
   if(hud.dataset.moving!==moved)hud.dataset.moving=moved;
   if(hud.dataset.stalled!==warning)hud.dataset.stalled=warning;
   back.hidden=!run||busy&&!p.stuck||p.tipped;blade.hidden=!run||!!walk||p.tipped;
+  trial.hidden=phase!=='person';value('wrecks',dozer.wrecks.here?'Test: clear wrecks':'Test: add wrecks');
   if(center.getAttribute('aria-pressed')!==String(following))center.setAttribute('aria-pressed',String(following));
  }
  function set(next,note=''){phase=next;notice=note;dirty=true;targets(view());update()}
@@ -133,6 +137,8 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
  }
  function focus(){following=true;camera().frame(frame());if(phase)set(phase)}
  center.onclick=focus;
+ // Test only, until wrecks reach Iron Ridge some other way.
+ trial.onclick=()=>{dozer.wrecks.here?dozer.wrecks.remove():dozer.wrecks.tryOut();invalidate();focus()};
  function open(){
   hud.hidden=false;walk=queued=null;effects.reset();actors.moved.clear();actors.dig=ridge.site;
   if(!aboard){
@@ -152,7 +158,9 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    a.step=walk.time*7;a.yaw=Math.atan2(p.x-a.x,p.z-a.z);
    if(t===1){actors.person=walk=null;if(queued){dozer.order(queued);queued=null;following=true}set('run')}
   }
-  if(changed)update();
+  // Test builds say so when something had to be put right.
+  if(trouble.news){set(phase,'Test note: '+trouble.news);trouble.told()}
+  else if(changed)update();
   if(following&&changed){
    const {cam}=view(),goal=dozer.goal,lead=goal?Math.min(.6,4.5/gap(p,goal)):0;
    const track=k=>cam[k]+(p[k]+(goal?(goal[k]-p[k])*lead:0)-cam[k])*(1-Math.exp(-dt*4));

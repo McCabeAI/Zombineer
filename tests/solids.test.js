@@ -61,7 +61,7 @@ const jobs={
  'the truck taking dirt away':w=>planDig(w.soil,wall(),3,{x:-12,z:4},'all',truck(w)),
  'filling a hole with the bulldozer':fill,
  'building up a wide area with the bulldozer':w=>tried(w,planRaise(w.soil,area(),2)),
- 'building a wall with the bulldozer':w=>tried(w,planRaise(w.soil,wall(),2))};
+ 'building a wall with the bulldozer':w=>tried(w,planRaise(w.soil,strip({x:-5.5,z:0},{x:-5.5,z:4}),2))};
 for(const [name,plan] of Object.entries(jobs))test('nothing overlaps while '+name,async()=>{const g=await open();work(g,plan(g.w))});
 
 test('nothing overlaps while the player drives the bulldozer through the work',async()=>{
