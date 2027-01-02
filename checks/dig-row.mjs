@@ -1,0 +1,41 @@
+// Several drawings one after another, close together, some over the last one,
+// with the town running, somebody looking away now and then (long steps), and a
+// save and reload half way.   node checks/dig-row.mjs <checkout> [seed] [seconds]
+import path from 'node:path';
+const [dir,seed='1',secs='50']=process.argv.slice(2),I=f=>import(path.resolve(dir,f));
+globalThis.document??={getElementById:()=>null};
+const {createSites}=await I('src/sites.js'),{createWorksite}=await I('src/worksite.js'),{paint}=await I('src/earthwork.js'),{smooth}=await I('src/shape.js'),{memory}=await I('tests/memory-store.js'),{createWorld}=await I('src/world-save.js'),{treeCrew,siteKeys}=await I('src/tree-crew.js'),{campPeople}=await I('src/camp-people.js'),{createTown}=await I('src/town.js'),{campGround}=await I('src/camp-ground.js'),{ground}=await I('src/camp-ways.js'),{live,changeAt}=await I('src/lay.js'),soilM=await I('src/soil.js'),{surroundings}=await I('src/map-solids.js');
+let r=+seed*7919+1;const rnd=()=>(r=(r*1103515245+12345)%2147483648)/2147483648,U=(a,b)=>a+(b-a)*rnd(),pick=l=>l[Math.floor(rnd()*l.length)];
+const tally={},faults=[],bad=(k,d)=>{tally[k]=(tally[k]??0)+1;if(tally[k]<4)faults.push(k+': '+d)},count=k=>tally[k]=(tally[k]??0)+1,t0=Date.now();
+const turn=()=>new Promise(f=>setTimeout(f,0));
+while(Date.now()-t0<secs*1000){
+ const [X,Z]=pick([()=>[U(-10,22),U(-28,10)],()=>[U(-3000,3000),U(-3000,3000)],()=>[U(60,160),U(-120,80)]])(),id=X.toFixed(1)+','+Z.toFixed(1);
+ const disk=memory(),townDisk=memory();let home,sites,town,yard,camp,world;
+ const boot=async()=>{live.length=0;ground.set([],[]);home=createWorksite(Promise.resolve(disk));sites=createSites(home);await sites.ready;world=createWorld(townDisk);await world.load([...siteKeys(),'work/town']);camp=treeCrew(world);town=createTown(world,campPeople(camp),sites.crew);yard=campGround(sites,camp)};
+ await boot();count('rows');const log=[];
+ const draw=()=>{
+  const tool=pick(['raise','lower','smooth']),x=X+U(-7,7),z=Z+U(-7,7),ft=pick([1,2,3]),sk=sites.sketch({x,z}),cells=new Map(),L=pick([2,4,9]),a={x:-L/2,z:U(-1,1)},b={x:L/2,z:U(-1,1)};
+  if(tool==='smooth'){const s=smooth(sk.soil,cells,a,b,60);if(s.error)return}else paint(cells,a,b,.25,false,(tool==='raise'?1:-1)*ft*.3048,p=>sk.soil.height(p.x,p.z),0,60,sk.soil.shut);
+  const st=sites.survey(cells,sk,{tools:'shovels'}),plan=st.length?sites.plan(st,{tools:'shovels'}):null;if(!plan?.crew){count('said '+(plan?.error??'nothing to mark'));return}
+  sites.begin({stations:st,plan,options:{tools:'shovels',slopes:[]},bank:null});count('begun '+tool);log.push(tool+ft+'@'+x.toFixed(1)+','+z.toFixed(1)+' L'+L);
+ };
+ for(let i=0;i<4;i++)draw();if(!log.length)continue;
+ let was='',still=0,t=0,reload=U(60,500),seen=new Set();const began=Date.now();
+ for(let k=0;t<9000;k++){
+  const dt=k%900>840?1.5:.1;t+=dt;
+  const c0=performance.now();town.advance(dt);yard.tick(dt);sites.tick(dt,Infinity);const ms=performance.now()-c0;if(dt<1&&ms>120)bad('step over 120 ms',ms.toFixed(0)+' ['+id+'] '+log.join(' '));
+  if(k%40===0)await turn();
+  if(k%150===0&&sites.project)town.more('ground');
+  if(reload&&t>reload){reload=0;const j=sites.crew.job?.progress,q=sites.queue.length;sites.rest();await home.world.flush?.();await world.flush?.();await turn();await boot();if(q!==sites.queue.length||!!j&&Math.abs((sites.crew.job?.progress??0)-j)>.08)bad('reload changed the job',[j,q,sites.crew.job?.progress,sites.queue.length]+' ['+id+'] '+log.join(' '))}
+  const s=sites.crew.site,ps=sites.list.flatMap(s=>s.site.parts.filter(p=>p.type==='driver'));
+  for(let i=0;i<ps.length;i++)for(let j=0;j<i;j++){const g=Math.hypot(ps[i].x-ps[j].x,ps[i].z-ps[j].z);if(g<.55&&!seen.has('two')){seen.add('two');bad('two diggers in each other',g.toFixed(2)+' t '+t.toFixed(0)+' ['+id+'] '+log.join(' '))}}
+  if(!sites.project&&!sites.queue.length&&!sites.busy)break;
+  const now=(sites.project?.id??'')+sites.queue.length+(sites.crew.job?.moved??0).toFixed(1);if(now===was)still+=dt;else{was=now;still=0}
+  if(still>400){bad('stuck',id+' t '+t.toFixed(0)+' at '+sites.crew.job?.progress?.toFixed(2)+' note '+sites.crew.job?.note+' present '+sites.crew.present+' '+town.state.people.map(p=>p.id+':'+p.job+'@'+p.site).join(' ')+' | '+log.join(' '));break}
+  if(Date.now()-began>20000){count('cut off');break}
+ }
+ if(!sites.project&&!sites.queue.length)count('rows finished');
+ // Is all the dirt still there?
+ if(!sites.project&&!sites.busy){sites.rest();await home.world.flush?.();await turn();let kg=0;for(const [key,v] of disk.disk)if(key.startsWith('ground/')&&v)for(let i=0;i<4096;i++)kg+=v[i+4096]/1e4*.0625*soilM.LOOSE_DENSITY-(v[i]<<16>>16)/1e4*.0625*soilM.NATIVE_DENSITY;if(Math.abs(kg)>15)bad('dirt out of balance',kg.toFixed(1)+' kg ['+id+'] '+log.join(' '))}
+}
+for(const k of Object.keys(tally).sort())console.log(String(tally[k]).padStart(5),k);console.log(faults.join('\n'));process.exit(0);
