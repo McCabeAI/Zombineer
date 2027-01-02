@@ -24,7 +24,7 @@ export function smooth(soil,cells,a,b,outer=REACH_MAX){
  const [i0,i1]=find(a.x,b.x),[j0,j1]=find(a.z,b.z);
  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
   const x=i*s,z=j*s,r=Math.hypot(x,z),u=(x-a.x)*ux+(z-a.z)*uz;
-  if(r<soil.inner||r>outer||u<-1e-6||u>length+1e-6||Math.abs((x-a.x)*uz-(z-a.z)*ux)>BAND+1e-6)continue;
+  if(r<soil.inner||r>outer||u<-1e-6||u>length+1e-6||Math.abs((x-a.x)*uz-(z-a.z)*ux)>BAND+1e-6||soil.shut?.(x,z))continue;
   const top=round(from+(to-from)*u/length-lie(x,z)),was=at(soil,cells,x,z);
   if(Math.abs(top-was)>.02)changed=true;
   if(Math.abs(top-soil.height(x,z))<.01)cells.delete(key(i,j));else cells.set(key(i,j),{x,z,top});

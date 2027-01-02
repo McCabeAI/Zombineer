@@ -138,9 +138,10 @@ export function freeSpot(shape,want,others,{far=14,step=.5,ok=()=>true}={}){
 
 // A way on foot round everything solid, as straight runs. Null when there is none.
 const CELL=.4;
-export function walkPath(from,to,others){
+// `solid` says where anything else stands that was never listed one by one.
+export function walkPath(from,to,others,solid=()=>false){
  const list=others.filter(s=>s.lo<1.7&&hypot(s.x-from.x,s.z-from.z)<hypot(to.x-from.x,to.z-from.z)+30),open=new Map();
- const clear=(x,z)=>!list.some(s=>depth({x,z,r:PERSON+.06,lo:0,hi:1.75},s)>0);
+ const clear=(x,z)=>!solid(x,z)&&!list.some(s=>depth({x,z,r:PERSON+.06,lo:0,hi:1.75},s)>0);
  const sight=(a,b)=>{const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.15);for(let i=1;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true};
  if(!clear(to.x,to.z))return null;
  if(sight(from,to))return [to];

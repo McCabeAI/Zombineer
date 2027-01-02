@@ -10,7 +10,7 @@ import {createTown} from './town.js';
 import {campPeople} from './camp-people.js';
 import {errands} from './errands.js';
 import {workList,spell} from './work-list.js';
-import {ridge} from './worksite.js';
+import {crew as ridge,sites} from './sites.js';
 
 // Camp's rack, the woods, the garden and the well.
 const GROUND={x:13,z:-22,reach:45};
@@ -22,7 +22,7 @@ export function workBoard({view,visit,invalidate}){
  (async()=>{
   const world=createWorld(await openStorage());
   await world.load([...siteKeys(),'work/town']).catch(()=>{});
-  await ridge.ready;
+  await sites.ready;
   crew=treeCrew(world);
   town=createTown(world,campPeople(crew),ridge);
   actors.cut=p=>crew.has(p)||makesWay(p);
@@ -60,7 +60,7 @@ export function workBoard({view,visit,invalidate}){
    seen=crew.changes;actors.standing=standing(crew);
    if(near(1.2,GROUND.reach+60))invalidate();
   }
-  const active=near(.5),there=ridge.pickup.moving&&digInView(view());
+  const active=near(.5),there=ridge.pickup.moving&&(ridge.away||digInView(view()));
   actors.crew=active?working(crew):[];
   return active||there;
  }

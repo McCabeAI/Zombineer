@@ -32,13 +32,16 @@ function sample(field,x,z){
 }
 
 // `inner` is how near the middle can be dug: nothing stands there when it is
-// zero. `lie` is the natural height at each node, for dirt that comes to rest
+// zero. `beyond` gives the height past the edge. `lie` is the natural height at each node, for dirt that comes to rest
 // on a hillside. Heights here are always measured from the natural ground.
-export function createSoil(saved=null,{inner=REACH_MIN,lie=null}={}){
+export function createSoil(saved=null,{inner=REACH_MIN,lie=null,beyond=null}={}){
  const open=inner?ringed:whole;
+ // Says where nothing may be dug or piled, because something stands there.
+ const shutter={shut:null};
  const reachable=(x,z)=>{const r=Math.hypot(x,z);return r>=inner-1e-7&&r<=REACH_MAX+1e-7};
  const cut=new Float64Array(size*size),fill=new Float64Array(size*size);
- const height=(x,z)=>sample(fill,x,z)-sample(cut,x,z);
+ const far=(x,z)=>Math.abs(x)>=half*step||Math.abs(z)>=half*step;
+ const height=(x,z)=>beyond&&far(x,z)?beyond(x,z):sample(fill,x,z)-sample(cut,x,z);
  let revision=0,dugKg=0,looseKg=0;
  if(saved){
   cut.set(saved.cut);fill.set(saved.fill);revision=1;
@@ -272,7 +275,7 @@ export function createSoil(saved=null,{inner=REACH_MIN,lie=null}={}){
   settle();revision++;
   return kg;
  }
- return {size,step,maxDepth,inner,lie,lieAt:(x,z)=>lie?sample(lie,x,z):0,copy:(layers={cut,fill})=>createSoil(layers,{inner,lie}),layers:{cut,fill},quoteCut,cutTo,fillTo,pack,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
+ return {size,step,maxDepth,inner,lie,lieAt:(x,z)=>lie?sample(lie,x,z):0,copy:(layers={cut,fill})=>Object.assign(createSoil(layers,{inner,lie,beyond}),shutter),get shut(){return shutter.shut},set shut(f){shutter.shut=f},layers:{cut,fill},quoteCut,cutTo,fillTo,pack,settle:()=>{settle();revision++},height,depth:(x,z)=>Math.max(0,-height(x,z)),loose:pileKg,
   looseHeight:(x,z)=>sample(fill,x,z),scoop,dump,shove,crumble,squeeze,ahead,
-  get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
+  touch(){revision++},get revision(){return revision},get looseKg(){return looseKg},get dugKg(){return dugKg}};
 }

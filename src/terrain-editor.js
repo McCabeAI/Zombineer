@@ -12,6 +12,8 @@ import {dozerEffects} from './dozer-effects.js';
 import {bankTarget} from './bank.js';
 import {armClear} from './solids.js';
 import {drawPlan} from './terrain-overlay.js';
+import {sites,crew} from './sites.js';
+import {REACH_MAX,REACH_MIN} from './soil.js';
 
 const el=id=>document.getElementById('earth-'+id);
 const tools=['raise','lower','smooth','erase'];
@@ -28,8 +30,11 @@ function toolsFor(p){
 const marksOf=p=>cellsFor([...p.points,...p.cuts??[]].map(q=>({...q,top:q.top??(p.raise?p.level:-(q.grade??p.depth))})),.25);
 const duration=m=>m<60?Math.ceil(m)+' min':(m/60).toFixed(1)+' h';
 export function terrainEditor({view,camera,screen,invalidate}){
+ // `wide` is a drawing away from the machines at Iron Ridge, on any ground.
+ let wide=false,stations=[];
+ const home=()=>Math.hypot(site.x-x,site.z-z)<1;
  const hud=document.getElementById('terrain-hud'),leave=document.getElementById('leave-drive');
- const kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
+ const WIDEST=60,kit=el('kit'),run=el('run'),clearButton=el('clear'),undoButton=el('undo'),bar=el('progress');
  let site,phase,cells,edges,bank,stroke,handle,plan,job,mode,notice,dirty,asking=false,trial=null,following=false,blocked=false;
  // Each tool remembers its own height. Every mark carries the height it was
  // drawn at, so one job can hold any mix of them.
@@ -55,7 +60,13 @@ export function terrainEditor({view,camera,screen,invalidate}){
    return camera().frame({x:p.x,z:p.z+(bottom-top)/(2*zoom*RISE),zoom});
   }
   const zoom=Math.max(10,Math.min(48,w/17.4,(h-top-bottom)/10.4));
-  camera().frame({x,z:z+(bottom-top)/(2*zoom*RISE),zoom});
+  if(wide&&phase==='plan'&&!cells.size){const {cam}=view();return camera().frame({x:cam.x,z:cam.z,zoom:Math.max(cam.zoom,zoom*.8)})}
+  if(wide&&stations.length>1){
+   const all=stations.flatMap(s=>s.marks),a=Math.min(...all.map(p=>p.x)),b=Math.max(...all.map(p=>p.x)),c=Math.min(...all.map(p=>p.z)),d=Math.max(...all.map(p=>p.z));
+   const fit=Math.max(6,Math.min(zoom,w/(b-a+10),(h-top-bottom)/((d-c+10)*RISE)));
+   return camera().frame({x:(a+b)/2,z:(c+d)/2+(bottom-top)/(2*fit*RISE),zoom:fit});
+  }
+  camera().frame({x:site.x,z:site.z+(bottom-top)/(2*zoom*RISE),zoom});
  }
  // End on what was built, close up.
  function showSlope(){
@@ -68,6 +79,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   return {x:p.x+(m.x+x-p.x)*k,z:p.z+(m.z+z-p.z)*k};
  }
  function bound(cam,w,h){
+  if(wide||phase==='plan')return {...cam,zoom:clamp(cam.zoom,Math.max(w/180,h/130),Math.max(62,w/11))};
   return {x:clamp(cam.x,x-32,x+12),z:clamp(cam.z,z-14,z+14),
    zoom:clamp(cam.zoom,Math.min(w/52,h/26),Math.max(62,w/11))};
  }
@@ -79,7 +91,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
   // A character has it. Stop the job to take it over.
   const drive=el('drive');drive.disabled=ridgeDozer.busy;value('drive',ridgeDozer.busy?'Crew is driving':'Drive bulldozer');
   if(asking){
-   message='Undo all the work here?';info='Every cut and pile at Iron Ridge goes back to flat ground.';
+   message='Undo all the work here?';info=wide?'Every cut and pile from this job goes back to how it was.':'Every cut and pile at Iron Ridge goes back to flat ground.';
    run.disabled=clearButton.disabled=false;
    value('run','Flatten it');value('clear','Keep it');
    bar.hidden=el('speed').hidden=true;
@@ -109,32 +121,32 @@ export function terrainEditor({view,camera,screen,invalidate}){
    for(const id of tools)el(id).setAttribute('aria-pressed',String(mode===id));
    undoButton.disabled=!undo.length;
    run.disabled=!plan.crew||!!stroke||!!plan.checking;
-   clearButton.disabled=!cells.size&&site.soil.revision===0;
+   clearButton.disabled=!cells.size&&(wide||site.soil.revision===0);
    value('run','Start work');value('clear',cells.size?'Clear':'Reset');
   }else{
    const done=phase==='done',pct=Math.min(.99,job.progress??job.moved/plan.kg);
    message=!done&&job.testing?'Driving over it to test it':done?job.note||(job.stopped?'Work stopped':'Ground '+did(plan)):job.stopped?'Finishing this load':(both()?'Both machines':job.finishing||job.dozer?'Bulldozer':job.touching?'Excavator':plan.crew.name)+'  ·  '+(job.finishing?'Smoothing':job.tidying?'Tidying up':doing(plan))+'  ·  '+Math.floor(100*pct)+'%';
    info=done?pounds(job.moved)+' moved  ·  '+pounds(site.soil.looseKg)+' loose':
-    ridge.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration(ridge.minutesLeft)+' left'+(ridge.present?'  ·  '+ridge.present+(ridge.present===1?' person':' people'):'');
+    crew.boarding?'The operator is on the way':job.moved>=plan.kg?'Checking the height':pounds(job.moved)+' of '+pounds(plan.kg)+'  ·  '+duration(crew.minutesLeft)+' left'+(crew.present?'  ·  '+crew.present+(crew.present===1?' person':' people'):'');
    bar.value=pct;
    run.disabled=!done&&job.stopped;
    clearButton.disabled=false;
    value('run',done?'New job':'Stop');value('clear',done?'Reset':'Pause');
   }
-  if(working&&plan.haul&&job.waiting&&!ridge.boarding&&!job.paused&&!job.stopped)info='Waiting for the truck  ·  '+info;
-  if(working&&ridge.held>20&&!job.paused&&!job.stopped)info=ridgeDozer.here?'Something is in the way. Try moving the bulldozer.':'Waiting for room to work  ·  '+info;
+  if(working&&plan.haul&&job.waiting&&!crew.boarding&&!job.paused&&!job.stopped)info='Waiting for the truck  ·  '+info;
+  if(working&&crew.held>20&&!job.paused&&!job.stopped)info=ridgeDozer.here?'Something is in the way. Try moving the bulldozer.':'Waiting for room to work  ·  '+info;
   if(planning&&plan.crew?.minutes>=480&&!notice)message='Long job  ·  '+duration(plan.crew.minutes)+'  ·  '+pounds(plan.kg);
   // The town's list decides who comes, and when.
-  if(working&&ridge.people!==undefined&&!ridge.present&&!job.stopped)info=ridge.sent||'Waiting for someone to be free. Open Work to send someone.';
+  if(working&&crew.people!==undefined&&!crew.present&&!job.stopped)info=crew.sent||'Waiting for someone to be free. Open Work to send someone.';
   if(working&&job.paused){message='Paused';value('clear','Resume')}
-  if(!ridge.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
-  value('place',ridge.saving?'IRON RIDGE':'PREVIEW · NOT SAVED');
+  if(!crew.saving&&(phase==='done'||planning&&site.soil.revision>0&&!cells.size))info='This preview can’t save. Work here is lost when you close it.';
+  value('place',!crew.saving?'PREVIEW · NOT SAVED':!wide?'IRON RIDGE':Math.hypot(site.x,site.z)<150?'CAMP':'OPEN GROUND');
   // Water goes on filling and draining after the work, so time can still be sped up.
-  bar.hidden=!working;el('speed').hidden=!working&&!flowing();value('speed',speeds[ridge.speed]+'×');
+  bar.hidden=!working;el('speed').hidden=!working&&!flowing();value('speed',speeds[crew.speed]+'×');
   value('message',message);value('info',info);
  }
  const truck=(p,way)=>ridge.haulFor(p,way,ridgeDozer.spot);
- const flowing=()=>!ridge.water.asleep&&site.soil.revision>0&&(phase==='done'||phase==='plan'&&!cells.size);
+ const flowing=()=>!crew.water.asleep&&site.soil.revision>0&&(phase==='done'||phase==='plan'&&!cells.size);
  function refresh(note=''){
   dirty=true;notice=note;asking=false;
   edges=outline(cells,site.soil.step);
@@ -145,6 +157,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    else plan={points:[],kg:0,error:''};
    return update();
   }
+  if(wide)return survey();
   const wrecks=ridgeDozer.wrecks.wrecks.solids,past=p=>armClear(p,wrecks),shape=(tools,busy)=>planShape(site.soil,cells,{bank,tools,busy:p=>ridgeDozer.here&&ridgeDozer.overlaps(p)||ridgeDozer.wrecks.overlaps(p)||busy&&!past(p),truck,slopes,yard:ridge.rig?.yard});
   plan=shape(kit.value,wrecks.length>0&&kit.value==='all');
   // Where a wreck keeps the excavator's arm out, people with shovels still fit.
@@ -156,8 +169,32 @@ export function terrainEditor({view,camera,screen,invalidate}){
   if(why)Object.assign(plan,{error:why,crew:null,checking:false});
   update();
  }
+ // Away from the machines: what people can do there with what they carry.
+ function survey(){
+  stations=sites.survey(cells,site);
+  const tools=kit.value==='hands'?'hands':'shovels';
+  if(stations.length===1)settleAt(stations[0]);
+  plan=stations.length?sites.plan(stations,{tools,...stations.length===1&&{bank,slopes}}):{points:[],kg:0,error:''};
+  blocked=false;update();
+ }
+ // Measure the drawing from the middle of the work.
+ function settleAt(st){
+  const dx=site.x-st.x,dz=site.z-st.z;if(!dx&&!dz)return;
+  const shift=p=>p&&{...p,x:p.x+dx,z:p.z+dz};
+  cells=cellsFor([...cells.values()].map(shift),site.soil.step);
+  slopes=slopes.map(s=>({...s,a:shift(s.a),b:shift(s.b)}));bank=shift(bank);
+  site=sites.sketch(st);edges=outline(cells,site.soil.step);
+ }
+ // The ground under the finger decides whose drawing this is.
+ function choose(u,v){
+  const {w,h,cam}=view(),p=worldAt(cam,u,v,w,h);
+  if(Math.hypot(p.x-x,p.z-z)<9.3){if(wide){wide=false;site=actors.dig=ridge.site;ridgeDozer.park()}return}
+  wide=true;site=sites.sketch(p);
+ }
+ // Every mark of the job in hand, about the worksite the crew is at now.
+ const marked=()=>sites.project?cellsFor(sites.project.stations.flatMap(s=>s.marks).map(p=>({x:p.x-site.x,z:p.z-site.z,top:p.top})),.25):plan?.points?marksOf(plan):new Map();
  function newDig(){
-  phase='plan';ridge.job=ridge.plan=null;job=stroke=bank=handle=null;following=false;slopes=[];
+  phase='plan';crew.clear();stations=[];job=stroke=bank=handle=null;following=false;slopes=[];
   if(!(mode in size))mode='raise';cells=new Map();undo=[];refresh();
  }
  // Pick up whatever the crew is doing, or did while nobody was looking.
@@ -173,32 +210,39 @@ export function terrainEditor({view,camera,screen,invalidate}){
    hint=document.createElement('span');hint.className='earth-hint';row.append(hint);
   }
   hud.hidden=false;leave.textContent='Exit editor ×';
+  const {cam,w,h}=view(),busy=!!crew.job;
+  wide=busy?crew.away:Math.hypot(cam.x-x,cam.z-z)>24||cam.zoom<w/180;
   // It is part of the crew's kit, so it stands here from the start.
-  ridgeDozer.ready.then(()=>{if(!ridge.job){ridgeDozer.park();dirty=true}});
+  ridgeDozer.ready.then(()=>{if(!ridge.job&&!wide){ridgeDozer.park();dirty=true}});
   actors.moved.clear();actors.person=null;
-  site=actors.dig=ridge.site;
+  actors.dig=ridge.site;
+  // From high up there is no telling where to dig. Start at Camp.
+  const far=cam.zoom<.6,spot=far?{x:0,z:0}:cam;
+  site=wide?busy?crew.site:sites.sketch(spot):ridge.site;
+  if(wide&&far&&!busy)camera().frame({x:0,z:0,zoom:Math.max(10,Math.min(48,w/22))});
   mode='raise';Object.assign(size,{raise:3,lower:3});trial=null;slopes=[];effects.reset();kit.value='all';
-  if(ridge.job){
-   ({job,plan}=ridge);phase=job.done?'done':'work';following=!!slope()&&phase==='work';
+  if(crew.job){
+   ({job,plan}=crew);phase=job.done?'done':'work';following=!!slope()&&phase==='work';
    undo=[];stroke=bank=handle=null;notice='';dirty=true;
-   cells=marksOf(plan);edges=outline(cells,site.soil.step);update();
+   cells=marked();edges=outline(cells,site.soil.step);update();
   }else newDig();
-  invalidate();focus();
+  invalidate();if(!far||busy)focus();
  }
  function reset(){
-  ridge.reset();asking=false;
-  site=actors.dig=ridge.site;
+  asking=false;
+  if(wide){sites.flatten(crew.last?.project?.stations??stations);site=sites.sketch(site)}
+  else{ridge.reset();site=actors.dig=ridge.site}
   newDig();invalidate();
  }
  function clear(){
   hud.hidden=true;leave.textContent='Exit test ×';
   asking=false;site=stroke=job=plan=handle=cells=edges=trial=null;undo=[];phase=null;
  }
- const remember=()=>({cells:new Map(cells),bank,slopes});
- function restore(previous){({cells,bank,slopes}=previous);refresh()}
+ const remember=()=>({cells:new Map(cells),bank,slopes,site,wide});
+ function restore(previous){({cells,bank,slopes,site,wide}=previous);refresh()}
  function point(u,v){
   const {w,h,cam}=view(),p=worldAt(cam,u,v,w,h);
-  return {x:p.x-x,z:p.z-z};
+  return {x:p.x-site.x,z:p.z-site.z};
  }
  function move(u,v){
   if(!stroke)return;
@@ -210,13 +254,13 @@ export function terrainEditor({view,camera,screen,invalidate}){
    // Each move replaces the draft segment. Only finger-up commits it.
    const base=stroke.before.cells;
    cells=new Map(base);
-   const result=smooth(site.soil,cells,stroke.first,p);
+   const result=smooth(site.soil,cells,stroke.first,p,wide?WIDEST:REACH_MAX);
    stroke.levels=result.error?null:[result.from,result.to];stroke.changed=!result.error;stroke.note=result.error;
    slopes=result.error?stroke.before.slopes:[...stroke.before.slopes,result];
   }else{
    const h=size[mode]*.3048,up=mode==='raise';
-   stroke.changed=paint(cells,stroke.last,p,site.soil.step,stroke.erase,stroke.erase?undefined:up?h:-h,q=>site.soil.height(q.x,q.z))||stroke.changed;
-   if(!stroke.changed&&!stroke.erase)stroke.note=site.soil.height(p.x,p.z)*(up?1:-1)>=h-.01&&Math.hypot(p.x,p.z)<7.2?up?'Already that high':'Already that deep':'';
+   stroke.changed=paint(cells,stroke.last,p,site.soil.step,stroke.erase,stroke.erase?undefined:up?h:-h,q=>site.soil.height(q.x,q.z),wide?0:REACH_MIN,wide?WIDEST:REACH_MAX,wide?site.soil.shut:null)||stroke.changed;
+   if(!stroke.changed&&!stroke.erase)stroke.note=site.soil.height(p.x,p.z)*(up?1:-1)>=h-.01&&(wide||Math.hypot(p.x,p.z)<7.2)?up?'Already that high':'Already that deep':'';
   }
   stroke.last=p;refresh(stroke.note);
  }
@@ -232,6 +276,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
  const brush={
   begin(u,v){
    if(phase!=='plan'||asking)return false;
+   if(!cells.size)choose(u,v);
    const p=point(u,v);
    const moving=!!plan.to&&grabs(u,v,p);
    stroke={before:remember(),moving,erase:mode==='erase',smoothing:mode==='smooth',first:p,last:p};
@@ -249,7 +294,7 @@ export function terrainEditor({view,camera,screen,invalidate}){
    const {changed,moving,before,note}=stroke;
    stroke=null;
    if(!changed){
-    restore(before);if(moving)return refresh();return refresh(note||(mode==='erase'?'Drag over the marks':'Stay between the dashed rings'));
+    restore(before);if(moving)return refresh();return refresh(note||(mode==='erase'?'Drag over the marks':wide?'Something stands there':'Stay between the dashed rings'));
    }
    refresh();
    if(moving&&plan.error){
@@ -271,28 +316,39 @@ export function terrainEditor({view,camera,screen,invalidate}){
  kit.onchange=()=>refresh();
  clearButton.onclick=()=>{
   if(asking){asking=false;update();return}
-  if(phase==='work'){ridge.pause();update();return}
+  if(phase==='work'){crew.pause();update();return}
   if(phase==='plan'&&cells.size){
    undo.push(remember());if(undo.length>32)undo.shift();
    cells=new Map();bank=null;slopes=[];refresh();return;
   }
   asking='reset';update();
  };
- el('speed').onclick=()=>{ridge.setSpeed((ridge.speed+1)%speeds.length);update()};
+ el('speed').onclick=()=>{crew.setSpeed((crew.speed+1)%speeds.length);update()};
  run.onclick=()=>{
   if(asking)return reset();
   if(phase==='done')return newDig();
-  if(phase==='work')ridge.stop();
+  if(phase==='work')crew.stop();
   else{
    if(!plan.crew||stroke||plan.checking)return;
-   plan.ft??=3;ridge.begin(plan,trial);trial=null;job=ridge.job;phase='work';effects.reset();if(dozing())focus()
+   plan.ft??=3;
+   if(wide){
+    const made=sites.begin({stations,plan,options:{tools:plan.crew.name==='Hands'?'hands':'shovels',slopes:stations.length===1?slopes:[]},bank:stations.length===1?bank:null});
+    if(!made){newDig();return refresh('On the list. The crew starts when it is free.')}
+   }else{
+    if(sites.busy)return refresh('The crew is busy at another dig.');
+    sites.goHome();ridge.begin(plan,trial);
+   }
+   trial=null;job=crew.job;plan=crew.plan;phase='work';effects.reset();if(dozing())focus()
   }
   dirty=true;update();
  };
  function tick(dt){
   const changed=dirty;dirty=false;
   // People coming or going can hand the job to another machine.
-  if(phase==='work'&&ridge.job)job=ridge.job;
+  if(phase==='work'&&crew.job){
+   ({job,plan}=crew);
+   if(site!==crew.site&&crew.away){site=crew.site;cells=marked();edges=outline(cells,.25);dirty=true}
+  }
   // Rehearse the job a little each frame, so the phone never stalls on it.
   if(phase==='plan'&&(plan.checking||trial)&&!stroke&&!asking){
    const showing=!plan.checking;

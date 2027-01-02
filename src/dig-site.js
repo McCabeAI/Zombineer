@@ -17,7 +17,7 @@ export const bounds={west:x-60,east:x+60,north:z-60,south:z+60};
 
 // A worksite away from the mine: bare ground, and whoever is working on it.
 export function openSite(soil,x,z){
- const parts=[],site={x,z,hidden:new Set(),soil,parts,open:true,haul(){},pose(job,workers=[],people=[]){parts.length=0;for(const p of [...workers,...people])parts.push({...p,...location(site,p)})}};
+ const parts=[],site={x,z,hidden:new Set(),soil,parts,open:true,haul(){},pose(job,workers=[],people=[]){parts.length=0;for(const p of [...workers,...people])parts.push({...p,...location(site,p),bare:true})}};
  return site;
 }
 

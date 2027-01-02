@@ -6,6 +6,13 @@ const reachable=(soil,p)=>{
  const r=Math.hypot(p.x,p.z);
  return r>=soil.inner-1e-7&&r<=REACH_MAX+1e-7;
 };
+// Would a pile here run up against something that stands there?
+const hemmed=(soil,p,r)=>{
+ if(!soil.shut)return false;
+ if(soil.shut(p.x,p.z))return true;
+ for(let a=0;a<6.28;a+=.5)for(const k of [.5,.95])if(soil.shut(p.x+k*r*Math.sin(a),p.z+k*r*Math.cos(a)))return true;
+ return false;
+};
 const clear=(points,p,r)=>points.every(q=>(q.x-p.x)**2+(q.z-p.z)**2>r*r);
 const radiusFor=kg=>Math.cbrt(3*kg/(LOOSE_DENSITY*Math.PI*.7));
 
@@ -45,7 +52,7 @@ export function bankTarget(soil,p){
 }
 
 export function fits(soil,plan,p){
- return !!p&&reachable(soil,p)&&soil.depth(p.x,p.z)<=.1&&clear(plan.points,p,plan.radius+.42);
+ return !!p&&reachable(soil,p)&&!hemmed(soil,p,plan.radius)&&soil.depth(p.x,p.z)<=.1&&clear(plan.points,p,plan.radius+.42);
 }
 
 // A high crest can exceed the arm's vertical reach. Find the nearest
@@ -70,6 +77,12 @@ export function landingPoint(soil,plan){
 
 const rolls=(soil,p,r)=>{for(let a=0;a<6.28;a+=.4)if(soil.depth(p.x+r*Math.sin(a),p.z+r*Math.cos(a))>.2)return true;return false};
 
+// On a hillside a pile belongs below the cut, or beside it, where it stays put.
+const uphill=(soil,p,c)=>{
+ if(!soil.lie)return 0;
+ const h=soil.lieAt,gx=(h(p.x+1,p.z)-h(p.x-1,p.z))/2,gz=(h(p.x,p.z+1)-h(p.x,p.z-1))/2,d=distance(p,c)||1;
+ return 14*Math.max(0,Math.hypot(gx,gz)-.12)+12*Math.max(0,(h(p.x,p.z)-h(c.x,c.z))/d-.05);
+};
 function findBank(soil,plan){
  let best=Infinity,spot;
  const occupied=[];
@@ -79,6 +92,7 @@ function findBank(soil,plan){
    const p={x:Math.sin(a)*r,z:Math.cos(a)*r};
    let score=distance(p,plan.center)+Math.abs(5.8-r)*1.3+
     Math.max(0,Math.abs(p.x)+plan.radius-8.3)*2+(soil.inner?(p.x< -2&&Math.abs(p.z)<2?1.6:0)+Math.max(0,plan.radius+2.5-r)*3:0)+Math.max(0,plan.radius+r-9.7)*3;
+   score+=uphill(soil,p,plan.center);
    if(score>=best||!fits(soil,plan,p))continue;
    // The crew won't fill a low place nobody asked them to fill.
    if(rolls(soil,p,plan.radius)){score+=9;if(score>=best)continue}

@@ -42,7 +42,7 @@ export function drawPlan(g,dims,site,screen,{plan,cells,edges,phase,stroke,job})
  if(phase==='work'&&(plan.ramp||job.finishing)){g.restore();return}
  g.save();
  g.translate(x,y);g.scale(s,s*RISE);
- if(phase==='plan'){
+ if(phase==='plan'&&!site.open){
   g.beginPath();
   for(const r of [REACH_MAX,REACH_MIN]){g.moveTo(r,0);g.arc(0,0,r,0,Math.PI*2)}
   g.fillStyle='#ffde7022';g.fill('evenodd');

@@ -137,7 +137,7 @@ function steepShape(soil,cells,level){
   const p={x:x+i*.25,z:z+j*.25,top:high-batter*Math.hypot(i,j)*.25,foot:true},k=p.x+','+p.z,r=Math.hypot(p.x,p.z);
   // What the player drew next to it stays as drawn.
   if(drawn.has(k))continue;
-  if(p.top>.05&&(r>2.9||!soil.inner)&&r<8&&!(out.get(k)?.top>=p.top))out.set(k,p);
+  if(p.top>.05&&(r>2.9||!soil.inner)&&r<8&&!soil.shut?.(p.x,p.z)&&!(out.get(k)?.top>=p.top))out.set(k,p);
  }
  return [...out.values()].filter(p=>p.top-firm(soil,p)>.005);
 }

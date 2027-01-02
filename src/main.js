@@ -4,6 +4,8 @@ import {drivingTest} from './driving.js';
 import {workBoard} from './work-board.js';
 import {actors,digInView} from './driver.js';
 import {ridge} from './worksite.js';
+import {sites,crew as diggers} from './sites.js';
+import {changeAt} from './lay.js';
 import {ridgeDozer} from './ridge-dozer.js';
 import {canvasWorld} from './canvas.js';
 import {world} from './world.js';
@@ -57,7 +59,7 @@ function start(){
  },(x,y)=>trial.active?trial.tap(x,y):map===region?region.hit(x,y):null,trial);
  const crew=workBoard({view:()=>dims,visit:next=>cycle.visit(next),invalidate});
  // For tests only. Nothing in the game uses it.
- if(debug)window.zombineer={look:next=>cycle.frame(next),go:name=>cycle.frame(preset(name,dims.w,dims.h),name),land,ridge,get view(){return dims},worldAt:(x,y)=>worldAt(dims.cam,x,y,dims.w,dims.h)};
+ if(debug)window.zombineer={look:next=>cycle.frame(next),go:name=>cycle.frame(preset(name,dims.w,dims.h),name),land,ridge,sites,crew:diggers,get town(){return crew.town},change:(x,z)=>changeAt(ridge.world,x,z),get view(){return dims},worldAt:(x,y)=>worldAt(dims.cam,x,y,dims.w,dims.h)};
  let simulationTime=0,cleared=false;
  function loop(now){
    if(document.hidden)return;
@@ -80,13 +82,15 @@ function start(){
    const passed=(now-simulationTime)/1000,span=Math.min(.12,passed);
    // Crews keep real time even when the phone draws slowly.
    ridge.watched=digInView(dims);
+   // What has been dug round here before, as soon as it has been read.
+   if(dims.w/dims.cam.zoom<400)sites.load(dims.cam,dims.w/dims.cam.zoom*.7+40)?.then(found=>{if(found)dirty=true});
    const cutting=attempt('The town stopped for a moment',()=>crew.tick(now));
-   const dug=attempt('The crew stopped for a moment',()=>ridge.tick(Math.min(5,passed),6))||!ridge.water.asleep;
+   const dug=attempt('The crew stopped for a moment',()=>sites.tick(Math.min(5,passed),6,dims))||!ridge.water.asleep;
    const worked=attempt('The bulldozer stopped for a moment',()=>ridgeDozer.tick(span))||dug;
    if(trial.active)trouble.alive(ridgeDozer.brief);
    // The crew has made room for the truck, so the stones there are gone.
    if(cleared!==!!ridge.site.cleared){cleared=!cleared;invalidate()}
-   const moving=trial.active&&trial.tick(span)||cutting||worked&&digInView(dims);
+   const moving=trial.active&&trial.tick(span)||cutting||worked&&(digInView(dims)||sites.list.length>0);
    simulationTime=now;
    if(dirty||moving||(!reduced.matches&&now-previous>=31.5)){
      const {cam,w,h,travel}=dims;
@@ -122,7 +126,7 @@ function start(){
  document.addEventListener('visibilitychange',()=>{
    cancelAnimationFrame(frame);
    crew.pauseClock();
-   if(document.hidden){ridge.rest();trouble.closed()}
+   if(document.hidden){sites.rest();trouble.closed()}
    else{dirty=true;simulationTime=performance.now();frame=requestAnimationFrame(loop)}
  });
  // A phone can take the graphics away at any time. The picture would be gone

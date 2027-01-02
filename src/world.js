@@ -19,6 +19,9 @@ import {turbineParts,turbineAxes} from './renewables.js';
 import {RISE,RUN,upTo} from './camera.js';
 import {land,footing,slopeAt,waterLevel} from './land.js';
 import {openWater} from './ground-mesh.js';
+import {dugGround} from './dug-render.js';
+import {sites} from './sites.js';
+import {changeAt} from './lay.js';
 
 const models={...drawn,driver,...diggerModels,...crewModels,...ridgeWaterModels,...turbineParts};
 const axes={
@@ -76,6 +79,8 @@ export function world(canvas){
  ground.add(shade);
  scene.add(ground);
  const opening=groundOpening(m.ground,m.shade),updateSoil=soilPatch();
+ // Everything dug anywhere else. Small plants go with the turf.
+ const dug=dugGround(scene,m.solid,[m.ground,m.shade]);
  // Water lies on the soil just drawn. See water-render.js.
  const updateWater=waterPatch(),flowing=new T.Mesh(new T.BufferGeometry(),waterMaterial());
  let wetBed=null;
@@ -182,6 +187,7 @@ export function world(canvas){
      if(visibility<3&&(type==='flowers'||type==='grass'||type==='pebble'||type==='reed'))return;
      if(visibility<1&&(type==='bush'||type==='rock'))return;
     }
+    if(wild&&dug.any&&['bush','flowers','grass','pebble','reed','drybrush'].includes(type)&&dug.at(x,z))return;
     if(wild && (x<xMin+1||x>xMax-2||z<zMin+1||z>zMax-3))return;
     const lod=wild?plants:p.vehicle?fittings:level;
     const asset=model(type,lod,p.visual??variant);
@@ -256,7 +262,7 @@ export function world(canvas){
  const mobile=[],dozer=bladeModel();
  function drawActors(){
    let count=0;
-   eachActor(({x,z,yaw,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
+   eachActor(({x,z,yaw,bare=false,lift=0,pitch=0,roll=0,pivot=.74,scale:s=1,twist=0,blade,grounded=false,bed=false},type,variant,footprint)=>{
      const pad=footprint?12:6;
      if(Math.abs(x-cx)>viewWidth/2+pad||Math.abs(z-cz)>viewDepth/2+pad+1+lift*RUN/RISE)return;
      const geo=blade===undefined?model(type,0,variant).geo:dozer(0,variant,blade);
@@ -274,7 +280,7 @@ export function world(canvas){
      mesh.scale.setScalar(s);
      mesh.rotation.set(pitch,yaw,roll,'YXZ');
      if(twist)mesh.rotateY(twist);
-     const base=footing(x,z);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
+     const base=bare?land(x,z):footing(x,z)+(dug.any?changeAt(sites.home.world,x,z):0);mesh.position.set(x,pivot*s+lift+base,z);mesh.translateY(-pivot*s);
      const [w,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
      contact.visible=w>0&&d>0;
      const size=grounded||bed?1:1/(1+.09*lift);
@@ -287,6 +293,7 @@ export function world(canvas){
  function paint(t){
    sea.material.uniforms.time.value=t%1000;
    const site=digInView({cam:{x:cx,z:cz,zoom},w,h})?actors.dig:null;
+   sites.visit({x:cx,z:cz});if(need&&dug.update(sites.home.world,need,sites.version,sites.home))bounds=null;
    drawSoil(site);drawWater(site,t);
    drawActors();
    for(const {mesh,rx,rz,yaw} of rotors){

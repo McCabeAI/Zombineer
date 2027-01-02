@@ -16,7 +16,7 @@ export function groundAt(x,z){
 
 // Live worksites know better than the save, which only hears of whole loads.
 // Each is {x,z,soil} with its soil in metres about x,z.
-export const live=new Set();
+export const live=[];
 const covers=(s,x,z)=>Math.abs(x-s.x)<=HALF*NODE&&Math.abs(z-s.z)<=HALF*NODE;
 
 // Height of one node against the natural ground: [cut, loose dirt].

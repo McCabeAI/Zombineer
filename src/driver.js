@@ -6,6 +6,8 @@ export const actors={person:null,moved:new Map(),scenery:null,dig:null,
  // The tree crew. Trees already cut, what stands in their place, and the
  // workers while they are on screen.
  cut:null,standing:[],crew:[],
+ // Worksites away from Iron Ridge. See sites.js.
+ digs:[],
  // A crew sent out with the pickup. See outing.js.
  outing:[]};
 
@@ -48,6 +50,7 @@ export function eachActor(draw){
  if(actors.dig)for(const part of actors.dig.parts){
   if(part.scale!==0)draw(part,part.type,part.variant,part.footprint);
  }
+ for(const s of actors.digs)for(const part of s.parts)draw(part,part.type,part.variant,part.footprint);
  if(actors.dig?.water)for(const p of walls)draw({...p,x:p.x+actors.dig.x,z:p.z+actors.dig.z},'headwall',0,[.85,.4,0]);
  for(const part of actors.crew)draw(part,part.type,part.variant,part.footprint);
  for(const part of actors.outing)draw(part,part.type,part.variant,part.footprint);

@@ -13,7 +13,7 @@ export const ROW=4096,grid=(x,z)=>x+z*ROW;
 
 // The brush sweeps a capsule between events, even at a low touch sample
 // rate. The same nodes drive the preview, mass estimate and actual cut.
-export function paint(cells,a,b,step,erase=false,top,now=()=>0,inner=REACH_MIN,outer=REACH_MAX){
+export function paint(cells,a,b,step,erase=false,top,now=()=>0,inner=REACH_MIN,outer=REACH_MAX,no=null){
  const r=.78,dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
  const min=v=>Math.ceil(Math.max(-outer,v-r)/step);
  const max=v=>Math.floor(Math.min(outer,v+r)/step);
@@ -24,6 +24,7 @@ export function paint(cells,a,b,step,erase=false,top,now=()=>0,inner=REACH_MIN,o
    if(radial(p)<inner||radial(p)>outer||top===undefined&&cells.has(key)!==erase)continue;
    const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len)):0;
    if((p.x-a.x-t*dx)**2+(p.z-a.z-t*dz)**2>r*r)continue;
+   if(!erase&&no?.(p.x,p.z))continue;
    if(top!==undefined){
     // Raise never lowers anything, and Lower never raises it.
     const h=cells.get(key)?.top??now(p);
@@ -121,8 +122,10 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
  // The last drop can settle old fill back into a finished column. Recheck
  // the depth and trim it, but never loop on a collapsing slope.
  function recheck(){
-  if(remaining.size)return true;
+  if(remaining.size&&moved<=plan.kg*1.8+400)return true;
   const busy=diggers?.load>0;
+  // It runs back in as fast as it comes out. Somebody has to call it.
+  if(moved>plan.kg*1.8+400){state.note='Loose soil slid back into the cut';state.done=true;return false}
   for(const p of plan.points)if(soil.quoteCut(p.x,p.z,p.grade??plan.depth)>.05)remaining.add(p);
   if(busy)return remaining.size>0;
   if(!remaining.size){state.done=true;return false}
