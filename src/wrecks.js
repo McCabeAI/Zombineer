@@ -63,8 +63,8 @@ export function createWrecks(ground){
  function clear(){if(physics)for(const w of list)physics.remove(w.body);list.length=0;boxes=null}
  function embody(w){
   const {mass,centre,inertia,hulls}=w.shape;
-  w.body=physics.body({...w.t,q:w.q,mass,centre,inertia,hulls:hulls.flatMap(h=>[{points:h.points,above:true},{points:h.inset,under:true}])});
-  if(w.quiet>=QUIET)w.body.sleep();
+  w.body=physics.body({restless:true,...w.t,q:w.q,mass,centre,inertia,hulls:hulls.flatMap(h=>[{points:h.points,above:true},{points:h.inset,under:true}])});
+  w.held=false;if(w.quiet>=QUIET)hold(w,true);
  }
  function join(p,body=null){physics=p;pusher=body;for(const w of list)embody(w)}
  function leave(){physics=pusher=null;for(const w of list)w.body=null}
@@ -119,21 +119,31 @@ export function createWrecks(ground){
   body.setAngularDamping(touching?1.2:.1);
   return squash&&soil.squeeze(nodes,v.x,v.z)>0||broke;
  }
+ const hold=(w,on)=>{if(w.held!==on){w.held=on;physics.hold(w.body,on)}};
+ // Could anything that moves reach it soon?
+ function nudged(w){
+  const close=(p,r)=>Math.hypot(p.x-w.t.x,p.y-w.t.y,p.z-w.t.z)<w.shape.radius+r+.3;
+  return pusher&&close(pusher.translation(),3.4)||list.some(v=>v!==w&&v.quiet<QUIET&&close(v.t,v.shape.radius));
+ }
  function before(){
   let moved=false;const soil=ground();
-  for(const w of list)if(!w.body.isSleeping()&&bear(w,soil))moved=true;
+  for(const w of list){
+   // At rest with nothing coming near, it is as good as part of the ground.
+   hold(w,w.quiet>=QUIET&&!nudged(w));
+   if(!w.held&&bear(w,soil))moved=true;
+  }
   wrecks.ploughed||=moved;return moved;
  }
  function after(dt){
   for(const w of list){
-   if(w.body.isSleeping()){if(w.quiet<QUIET){w.quiet=QUIET;read(w);w.felt=feel(w)}continue}
+   if(w.held)continue;
    read(w);
    const v=w.body.linvel(),s=w.body.angvel();
-   w.quiet=Math.hypot(v.x,v.y,v.z)<.06&&Math.hypot(s.x,s.y,s.z)<.06?w.quiet+dt:0;
-   // Trembling without getting anywhere is rest too.
+   // At rest means slow, or only trembling without getting anywhere.
    const m=w.mark??={t:w.t,q:w.q,time:0},far=Math.hypot(w.t.x-m.t.x,w.t.y-m.t.y,w.t.z-m.t.z),turned=2*Math.hypot(w.q.x-m.q.x,w.q.y-m.q.y,w.q.z-m.q.z,w.q.w-m.q.w);
-   if(far>.02||turned>.025)w.mark=null;else if((m.time+=dt)>1.5)w.quiet=Math.max(w.quiet,QUIET);
-   if(w.quiet>=QUIET){w.felt=feel(w);w.mark=null;w.body.sleep()}
+   if(far>.02||turned>.025){w.mark=null;w.quiet=0}
+   else if(w.quiet<QUIET)w.quiet=(m.time+=dt)>1.5?QUIET:Math.hypot(v.x,v.y,v.z)<.06&&Math.hypot(s.x,s.y,s.z)<.06?w.quiet+dt:0;
+   if(w.quiet<QUIET)w.felt=null;else w.felt??=feel(w);
    // Lost under the ground would be a bug. Put it back on top.
    if(w.t.y<-6)settleOn(w);
   }
@@ -158,7 +168,7 @@ export function createWrecks(ground){
   let any=false;
   for(const w of list)if(w.quiet>=QUIET){
    const now=feel(w);w.felt??=now;if(Math.abs(now-w.felt)<.02)continue;
-   w.quiet=0;w.body?.wakeUp();any=true;
+   w.quiet=0;w.mark=null;any=true;
   }
   return any;
  }
@@ -166,7 +176,7 @@ export function createWrecks(ground){
  function settleOn(w){
   const soil=ground();let up=-Infinity;
   under(w,(i,j,u)=>{up=Math.max(up,soil.height(i*CELL,j*CELL)-u.y)});
-  w.t.y+=up+.02;w.quiet=0;show(w);
+  w.t.y+=up+.02;w.quiet=0;w.mark=null;show(w);
   if(w.body){w.body.setTranslation(w.t,true);w.body.setLinvel({x:0,y:0,z:0},true)}
  }
  // Footprints for everything that isn't on the physics engine.

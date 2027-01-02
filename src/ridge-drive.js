@@ -59,7 +59,7 @@ export function ridgeDrive({view,camera,invalidate,target,place,screen,survivorB
    if(walk){title='Boarding';detail=queued?'Destination set':'Tap where to drive'}
    else if(p.tipped){title='Tipped over';detail='Too steep. Tow it out and try another way'}
    else if(p.blocked){title='Blocked';detail='Back up and go around'}
-   else if(p.stuck&&w.count){title='Tracks slipping';detail=bladeLoad(w.tonnes)+' against the blade'}
+   else if(p.stuck&&w.count&&!dozer.reverse){title='Tracks slipping';detail=bladeLoad(w.tonnes)+' against the blade'}
    else if(p.heavy){title='Too much dirt';detail='Back up and take a smaller bite'}
    else if(p.stuck){title='Stuck';detail='Back up, or dig the bank down'}
    else if(!dozer.moving){title='Ready to drive';detail='Tap ahead to drive or behind to reverse'}

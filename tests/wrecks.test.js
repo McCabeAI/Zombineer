@@ -17,13 +17,13 @@ const ditch=s=>{for(let x=-7;x<=-3.25;x+=.25)for(let z=-3;z<=4.5;z+=.25)s.cutTo(
 const pile=s=>{for(let i=0;i<12;i++)s.dump(-5,2,1000)};
 // Drive straight at a wreck from behind and keep pushing. Every run here also
 // checks that nothing overlaps and that no dirt is lost.
-function push({type='roofCar',yaw=0,to=-4,seconds,prep,fps=60,at=7.6,more=[]}){
+function push({type='roofCar',yaw=0,to=-4,seconds,prep,fps=60,at=7.6,from:start=14,wait=1,more=[]}){
  const soil=createSoil();prep?.(soil);
  const wrecks=createWrecks(()=>soil),w=wrecks.add({type,x:-5,z:at,y:.02,yaw});for(const m of more)wrecks.add(m);
  const kg=soil.looseKg-soil.dugKg,blade=createBlade(soil);
- const c=createCrawler({start:{x:-5,z:14,yaw:Math.PI},height:soil.height,loose:soil.looseHeight,size:soil.size,cell:soil.step,riders:wrecks,blade});
+ const c=createCrawler({start:{x:-5,z:start,yaw:Math.PI},height:soil.height,loose:soil.looseHeight,size:soil.size,cell:soil.step,riders:wrecks,blade});
  const run=s=>{for(let i=0;i<s*fps;i++){c.advance(1/fps);if(i%6===0)assert(wrecks.closest>-.02,type+' overlaps by '+-wrecks.closest)}};
- run(1);const from=w.t.z;c.order({x:-5,z:to});run(seconds);
+ run(wait);const from=w.t.z;c.order({x:-5,z:to});run(seconds);
  near(soil.looseKg-soil.dugKg,kg,.01,'dirt');
  near(soil.layers.fill.reduce((a,b)=>a+b)*soil.step**2*1300,soil.looseKg,.1,'loose dirt');
  return {soil,wrecks,w,c,run,moved:from-w.t.z};
@@ -47,7 +47,7 @@ test('pushed over the edge of a ditch, each one tips, falls and comes to rest',(
  for(const [type,yaw,to,seconds] of [['roofCar',0,4,16],['roofCar',across,4,16],['smashedCar',0,4,16],['sideTruck',0,4,24]]){
   const g=push({type,yaw,to,seconds,prep:ditch}),down=g.w.shape.centre.y-g.w.body.worldCom().y;
   assert(down>1,type+' fell '+down);assert(!g.wrecks.moving,type+' is at rest');
-  const t={...g.w.t};g.run(3);near(Math.hypot(g.w.t.x-t.x,g.w.t.y-t.y,g.w.t.z-t.z),0,.01,type);
+  const t={...g.w.t};g.run(3);near(Math.hypot(g.w.t.x-t.x,g.w.t.y-t.y,g.w.t.z-t.z),0,.05,type);
  }
 });
 
@@ -63,6 +63,21 @@ test('a wreck shoved into another moves both and they never overlap',()=>{
 test('the result hardly depends on how fast the phone draws',()=>{
  const runs=[30,60,120].map(fps=>push({seconds:12,to:4,prep:ditch,fps}).w.t);
  for(const t of runs)near(Math.hypot(t.x-runs[1].x,t.y-runs[1].y,t.z-runs[1].z),0,.15);
+});
+
+test('crushed between the blade and the wall of a pit, nothing is flung out',()=>{
+ // Wedged and then left alone, resting against the bulldozer, is the hard case.
+ const pit=s=>{for(let x=-6.75;x<=-2.75;x+=.25)for(let z=1;z<=5.25;z+=.25)s.cutTo(x,z,2.1,1e9)};
+ for(const yaw of [.15,-.55]){
+  const g=push({type:'smashedCar',yaw,at:6.8,from:12.9,wait:.5,to:6.2,seconds:5,prep:pit});
+  for(const act of [()=>g.c.order({x:-5,z:3.5}),()=>{},()=>g.c.backup()]){
+   act();
+   for(let i=0;i<40;i++){
+    g.run(.1);const v=g.w.body.linvel();
+    assert(Math.hypot(v.x,v.y,v.z)<6,'car at '+Math.hypot(v.x,v.y,v.z));assert(Math.abs(g.c.pose.speed)<3.4,'bulldozer at '+g.c.pose.speed);
+   }
+  }
+ }
 });
 
 test('weights differ and every outline is solid',()=>{

@@ -84,7 +84,7 @@ export function createRidgeDozer(site=ridge){
   if(!saved)save();
  }
  function save(){
-  saved=true;since=0;machine.body=sim.save();if(wrecks.moving)wrecks.save();
+  saved=true;since=0;machine.body=sim.save();if(wrecks.here)wrecks.save();
   if(site.world.failed)return;
   const {x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}=machine.pose;
   site.world.set(key,{body:machine.body,pose:{x,z,yaw,pitch,roll,lift,pivot,stuck,tipped}});

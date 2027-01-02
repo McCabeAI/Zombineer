@@ -47,9 +47,9 @@ export function createPhysics(){
   for(const [x,z,w,d] of [[m,0,t,far],[-m,0,t,far],[0,m,r,t],[0,-m,r,t]])
    fixed(R.ColliderDesc.cuboid(w,1,d).setCollisionGroups(APRON),x,-1,z);
  }
- function body({x,y,z,q,mass,inertia,centre,hulls}){
+ function body({x,y,z,q,mass,inertia,centre,hulls,restless=false}){
   const b=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setRotation(q)
-   .setCcdEnabled(true).setAngularDamping(.12)
+   .setCcdEnabled(true).setCanSleep(!restless).setAngularDamping(.12)
    .setAdditionalMassProperties(mass,centre,inertia,{x:0,y:0,z:0,w:1}));
   for(const {points,above,under} of hulls)world.createCollider(R.ColliderDesc.convexHull(new Float32Array(points.flat()))
    .setDensity(0).setFriction(above?.2:.35).setCollisionGroups(above?ABOVE:under?UNDER:SOLID),b);
@@ -62,6 +62,11 @@ export function createPhysics(){
   for(const p of shapes(a))for(const q of shapes(b)){const c=p.contactCollider(q,far);if(c)least=Math.min(least,c.distance)}
   return least;
  }
+ // Keep a body where it is, as if it were ground, or let it go again.
+ const hold=(b,on)=>{
+  if(on){b.resetForces(false);b.resetTorques(false)}
+  b.setBodyType(on?R.RigidBodyType.Fixed:R.RigidBodyType.Dynamic,true);
+ };
  const remove=b=>world.removeRigidBody(b);
- return {setGround,box,visit,apron,body,gap,remove,step:()=>world.step(),free:()=>world.free()};
+ return {setGround,box,visit,apron,body,gap,remove,hold,step:()=>world.step(),free:()=>world.free()};
 }
