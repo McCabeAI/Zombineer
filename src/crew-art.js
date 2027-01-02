@@ -126,7 +126,7 @@ export function working(crew){
  const parts=[],{workers,truck,pickup}=crew.job;
  const atWheel=workers.find(w=>w.step==='drive');
  const sitting=workers.filter(w=>['sit','ride'].includes(w.step)&&crew.pose(w).bed);
- if(pickup||truck.load||workers.some(w=>w.seat!==undefined)||workers.some(w=>w.task!==undefined)){
+ if(!(crew.job.lent&&!atWheel)&&(pickup||truck.load||workers.some(w=>w.seat!==undefined)||workers.some(w=>w.task!==undefined))){
   const {x,z,yaw}=crew.wheels();
   parts.push({x,z,yaw,type:'crewPickup',variant:bedded(min(7,truck.load),sitting.map(w=>w.seat)),riders:sitting.map(crew.pose)});
  }
