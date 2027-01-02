@@ -21,3 +21,7 @@ test('open water and the whole-region view are left as they were painted',()=>{
  assert.equal(kinds(view(60000,0,400).image).light,0);
  assert.equal(view(0,0,9000).image,null);
 });
+test('there is nothing to get ready for a view too wide to show hills',()=>{
+ const hills=createHillshade(()=>({getContext:()=>({})}));
+ assert.equal(hills.ahead({s:.003,x0:-60000,x1:60000,z0:-60000,z1:60000},0),true);
+});

@@ -21,12 +21,12 @@ export function createHillshade(sheet){
   return out;
  }
  // Lay the shade over the ground of a view. `g` draws in metres.
- function draw(g,v){
+ function draw(g,v,ms=5){
   const strong=min(1,max(0,(v.s-.1)/.08));wants=[];spare=[];if(!strong)return;
   let b=box(v,levelFor(v.s));wants=missing(b);
   // Coarse heights reach past the edges, so they are there when the map moves.
   const over=.45*(v.x1-v.x0),deep=.3*(v.z1-v.z0);spare=missing(box({x0:v.x0-over,x1:v.x1+over,z0:v.z0-deep,z1:v.z1+deep},b.k+2));
-  if(wants.length){b=box(v,b.k+2);const until=performance.now()+5;for(const t of missing(b)){if(performance.now()>until)break;make(...t)}}
+  if(wants.length){b=box(v,b.k+2);const until=performance.now()+ms;for(const t of missing(b)){if(performance.now()>until)break;make(...t)}}
   const {k,r,i0,j0,nx,nz}=b,H=new Float32Array(nx*nz);
   for(let j=floor(j0/N);j*N<j0+nz;j++)for(let i=floor(i0/N);i*N<i0+nx;i++){
    const t=tiles.get(idOf(k,i,j))??NONE,x0=max(i0,i*N),x1=min(i0+nx,i*N+N);
@@ -57,5 +57,5 @@ export function createHillshade(sheet){
   },
   get busy(){return wants.length>0||spare.length>0},
   // The same for a view that may come next.
-  ahead(v,until){for(const t of missing(box(v,levelFor(v.s)))){if(performance.now()>until)return false;make(...t)}return true}};
+  ahead(v,until){if(v.s<=.1)return true;for(const t of missing(box(v,levelFor(v.s)))){if(performance.now()>until)return false;make(...t)}return true}};
 }

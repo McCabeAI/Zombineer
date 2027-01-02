@@ -23,7 +23,7 @@ import {channel as river,bank as width} from './region.js';
 import {landmarkModels,shadows} from './landmarks.js';
 import {extras,scenery} from './scenery.js';
 import {regionChunk} from './wilds.js';
-import {painter} from './terrain.js';
+import {painter,townAhead} from './terrain.js';
 import {canopyAhead} from './canopy.js';
 import {reliefCanvas} from './relief.js';
 import {createHillshade} from './hillshade.js';
@@ -37,10 +37,19 @@ const models={driver,...diggerModels,...crewModels,...ridgeWaterModels,...extras
 const sizes={green:[5.1,4.7],residence:[4.5,3.85],storefront:[4.8,4.3],orchard:[7.71,4.6],paddock:[6.6,5.5],market:[5.7,4.5],tank:[2.9,2.3],mill:[3.6,2.8],cottage:[3.5,3.2],barn:[5.6,4.4],shop:[4,3.8],garden:[5.5,4.1],windmill:[3,3],tree:[2.6,2.35],pine:[2,2],fir:[2,2],rock:[1,.8],bush:[1.15,1.1],tractor:[2,2.3],logs:[1.89,1.28],cargo:[1.6,1.27],mine:[10,8],highrise:[6.7,7],townhouse:[4.6,4.6],peak:[9,7],mesa:[7,6],granite:[2.2,1.8],sandstone:[2.1,1.8],ore:[2.7,2],palm:[2,2],car:[1.5,2.6],sign:[.7,.64],well:[1.72,1.6]};
 export function canvasWorld(canvas){
  const display=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
- const board=sheet(1,1),g=board.getContext('2d',{alpha:false,willReadFrequently:true}),ground=painter(g);
+ // Three pictures of the map. `front` is in sight. A sharp one is painted on
+ // `back` a little in every frame, and then they change places. `draft` is
+ // smaller, for a view that changes too fast for that.
+ const easel=()=>{const c=sheet(1,1),g=c.getContext('2d',{alpha:false,willReadFrequently:true});return {c,g,ground:painter(g),free:true}};
+ let front=easel(),back=easel();const draft=easel();
+ // Painting is put off until somebody looks, so look after every step.
+ const flush=g=>g.getImageData(0,0,1,1);
+ // How long a sharp picture takes here, in ms. Quick devices get one at once.
+ let cost=60,job=null,stale=false;const QUICK=18,SLICE=9;
  const chunks=new ChunkCache(540,regionChunk),cache=new Map(),modelCache=new Map();
  let hits=[],moving=false,wasMoving=false,foreground=[],hadActors=false;
- let moved=true,dims,base,dpr,count=0,repaint=true,dynamic=[];
+ let moved=true,dims,base,dpr,count=0,repaint=true,bare=true,dynamic=[];
+ const {max,min,abs,sqrt}=Math;
  // With `hold`, the picture there is only stretches: a closer view takes over
  // in a moment.
  function view(cam,w,h,travel=false,hold=false){
@@ -48,17 +57,24 @@ export function canvasWorld(canvas){
    dpr=Math.min(2,devicePixelRatio,Math.sqrt(2200000/(w*h)));
    if(!dims||dims.w!==w||dims.h!==h){
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
-    board.width=Math.round(canvas.width*1.18);board.height=Math.round(canvas.height*1.18);
-    base=null;
+    for(const b of [front,back]){b.c.width=Math.round(canvas.width*1.18);b.c.height=Math.round(canvas.height*1.18)}
+    base=job=null;
    }
    dims={cam,w,h};moved=true;
    const factor=base?cam.zoom/base.cam.zoom:0;
-   if(base&&hold){repaint=false;return}
+   if(base&&hold){repaint=false;job=null;return}
    // Use the existing margins for short drags and a small change of scale.
-   repaint=!base||(cam.zoom<groundDetail)!==(base.cam.zoom<groundDetail)||wasMoving!==moving||factor<.86||factor>1.19||
-     Math.abs(base.cam.x-cam.x)*cam.zoom+.5*w>base.w*factor*.5||
-     Math.abs(base.cam.z-cam.z)*cam.zoom*pitchAt(cam.zoom)+.5*h>
-       base.h*factor*.5*pitchAt(cam.zoom)/pitchAt(base.cam.zoom);
+   const spent=b=>{
+    const k=cam.zoom/b.cam.zoom,rise=pitchAt(cam.zoom);
+    return max(k<.86||k>1.19?1:0,
+     (abs(b.cam.x-cam.x)*cam.zoom+.5*w)/(b.w*k*.5),(abs(b.cam.z-cam.z)*cam.zoom*rise+.5*h)/(b.h*k*.5*rise/pitchAt(b.cam.zoom)));
+   };
+   const used=base?spent(base):2;bare=used>1||(cam.zoom<groundDetail)!==(base.cam.zoom<groundDetail);
+   // Most of the margin is used up, so start on the next picture already.
+   // Never rest on a draft, nor on a picture of how things were.
+   repaint=bare||wasMoving!==moving||!moving&&(used>.95||!job&&(stale||base.easel===draft));
+   if(job&&(moving||spent(job)>1))job=null;
+   if(job&&!moving&&!bare&&wasMoving===moving)repaint=false;
  }
  // A curved street has many more distinct viewing angles than a grid.
  // Limit the cache by pixel area as well as item count on software devices.
@@ -72,7 +88,7 @@ export function canvasWorld(canvas){
  // need, so that it is there when somebody zooms or moves.
  const hills=createHillshade(sheet),dug=createDugMap(sheet);let dugSeen=0,dugAt=0;
  const missing=new Map(),soon=[],clock=()=>performance.now();
- let plan=null,outlook=null,started=false,canopies=[],slopes=[];
+ let plan=null,outlook=null,started=false,canopies=[],slopes=[],town=null;
  const spriteId=(type,v,a,small)=>type+':'+v+':'+(small===2?2:small?1:0)+':'+a+':0';
  function picture(type,v,a,small){
    const id=spriteId(type,v,a,small);
@@ -92,15 +108,26 @@ export function canvasWorld(canvas){
    const bare=[...wants].filter(([id,{q}])=>!cache.has(id)&&(ms===Infinity||![2,true,false].some(s=>cache.has(spriteId(q[0],q[1],q[2],s)))));
    for(const [,{q}] of bare.sort((a,b)=>b[1].n-a[1].n)){if(clock()>until)break;get(...q)}
  }
+ const turned=(type,yaw)=>{const bins=type==='driver'?24:96;return ((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins};
+ // Which picture of somebody or something that moves.
+ const likeness=(pose,type,v,footprint,s)=>{
+  const rotating=footprint||pose.pitch||pose.roll||pose.blade!==undefined;
+  return [type,v,rotating?pose.yaw:turned(type,pose.yaw),s<8||moving,'',0,rotating?pose:undefined];
+ };
  // List what the same place needs at another scale.
  function look({cam,w,h},zoom){
    // Never push out what is on the screen now.
    if(cachePixels>14000000)return;
    const v=reach({...cam,zoom},w,h),wants=new Map();
-   slopes.push(v);
+   slopes.push(v);town=v;
    if(v.far)canopies.push([v.x0,v.x1,v.z0,v.z1,zoom]);
    if(zoom>=.13)collect(v,false,(p,wild,yaw,small)=>{const q=[p.type,p.visual??p.variant,yaw,small];wants.set(spriteId(...q),q)});
-   for(const [id,q] of wants)if(!cache.has(id)&&soon.length<260)soon.push(q);
+   // People and vehicles first, as they are turned now.
+   if(zoom>=.85)eachActor((pose,type,variant,footprint)=>{
+    if(pose.x<v.x0||pose.x>v.x1||pose.z<v.z0||pose.z>v.z1)return;
+    soon.push(likeness(pose,type,variant,footprint,zoom));
+   });   for(const [id,q] of wants)if(!cache.has(id)&&soon.length<260)soon.push(q);
+
  }
  // Spend a few milliseconds on it.
  function tend(ms,resting=false){
@@ -116,6 +143,7 @@ export function canvasWorld(canvas){
    }
    while(slopes.length&&hills.ahead(slopes[0],until))slopes.shift();
    while(soon.length&&clock()<until)get(...soon.shift());
+   if(!soon.length&&town&&!townAhead(town,until))town=null;
    while(!soon.length&&canopies.length&&clock()<until)if(!canopyAhead(...canopies[0]))canopies.shift();
  }
  // While the 3D view is up, get ready for zooming out of it. `edge` is the
@@ -125,7 +153,7 @@ export function canvasWorld(canvas){
    if(!outlook||Math.hypot(cam.x-outlook.x,cam.z-outlook.z)*edge>.12*Math.min(w,h)){
      outlook={x:cam.x,z:cam.z};plan={cam,w:w*1.18,h:h*1.18,zooms:[edge,edge*.72],after:clock()+150};
    }
-   tend(4,true);
+   job=null;tend(4,true);
  }
  function get(type,v,a,small,axis='',frame=0,pose){
    const lod=small===2?2:small?1:0,key=type+':'+v+':'+lod;
@@ -187,20 +215,39 @@ export function canvasWorld(canvas){
    for(let j=Math.floor((z0-4)/TILE);j<=Math.floor((z1+27)/TILE);j++)
     for(const p of chunks.get(i,j))if(!simulatedWild(p))push(p,true);
  }
- function renderBase(){
-  base={cam:dims.cam,w:board.width/dpr,h:board.height/dpr};
-  const {cam,w,h}=base,v=reach(cam,w,h),{s,x0,x1,z0,z1,far}=v,rise=pitchAt(s);
-  const items=[],close=s>=11;
-  // The very first picture is complete. There is nothing to show before it.
-  missing.clear();const whole=!started;started=true;
+ // Paint the map for a view. Everything is as it should be in a sharp one. A
+ // `quick` one makes do with what there is, and the rest comes later.
+ function* compose(easel,cam,dpr,moving,quick){
+  const {c:board,g,ground}=easel,w=board.width/dpr,h=board.height/dpr;
+  const v=reach(cam,w,h),{s,x0,x1,z0,z1,far}=v,rise=pitchAt(s),dynamic=[];
+  const items=[],close=s>=11,wants=[],scene={easel,cam,w,h,dpr,dynamic,items};
+  missing.clear();
+  if(!quick){
+   // Everything it takes comes first, so that it is painted only once.
+   while(!hills.ahead(v,clock()+3))yield;
+   if(s>=.13){
+    const all=new Map();
+    collect(v,moving,(p,wild,yaw,small)=>{const q=[p.type,p.visual??p.variant,yaw,small],id=spriteId(...q);if(!cache.has(id))all.set(id,q)});
+    yield;for(const q of all.values()){get(...q);yield}
+   }
+  }
+  // An unfinished picture leaves its settings behind.
+  if(!easel.free)board.width=board.width;
+  easel.free=false;
   g.setTransform(s*dpr,0,0,s*dpr*rise,-x0*s*dpr,-z0*s*dpr*rise);
-  ground({x0,x1,z0,z1},s,far);hills.draw(g,v);dug.draw(g,v);dugSeen=dug.version;dugAt=clock();dynamic=[];foreground=[];
-  if(s<.13){count=0;return}
-  stock(v,whole?Infinity:30);
-  collect(v,moving,(p,wild,yaw,small)=>{
+  if(quick)for(const _ of ground.steps({x0,x1,z0,z1},s,far,3));
+  else for(const _ of ground.steps({x0,x1,z0,z1},s,far)){flush(g);yield}
+  hills.draw(g,v,quick?2:5);scene.dugSeen=dug.version;dug.draw(g,v);
+  if(!quick){flush(g);yield}
+  if(s<.13){easel.free=true;return scene}
+  if(quick)stock(v,6);
+  collect(v,moving,(p,wild,yaw,small)=>wants.push([p,wild,yaw,small]));
+  for(let n=0;n<wants.length;n++){
+    if(!quick&&n%120===119){flush(g);yield}
+    const [p,wild,yaw,small]=wants[n];
     const {x,z,type}=p,size=type==='pebble'?.29*p.scale:p.scale;
-    const sprite=picture(type,p.visual??p.variant,yaw,small);
-    if(!sprite)return;
+    const sprite=(quick?picture:get)(type,p.visual??p.variant,yaw,small);
+    if(!sprite)continue;
     const shadowSize=sizes[type]??shadows[type]??crewShadow[type];
     if(p.vehicle&&s>1.25){
       const [u,d]=vehicleShadows[type];
@@ -228,16 +275,42 @@ export function canvasWorld(canvas){
       dynamic.push({x:X,y:Z*RISE-Y*RUN,mill,yaw,size,small:!close});
     }
     if(s>6&&sprite.vent)dynamic.push({vent:offset(sprite.vent)});
-  });
+  }
   items.sort((a,b)=>a.depth-b.depth);
-  foreground=items;
-  count=items.length;
   g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr*RISE);
-  for(const {x,y,sprite:b,size:r} of items) g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
+  for(const [n,{x,y,sprite:b,size:r}] of items.entries()){
+   if(!quick&&n%120===119){flush(g);yield}
+   g.drawImage(b.c,x-b.x*r,y-b.y*r,b.w*r,b.h*r);
+  }
   if(s>4&&x0<10&&x1>-36)for(let i=0;i<110;i++){
     const z=z0+(z1-z0)*(i*.61803%1),x=river(z)+Math.sin(i*25.7)*width(z)*.71;
     if(x>x0&&x<x1&&Math.abs(z-10)>2&&Math.abs(z-1)>3)dynamic.push({light:i+1,x,y:z*RISE});
   }
+  easel.free=true;return scene;
+ }
+ function show(scene){
+  base=scene;({dynamic,items:foreground}=scene);count=foreground.length;dugSeen=scene.dugSeen;dugAt=clock();moved=true;
+  if(scene.easel===back)[front,back]=[back,front];
+ }
+ const drain=work=>{for(;;){const {done,value}=work.next();if(done)return value}};
+ // A picture for right now, no sharper than there is time for.
+ function sketch(){
+  const k=dpr*min(1,max(.5,sqrt(QUICK*.7/cost))),{c}=draft,w=Math.round(canvas.width*1.18*k/dpr),h=Math.round(canvas.height*1.18*k/dpr);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;draft.free=true}
+  show(drain(compose(draft,dims.cam,k,moving,true)));
+ }
+ // Begin the sharp picture, and finish it at once where that is quick.
+ function begin(){
+  const {cam}=dims;stale=false;
+  job={cam,w:back.c.width/dpr,h:back.c.height/dpr,spent:0,work:compose(back,cam,dpr,false,false)};
+ }
+ function proceed(ms){
+  const from=clock(),until=from+ms;let step;
+  do step=job.work.next();while(!step.done&&clock()<until);
+  job.spent+=clock()-from;if(!step.done)return;
+  cost=cost*.5+min(400,job.spent)*.5;job=null;show(step.value);
+  const {zoom}=base.cam;plan={cam:base.cam,w:base.w,h:base.h,zooms:[zoom*.72,zoom*1.3],after:clock()+150};
+  if(stale)repaint=true;
  }
  const updateSoil=soilPatch();
  const flood=floodedPatch();
@@ -273,10 +346,8 @@ export function canvasWorld(canvas){
    const {x,z,yaw,lift=0,scale:k=1,grounded=false,bed=false}=pose,y=z*RISE-lift*RUN;
    const [u,d,reach=0]=footprint??vehicleShadows[type]??crewShadow[type]??(bed?[.4,.36]:[.61,.57]);
    // Bucket heading before rasterizing so long curves reuse the same art.
-   const bins=type==='driver'?24:96;
-   const rotating=footprint||pose.pitch||pose.roll||pose.blade!==undefined;
-   const a=rotating?yaw:((Math.round(yaw*bins/TAU)%bins+bins)%bins)*TAU/bins;
-   const sprite=get(type,variant,a,s<8,'',0,rotating?pose:undefined);
+   const likely=likeness(pose,type,variant,footprint,s),sprite=get(...likely);
+   const [,,a]=likely;
    const resting=grounded||bed,size=resting?1:1/(1+.09*lift);
    g.save();g.translate(x,resting?y:z*RISE);g.scale(k*size,RISE*k*size);g.rotate(-a);g.globalAlpha=size*size;
    if(reach)g.translate(0,reach);
@@ -297,12 +368,17 @@ export function canvasWorld(canvas){
  }
  function paint(t){
   const active=actors.person!==null||actors.moved.size>0||digInView(dims)||actors.crew.length+actors.outing.length>0;
-  if(!repaint&&dims.cam.zoom>.5&&clock()-dugAt>2000&&dug.version!==dugSeen)repaint=true;
-  if(!repaint)tend(missing.size?10:3);
+  if(!repaint&&!job&&dims.cam.zoom>.5&&clock()-dugAt>2000&&dug.version!==dugSeen)repaint=true;
+  if(!repaint&&!job)tend(missing.size?10:3);
   if(repaint){
-   repaint=false;renderBase();const {zoom}=base.cam;
-   if(!moving)plan={cam:base.cam,w:base.w,h:base.h,zooms:[zoom*.72,zoom*1.3],after:clock()+150};
-  }else if(!dynamic.length&&!moved&&!active&&!hadActors)return;
+   repaint=false;
+   // The very first picture is complete. There is nothing to show before it.
+   const first=!started;started=true;
+   if(moving)sketch();
+   else{if(bare&&!first&&cost>QUICK)sketch();begin();if(first||cost<=QUICK)proceed(Infinity)}
+   bare=false;
+  }else if(job)proceed(SLICE);
+  if(!moved&&!dynamic.length&&!active&&!hadActors)return;
   hadActors=active;
   moved=false;
   const {cam,w,h}=dims,s=cam.zoom;
@@ -310,7 +386,7 @@ export function canvasWorld(canvas){
   g.resetTransform();
   const factor=s/base.cam.zoom;
   const rise=pitchAt(s),dx=(base.cam.x-cam.x)*s*dpr,dy=(base.cam.z-cam.z)*s*rise*dpr;
-  const bw=board.width*factor,bh=board.height*factor*rise/pitchAt(base.cam.zoom);
+  const {c:board}=base.easel,bw=base.w*dpr*factor,bh=base.h*dpr*factor*rise/pitchAt(base.cam.zoom);
   g.drawImage(board,dx+(canvas.width-bw)/2,dy+(canvas.height-bh)/2,bw,bh);
   if(active&&s>=.85){
    g.setTransform(s*dpr,0,0,s*dpr,(w/2-s*cam.x)*dpr,(h/2-s*cam.z*RISE)*dpr);
@@ -338,5 +414,5 @@ export function canvasWorld(canvas){
     }
   }
  }
- return {view,paint,ahead,get busy(){return !!plan||missing.size>0||hills.busy||soon.length>0||canopies.length>0||slopes.length>0},invalidate:()=>{base=null},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
+ return {view,paint,ahead,get busy(){return !!job||!!plan||missing.size>0||hills.busy||soon.length>0||canopies.length>0||slopes.length>0||!!town},invalidate:()=>{if(job)stale=true;else repaint=stale=true},hit:(x,y)=>pinAt(hits,x,y),soft:true,stats:()=>({calls:count,triangles:0,chunks:chunks.items.size})};
 }

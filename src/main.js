@@ -83,7 +83,7 @@ function start(){
    // Crews keep real time even when the phone draws slowly.
    ridge.watched=digInView(dims);
    // What has been dug round here before, as soon as it has been read.
-   if(dims.w/dims.cam.zoom<900)sites.load(dims.cam,dims.w/dims.cam.zoom*.7+40)?.then(found=>{if(found)dirty=true});
+   if(!dims.travel&&dims.w/dims.cam.zoom<900)sites.load(dims.cam,dims.w/dims.cam.zoom*.7+40)?.then(found=>{if(found)dirty=true});
    const cutting=attempt('The town stopped for a moment',()=>crew.tick(now));
    const dug=attempt('The crew stopped for a moment',()=>sites.tick(Math.min(5,passed),6,dims))||!ridge.water.asleep;
    const worked=attempt('The bulldozer stopped for a moment',()=>ridgeDozer.tick(span))||dug;

@@ -136,8 +136,12 @@ export function openStorage(factory,wait=6000){
     done({
      read(keys){
       const tx=db.transaction('world'),store=tx.objectStore('world');
-      const asks=keys.map(k=>store.get(k));
-      return finish(tx,()=>asks.map(a=>a.result));
+      if(keys.length<100){const asks=keys.map(k=>store.get(k));return finish(tx,()=>asks.map(a=>a.result))}
+      // A wide view asks for thousands of squares, and hardly any was ever
+      // dug. Find out which are there first.
+      const found=new Map(),there=store.getAllKeys();
+      there.onsuccess=()=>{const have=new Set(there.result);for(const k of keys)if(have.has(k))found.set(k,store.get(k))};
+      return finish(tx,()=>keys.map(k=>found.get(k)?.result));
      },
      write(batch){
       const tx=db.transaction('world','readwrite'),store=tx.objectStore('world');

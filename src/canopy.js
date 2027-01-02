@@ -186,10 +186,29 @@ function needed(x0,x1,z0,z1,zoom) {
   return list
 }
 
-export function paintCanopy(g,x0,x1,z0,z1,zoom) {
+// What there is of a tile in finer or coarser ones, for a view in a hurry.
+function standIn(g,i,j,step,local,span,deep=2) {
+  const half=span/2
+  if(deep>0&&[0,1,2,3].some(k=>tiles.has(tileId(2*i+(k&1),2*j+(k>>1),step/2,local)))){
+    for(let k=0;k<4;k++){
+      const a=2*i+(k&1),b=2*j+(k>>1),id=tileId(a,b,step/2,local)
+      if(!tiles.has(id))standIn(g,a,b,step/2,local,half,deep-1)
+      else if(tiles.get(id))g.drawImage(tiles.get(id),a*half,b*half,half,half)
+    }
+    return
+  }
+  const from=tiles.get(tileId(i>>1,j>>1,step*2,local))
+  if(from)g.drawImage(from,(i&1)*SIZE/2,(j&1)*SIZE/2,SIZE/2,SIZE/2,i*span,j*span,span,span)
+}
+// Stops after every tile, because a new one takes a while. With `rush`, new
+// ones get that many ms in all, and the others are stood in for.
+export function* canopySteps(g,x0,x1,z0,z1,zoom,rush=Infinity) {
+  const until=rush===Infinity?rush:performance.now()+rush
   for(const [i,j,step,local,span] of needed(x0,x1,z0,z1,zoom)){
+    if(!tiles.has(tileId(i,j,step,local))&&performance.now()>until){standIn(g,i,j,step,local,span);continue}
     const layer=tile(i,j,step,local)
     if(layer)g.drawImage(layer,i*span,j*span,span,span)
+    yield
   }
 }
 // Makes one tile that view will need. False once they are all there.
