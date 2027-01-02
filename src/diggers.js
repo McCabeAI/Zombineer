@@ -1,4 +1,5 @@
 import {createHand} from './crew-walk.js';
+import {REACH_MAX} from './soil.js';
 
 // People moving dirt with shovels or their bare hands, any number of them.
 // Each one picks a spot nobody else is at, digs a load, carries it over, puts
@@ -9,6 +10,8 @@ const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const SHOVEL={load:24,dig:.78,drop:.6,stamp:1,firm:.0025},BARE={load:11.5,dig:1.04,drop:.5,stamp:1,firm:.012};
 // Closer together than this and they are in each other's way.
 const ELBOW=.88;
+// The furthest from the middle that dirt can lie.
+const OUT=REACH_MAX-.15;
 // Where they come from and go back to, off to the side of the work.
 export const bench=i=>({x:12+1.1*(i%4)-.55*(i>>2&1),z:11.4+1.1*(i%4)+1.15*(i>>2),yaw:-2.2});
 
@@ -68,9 +71,11 @@ export function createDiggers(soil,{hands=false,steep=false,space=null,saved=nul
    if(!to)q=null;
   }
   if(!q&&(c.tries>=4||c.lost>3)&&task.spill){
-   const {person:p}=c;to={x:p.x+.9*Math.sin(p.yaw),z:p.z+.9*Math.cos(p.yaw)};q={x:p.x,z:p.z,yaw:p.yaw};
-   if(Math.hypot(to.x,to.z)<inner)return false;
-   task.spill();c.trip={...c.trip,to,spoil:true};c.at=q;c.phase='drop';c.time=0;return true;
+   // Never further out than this piece of ground goes, or it would be lost.
+   const {person:p}=c,x=p.x+.9*Math.sin(p.yaw),z=p.z+.9*Math.cos(p.yaw),r=Math.hypot(x,z)||1,k=Math.min(OUT,Math.max(inner+.1,r))/r;
+   to={x:x*k,z:z*k};task.spill();c.trip={...c.trip,to,spoil:true};
+   if(gap(to,p)>2&&c.lost<7){go(c,{...to,yaw:p.yaw},'carry');return true}
+   c.at={x:p.x,z:p.z,yaw:p.yaw};c.phase='drop';c.time=0;return true;
   }
   if(!q)return false;
   c.trip={...c.trip,to};go(c,q,'carry');return true;

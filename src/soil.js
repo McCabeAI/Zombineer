@@ -1,6 +1,12 @@
 // Local metres, +Z toward the viewer. Provisional densities in kg/m³.
 // Disturbed earth bulks up, so a cubic metre of fill weighs less than a cut.
 export const BUCKET_KG=1500,REACH_MIN=3.2,REACH_MAX=7.25;
+// Put dirt down for good. Further out than this piece of ground goes, it lands
+// at the edge instead of nowhere.
+export function lay(soil,x,z,kg){
+ if(!(kg>0)||soil.dump(x,z,kg))return;
+ const r=Math.hypot(x,z)||1,k=Math.min(REACH_MAX-.1,Math.max((soil.inner||0)+.1,r))/r;soil.dump(x*k,z*k,kg);
+}
 const size=81,step=.25,half=(size-1)/2,area=step*step;
 const native=1650,loose=1300,maxDepth=2.25;
 export {native as NATIVE_DENSITY,loose as LOOSE_DENSITY};

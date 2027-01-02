@@ -1,4 +1,4 @@
-import {BUCKET_KG,REACH_MIN,REACH_MAX,LOOSE_DENSITY} from './soil.js';
+import {lay,BUCKET_KG,REACH_MIN,REACH_MAX,LOOSE_DENSITY} from './soil.js';
 import {excavation} from './excavation.js';
 import {bowls,drawn,goal,spare} from './dozer-plan.js';
 
@@ -66,7 +66,7 @@ export function createFeeder(soil,plan,{lacks,space=null}){
     const h=soil.height(p.x,p.z),top=min(h+.1,goal(plan,p)+.1);if(top>h)kg-=soil.fillTo(p.x,p.z,top,kg);if(kg<=1e-6)break;
    }
   }
-  if(kg>1e-6)soil.dump(x,z,kg);else soil.settle();
+  if(kg>1e-6)lay(soil,x,z,kg);else soil.settle();
  }
  // Dirt standing above the layer the bulldozer is on. It spreads that first.
  const proud=()=>spots.reduce((kg,p)=>kg+max(0,soil.height(p.x,p.z)-goal(plan,p)-.05),0)*area*LOOSE_DENSITY;

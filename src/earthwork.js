@@ -1,4 +1,4 @@
-import {BUCKET_KG,REACH_MIN,REACH_MAX,NATIVE_DENSITY,LOOSE_DENSITY} from './soil.js';
+import {lay,BUCKET_KG,REACH_MIN,REACH_MAX,NATIVE_DENSITY,LOOSE_DENSITY} from './soil.js';
 import {planBank,landingPoint} from './bank.js';
 import {excavation} from './excavation.js';
 import {createDiggers,SHOVEL,BARE} from './diggers.js';
@@ -156,8 +156,9 @@ export function startDig(soil,plan,saved=null,truck=null,space=null,about=null){
   // `ok` asks for a spot somebody can get at, or nothing.
   place(at,ok){const to=landingPoint(soil,plan)??plan.to;return !ok||ok(to)?to:null},
   spill(){if(++spilt>5){state.stopped=true;state.note='Nobody can reach the last of it.'}},
-  take(trip,most){from=trip.from;return take(most)},
-  drop(trip,kg){if(!trip.spoil)spilt=0;soil.dump(trip.to.x,trip.to.z,kg)},
+  // Once it is called done nobody picks up any more.
+  take(trip,most){if(state.done)return 0;from=trip.from;return take(most)},
+  drop(trip,kg){if(!trip.spoil)spilt=0;lay(soil,trip.to.x,trip.to.z,kg)},
   done(kg){moved+=kg}});
  function next(){
   state.waiting=false;

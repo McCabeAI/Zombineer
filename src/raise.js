@@ -1,4 +1,4 @@
-import {BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
+import {lay,BUCKET_KG,LOOSE_DENSITY,NATIVE_DENSITY,REACH_MIN,REACH_MAX} from './soil.js';
 import {assignment,beside,clearBearing,QUIET} from './earthwork.js';
 import {createDiggers,SHOVEL,BARE} from './diggers.js';
 import {excavation} from './excavation.js';
@@ -446,7 +446,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
   return load=kg;
  }
  function drop(x,z,kg){
-  if(spoiling){soil.dump(x,z,kg);return}
+  if(spoiling){lay(soil,x,z,kg);return}
   if(plan.steep){
    // Thin layers, lowest first, each one packed before the next goes on.
    for(const r of [1.1,1.7,2.6,20]){
@@ -461,7 +461,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
      if(kg===was)break;
     }
    }
-   if(kg>1e-6)soil.dump(x,z,kg);else soil.settle();
+   if(kg>1e-6)lay(soil,x,z,kg);else soil.settle();
    for(const p of plan.points)soil.pack(p.x,p.z,p.top);
    return;
   }
@@ -473,7 +473,7 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
     kg-=soil.fillTo(p.x,p.z,Math.min(p.top??plan.level,soil.height(p.x,p.z)+.1),kg);if(kg<=1e-6)break;
    }
   }
-  if(kg>1e-6)soil.dump(x,z,kg);else soil.settle();
+  if(kg>1e-6)lay(soil,x,z,kg);else soil.settle();
  }
  const machine=state.machine=excavation(soil,take,drop,null,space,!!plan.steep&&!manual&&(()=>!spoiling));
  const folds=space&&manual&&soil.inner>0;if(folds)machine.stow(clearBearing(plan,plan.source.pits));
@@ -534,7 +534,8 @@ export function startFill(soil,plan,saved=null,truck=null,space=null,about=null)
    return spoiling?plan.to:plan.points.reduce((a,p)=>(p.top??plan.level)-soil.height(p.x,p.z)>(a.top??plan.level)-soil.height(a.x,a.z)?p:a,plan.points[0]??plan.to);
   },
   spill(){spilt++},
-  take(trip){from=trip.from;spoiling=!!trip.spoil;skip.length=0;return take()},
+  // Once it is called done nobody picks up any more.
+  take(trip){if(state.done)return 0;from=trip.from;spoiling=!!trip.spoil;skip.length=0;return take()},
   spots:()=>plan.points,
   drop(trip,kg){spoiling=!!trip.spoil;if(!spoiling)spilt=0;drop(trip.to.x,trip.to.z,kg)},
   done(){got=Math.max(0,plan.kg-missing(soil,plan)-high())}});
@@ -588,7 +589,7 @@ export function startGraded(soil,plan,rig,saved=null,truck=null,space=null){
 // excavator and trims the edges. `rig` is the real machine at the worksite.
 export function startPush(soil,plan,rig,saved=null,space=null){
  const feeder=plan.pit&&!saved?.touching?createFeeder(soil,plan,{space,lacks:lacksOf(soil,plan)}):null;
- if(feeder&&saved?.held>0)soil.dump(plan.pit.x,plan.pit.z,saved.held);
+ if(feeder&&saved?.held>0)lay(soil,plan.pit.x,plan.pit.z,saved.held);
  const idle=feeder?.machine??excavation(soil,null,null,null,space);let fill=null,count=0,far=0,folded=false;
  if(space&&!feeder)idle.stow(stowFor(plan));
  let op=saved?.touching?null:createOperator(soil,plan,{...yardFor(plan,rig.yard),team:!!feeder},saved);

@@ -49,3 +49,11 @@ test('somebody with a load nobody can place puts it down where they stand',()=>{
  crew.staff(1);for(let t=0;t<30;t+=.1)crew.advance(.1);
  assert.equal(spilt,1);assert.equal(dropped,24);assert.equal(crew.load,0);
 });
+
+test('a load put down outside the work lands where the ground can hold it',()=>{
+ let to=null;
+ const soil={height:()=>0},space={stands:()=>false,spot:p=>p,step:()=>true,path:(a,b)=>[b]};
+ const crew=createDiggers(soil,{space,inner:0,saved:[{x:13,z:9,yaw:.8,load:24}]},{next:()=>null,place:()=>({x:2,z:2}),spots:()=>[],spill(){},take:()=>0,drop(trip){to=trip.to},done(){}});
+ crew.staff(1);for(let t=0;t<60;t+=.1)crew.advance(.1);
+ assert(to&&Math.hypot(to.x,to.z)<7.25,'dropped at '+JSON.stringify(to));
+});
